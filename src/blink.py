@@ -9,6 +9,7 @@ import pprint
 import sys
 import time
 import traceback
+from typing import Optional
 from aiohttp import ClientSession, TraceConfig
 
 # third party imports
@@ -1515,6 +1516,66 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             # Single attempt without retry
             return _get_metadata_internal()
 
+    def get_signals(self, zone=None) -> dict[str, Optional[float]]:
+        """
+        Return the camera "signals" data for a zone.
+
+        Blink reports lfr (sync module signal strength, 1-5), wifi (wifi
+        signal strength, 1-5), temp (raw ambient temperature in °F) and
+        battery (battery health, 0-3) values in a per-device "signals" dict
+        of the homescreen response.  blinkpy does not expose the wifi value
+        on the camera attributes, so the homescreen dict is used first and
+        any value it lacks falls back to the matching camera attribute.
+
+        This only reads data already cached by blinkpy, it does not query
+        the blink server.
+
+        inputs:
+            zone(int): zone number, defaults to this thermostat's zone.
+        returns:
+            (dict): signal values keyed by tc.SIGNAL_KEYS, None if a value
+                    is not available.
+        """
+        if zone is None:
+            zone = self.zone_number
+        zone_name = blink_config.metadata[int(zone)]["zone_name"]
+        homescreen_signals = self._get_homescreen_signals(zone_name)
+        camera = (getattr(self.blink, "cameras", None) or {}).get(zone_name)
+        attributes = camera.attributes if camera is not None else {}
+
+        attribute_fallbacks = {
+            tc.SIGNAL_LFR: blink_config.API_SYNC_SIGNAL_STRENGTH,
+            tc.SIGNAL_TEMP: blink_config.API_TEMPF_RAW,
+            tc.SIGNAL_BATTERY: blink_config.API_BATTERY_LEVEL,
+        }
+        signals = {}
+        for key in tc.SIGNAL_KEYS:
+            value = homescreen_signals.get(key)
+            if value is None and key in attribute_fallbacks:
+                value = attributes.get(attribute_fallbacks[key])
+            signals[key] = value
+        return signals
+
+    def _get_homescreen_signals(self, zone_name: str) -> dict:
+        """
+        Return the "signals" dict for a device from the cached homescreen.
+
+        inputs:
+            zone_name(str): device name as shown in the Blink app.
+        returns:
+            (dict): signals dict, empty if the device or its signals are
+                    not in the homescreen data.
+        """
+        homescreen = getattr(self.blink, "homescreen", None)
+        if not isinstance(homescreen, dict):
+            return {}
+        for device_key in blink_config.HOMESCREEN_DEVICE_KEYS:
+            for device in homescreen.get(device_key) or []:
+                if isinstance(device, dict) and device.get("name") == zone_name:
+                    signals = device.get(blink_config.API_SIGNALS)
+                    return signals if isinstance(signals, dict) else {}
+        return {}
+
     def print_all_thermostat_metadata(self, zone):
         """Print all metadata for zone to the screen.
 
@@ -1751,6 +1812,18 @@ class ThermostatZone(tc.ThermostatCommonZone):
             raw_status = raw_status == "ok"
         return raw_status
 
+    def get_signals(self) -> dict[str, Optional[float]]:
+        """
+        Return the camera signal data (lfr, wifi, temp, battery).
+
+        inputs:
+            None
+        returns:
+            (dict): signal values keyed by tc.SIGNAL_KEYS, None if a value
+                    is not available.
+        """
+        return self.Thermostat.get_signals(zone=self.zone_number)
+
     def refresh_zone_info(self, force_refresh=False) -> None:
         """
         Refresh zone metadata from blink server with spam mitigation.
@@ -1845,6 +1918,7 @@ if __name__ == "__main__":
         ThermostatZone,
         display_wifi=True,
         display_battery=True,
+        display_signals=True,
     )
 
     # measure thermostat response time
