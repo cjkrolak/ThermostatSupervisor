@@ -215,6 +215,8 @@ System Status
 - ``get_setpoint_change_allowed()``: Check if setpoint changes are permitted
 - ``is_heat_mode()``: Check if currently in heating mode
 - ``is_cool_mode()``: Check if currently in cooling mode
+- ``get_signals()``: Device signal data (Blink cameras report lfr, wifi,
+  temp and battery levels), empty if not supported
 
 Data Validation
 --------------
