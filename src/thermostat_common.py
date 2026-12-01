@@ -19,6 +19,21 @@ from src import weather
 
 DEGREE_SIGN = "\N{DEGREE SIGN}"
 
+# camera "signals" data keys and scales, see ThermostatCommonZone.get_signals().
+SIGNAL_LFR = "lfr"  # sync module (low frequency radio) signal strength
+SIGNAL_WIFI = "wifi"  # wifi signal strength
+SIGNAL_TEMP = "temp"  # raw ambient temperature in °F
+SIGNAL_BATTERY = "battery"  # battery health level
+SIGNAL_KEYS = (SIGNAL_LFR, SIGNAL_WIFI, SIGNAL_TEMP, SIGNAL_BATTERY)
+SIGNAL_STRENGTH_MAX = 5  # lfr and wifi range from 1 to 5, 5 is strongest
+SIGNAL_BATTERY_MAX = 3  # battery health ranges from 0 to 3, 3 is full
+SIGNAL_BATTERY_DISPLAY = {
+    3: "ok",
+    2: "replace",
+    1: "low",
+    0: "dead",
+}
+
 connection_ok = True  # global flag for connection OK.
 server_spamming_detected = False  # global flag for pyhtcc server spamming
 
@@ -861,6 +876,20 @@ class ThermostatCommonZone:
         """Return the battery status."""
         return util.BOGUS_BOOL  # placeholder
 
+    def get_signals(self) -> dict[str, Optional[float]]:  # noqa R0201
+        """
+        Return the device signal data.
+
+        Signal data is keyed by SIGNAL_KEYS, values are None when not reported.
+        Thermostat types without signal data return an empty dict.
+
+        inputs:
+            None
+        returns:
+            (dict): signal data, empty if not supported.
+        """
+        return {}  # not supported by default
+
     def refresh_zone_info(self, force_refresh=False) -> None:
         """
         Refresh zone info.
@@ -1689,6 +1718,53 @@ def get_battery_status_display(battery_status):
         return "unknown"
 
 
+def _is_signal_value(value: Any) -> bool:
+    """Return True if value is a reported (numeric, non-bool) signal value."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _format_signal_level(value: Any, max_level: int) -> str:
+    """Return a signal level as 'value/max', or 'N/A' if not reported."""
+    if not _is_signal_value(value):
+        return "N/A"
+    return f"{value:g}/{max_level}"
+
+
+def _format_signal_battery(value: Any) -> str:
+    """Return the battery health level with its meaning, e.g. '3/3 (ok)'."""
+    if not _is_signal_value(value):
+        return "N/A"
+    label = SIGNAL_BATTERY_DISPLAY.get(value, "unknown")
+    return f"{_format_signal_level(value, SIGNAL_BATTERY_MAX)} ({label})"
+
+
+def get_signals_display(signals: Optional[dict]) -> str:
+    """
+    Return string to display for device signal data.
+
+    Values that are not reported are shown as 'N/A' so that one missing
+    value does not hide the rest of the signal data.
+
+    inputs:
+        signals(dict, None): signal data keyed by SIGNAL_KEYS, see
+                             ThermostatCommonZone.get_signals().
+    returns:
+        (str): e.g. 'LFR 5/5, Wi-Fi 4/5, temp 41 °F, battery 3/3 (ok)',
+               'N/A' if no signal data is available.
+    """
+    if not signals or not any(
+        _is_signal_value(signals.get(key)) for key in SIGNAL_KEYS
+    ):
+        return "N/A"
+
+    temp = signals.get(SIGNAL_TEMP)
+    temp_display = f"{temp:g} {DEGREE_SIGN}F" if _is_signal_value(temp) else "N/A"
+    lfr = _format_signal_level(signals.get(SIGNAL_LFR), SIGNAL_STRENGTH_MAX)
+    wifi = _format_signal_level(signals.get(SIGNAL_WIFI), SIGNAL_STRENGTH_MAX)
+    battery = _format_signal_battery(signals.get(SIGNAL_BATTERY))
+    return f"LFR {lfr}, Wi-Fi {wifi}, temp {temp_display}, battery {battery}"
+
+
 def print_select_data_from_all_zones(
     thermostat_type: str,
     zone_lst: Sequence[Union[int, str]],
@@ -1697,6 +1773,7 @@ def print_select_data_from_all_zones(
     display_wifi: bool = True,
     display_battery: bool = True,
     display_outdoor_weather: bool = True,
+    display_signals: bool = False,
 ) -> Tuple[Optional[ThermostatCommon], Optional[ThermostatCommonZone]]:
     """
     Print an aligned table with each zone followed by its selected data.
@@ -1709,6 +1786,8 @@ def print_select_data_from_all_zones(
         display_wifi(bool): display wifi status
         display_battery(bool): display battery status
         display_outdoor_weather(bool): display outdoor weather data
+        display_signals(bool): display device signal data (e.g. blink
+                               camera signals), shown after battery status
     returns:
         Thermostat(obj | None): Thermostat object or None if zone_lst is empty
         Zone(obj | None):  Zone object or None if zone_lst is empty
@@ -1729,6 +1808,8 @@ def print_select_data_from_all_zones(
         headers.append("Wi-Fi")
     if display_battery:
         headers.append("Battery")
+    if display_signals:
+        headers.append("Signals")
     has_weather_data = any(outdoor_weather_data.values())
     if has_weather_data:
         headers.append("Outdoor weather")
@@ -1751,7 +1832,12 @@ def print_select_data_from_all_zones(
             )
         rows.append(
             _build_zone_select_data_row(
-                zone, Zone, display_wifi, display_battery, weather_display
+                zone,
+                Zone,
+                display_wifi,
+                display_battery,
+                display_signals,
+                weather_display,
             )
         )
     _print_select_data_table(headers, rows)
@@ -1828,6 +1914,7 @@ def _build_zone_select_data_row(
     zone_obj: ThermostatCommonZone,
     display_wifi: bool,
     display_battery: bool,
+    display_signals: bool,
     weather_display: Optional[str],
 ) -> List[str]:
     """Build a table row without querying disabled optional fields."""
@@ -1844,6 +1931,9 @@ def _build_zone_select_data_row(
         battery_voltage = zone_obj.get_battery_voltage()
         battery_status = get_battery_status_display(zone_obj.get_battery_status())
         row.append(f"{battery_voltage:.2f} volts ({battery_status})")
+
+    if display_signals:
+        row.append(get_signals_display(zone_obj.get_signals()))
 
     if weather_display is not None:
         row.append(weather_display)
