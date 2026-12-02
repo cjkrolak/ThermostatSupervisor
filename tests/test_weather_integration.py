@@ -37,6 +37,7 @@ class TestWeatherIntegration(utc.UnitTest):
             "display_wifi",
             "display_battery",
             "display_outdoor_weather",
+            "display_signals",
         ]
 
         actual_params = list(sig.parameters.keys())
@@ -45,6 +46,9 @@ class TestWeatherIntegration(utc.UnitTest):
         # Check that new parameter has correct default
         outdoor_weather_param = sig.parameters["display_outdoor_weather"]
         self.assertTrue(outdoor_weather_param.default)
+
+        # signal data is opt-in, only thermostat types reporting it enable it
+        self.assertFalse(sig.parameters["display_signals"].default)
 
     def test_emulator_config_has_zip_code(self):
         """Test that emulator config includes zip code."""
