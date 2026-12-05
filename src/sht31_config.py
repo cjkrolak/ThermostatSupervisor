@@ -7,6 +7,7 @@ import socket
 import munch
 
 from src import site_config
+from src import sht31_settings
 
 ALIAS = "sht31"
 
@@ -15,6 +16,7 @@ UNIT_TEST_ZONE = 99
 UNIT_TEST_SEED = 0x7F
 UNIT_TEST_ENV_KEY = "SHT31_REMOTE_IP_ADDRESS_" + str(UNIT_TEST_ZONE)
 FLASK_PORT = 5000  # note: ports below 1024 require root access on Linux
+UNIT_TEST_FLASK_PORT = 5000
 FLASK_USE_HTTPS = False  # HTTPS requires a cert to be installed.
 FLASK_DEBUG_MODE = False  # True to enable flask debugging mode
 if FLASK_USE_HTTPS:
@@ -83,6 +85,50 @@ ADDR_PIN = 4  # i2c address control (white), GPIO4 (pi pin 7)
 GND_PIN = -1  # ground wire (black), (pi pin 9)
 ALERT_PIN = 17  # i2c alert pint (yellow), GPIO17 (pi pin 11)
 
+_SERVER_DEFAULTS = {
+    "I2C_BUS": I2C_BUS,
+    "I2C_ADDRESS": I2C_ADDRESS,
+    "SDA_PIN": SDA_PIN,
+    "SCL_PIN": SCL_PIN,
+    "ADDR_PIN": ADDR_PIN,
+    "ALERT_PIN": ALERT_PIN,
+    "FLASK_PORT": FLASK_PORT,
+}
+
+
+def load_server_settings() -> None:
+    """Apply validated standalone hardware and server settings from site.ini."""
+    settings = sht31_settings.load_server_settings()
+    updates = dict(_SERVER_DEFAULTS)
+    for key in ("i2c_bus", "i2c_address", "sda_pin", "scl_pin", "addr_pin",
+                "alert_pin"):
+        if key in settings:
+            updates[key.upper()] = settings[key]
+    updates["FLASK_PORT"] = settings.get("server_port", _SERVER_DEFAULTS["FLASK_PORT"])
+    protocol = settings.get("server_protocol", "http")
+    ssl_context = None
+    if protocol == "https":
+        if "server_cert" in settings:
+            ssl_context = sht31_settings.server_ssl_certificate(settings)
+        else:
+            from src import ssl_certificate
+
+            ssl_context = ssl_certificate.get_ssl_context(
+                cert_file="sht31_server.crt",
+                key_file="sht31_server.key",
+                fallback_to_adhoc=True,
+            )
+        if ssl_context is None:
+            raise ValueError("[sht31] key 'server_protocol': SSL is unavailable")
+    updates.update({
+        "FLASK_USE_HTTPS": protocol == "https",
+        "FLASK_SSL_CERT": ssl_context,
+        "FLASK_KWARGS": {"ssl_context": ssl_context} if ssl_context else {},
+        "FLASK_URL_PREFIX": f"{protocol}://",
+    })
+    globals().update(updates)
+
+
 # all environment variables specific to this thermostat type
 env_variables = {
     UNIT_TEST_ENV_KEY: None,
@@ -103,6 +149,18 @@ supported_configs = {
 # `zone_name` is required. `host_name` is used to determine whether the
 # sensor is available on the current network.
 metadata = {UNIT_TEST_ZONE: {"zone_name": "unittest"}}
+
+
+def get_zone_endpoint(zone: int) -> dict:
+    """Return a zone's remote endpoint, preserving the isolated test server."""
+    settings = {} if zone == UNIT_TEST_ZONE else metadata.get(zone, {})
+    endpoint = {
+        "port": settings.get("port", UNIT_TEST_FLASK_PORT),
+        "protocol": settings.get("protocol", "http"),
+    }
+    if "ca_bundle" in settings:
+        endpoint["ca_bundle"] = settings["ca_bundle"]
+    return endpoint
 
 
 def get_available_zones():

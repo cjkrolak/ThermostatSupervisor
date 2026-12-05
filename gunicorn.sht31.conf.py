@@ -7,14 +7,34 @@ Usage: gunicorn --config gunicorn.sht31.conf.py \\
 # built-in imports
 import multiprocessing
 import platform
+from pathlib import Path
 
 # Third-party imports
 
 # local imports
+from deployment_start import configure_timezone
+from src import sht31_settings
 
+configure_timezone(Path(__file__).resolve().parent)
+server_settings = sht31_settings.load_server_settings()
 # Server socket
-bind = "0.0.0.0:5000"
+bind = f"0.0.0.0:{server_settings.get('server_port', 5000)}"
 backlog = 2048
+
+if server_settings.get("server_protocol", "http") == "https":
+    if "server_cert" in server_settings:
+        ssl_context = sht31_settings.server_ssl_certificate(server_settings)
+    else:
+        from src import ssl_certificate
+
+        ssl_context = ssl_certificate.get_ssl_context(
+            cert_file="sht31_server.crt",
+            key_file="sht31_server.key",
+            fallback_to_adhoc=False,
+        )
+    if not isinstance(ssl_context, tuple):
+        raise ValueError("[sht31] key 'server_protocol': SSL certificates unavailable")
+    certfile, keyfile = ssl_context
 
 # Worker processes
 # Limit workers to 1 on ARM processors due to memory constraints

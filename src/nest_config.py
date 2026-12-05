@@ -7,14 +7,21 @@ from src import site_config
 ALIAS = "nest"
 
 # constants
-MAX_HEAT_SETPOINT = 69.0
-MIN_COOL_SETPOINT = 70.0
+MAX_HEAT_SETPOINT = site_config.site_settings.DEFAULT_TEMPERATURE_POLICY[ALIAS][
+    "max_heat_setpoint"
+]
+MIN_COOL_SETPOINT = site_config.site_settings.DEFAULT_TEMPERATURE_POLICY[ALIAS][
+    "min_cool_setpoint"
+]
 
 # Safety temperature settings
-# These are used when thermostat is OFF and normal setpoints are unavailable
-# Users can adjust these values based on their comfort and safety requirements
-SAFETY_HEAT_TEMPERATURE = 45.0  # Minimum safe temperature (°F)
-SAFETY_COOL_TEMPERATURE = 75.0  # Maximum safe temperature (°F)
+# Used when normal setpoints are unavailable; site.ini can override these.
+SAFETY_HEAT_TEMPERATURE = site_config.site_settings.DEFAULT_TEMPERATURE_POLICY[ALIAS][
+    "safety_heat_temperature"
+]
+SAFETY_COOL_TEMPERATURE = site_config.site_settings.DEFAULT_TEMPERATURE_POLICY[ALIAS][
+    "safety_cool_temperature"
+]
 
 # all environment variables specific to this thermostat type
 env_variables = {

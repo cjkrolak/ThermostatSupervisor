@@ -24,6 +24,9 @@ def load_module_settings(config: Dict[str, Any]) -> None:
     """Load a thermostat's site metadata, updating existing shared containers."""
     alias = config["ALIAS"]
     metadata, zip_code = site_settings.load_settings(alias)
+    config["temperature_policy"] = getattr(metadata, "temperature_policy", {})
+    config["warning_policy"] = getattr(metadata, "warning_policy", {})
+    config["site_section_values"] = getattr(metadata, "section_values", {})
     if alias == "mmm50":
         for zone in metadata.values():
             zone.setdefault("host_name", "")
@@ -77,6 +80,15 @@ def initialize_emulator_settings(config: Dict[str, Any]) -> None:
     if parser.has_section("emulator"):
         config["_require_site_settings"] = True
         initialize_module_settings(config)
+    elif parser.has_section("temperature_policy"):
+        config["_require_site_settings"] = True
+        config["_emulator_global_only"] = True
+        config["_site_settings_loaded"] = False
+        try:
+            config["warning_policy"] = site_settings.read_warning_policy(parser, path)
+            config["_site_settings_loaded"] = True
+        except ValueError:
+            pass
 
 
 def ensure_module_settings(config: Dict[str, Any], zone: Optional[int] = None) -> None:
@@ -84,6 +96,12 @@ def ensure_module_settings(config: Dict[str, Any], zone: Optional[int] = None) -
     if config["ALIAS"] == "sht31" and zone == 99:
         return
     if not config.get("_site_settings_loaded", False):
+        if config.get("_emulator_global_only"):
+            path = Path(__file__).parent.parent / "site.ini"
+            parser = site_settings._read_config(path)
+            config["warning_policy"] = site_settings.read_warning_policy(parser, path)
+            config["_site_settings_loaded"] = True
+            return
         load_module_settings(config)
 
 

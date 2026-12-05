@@ -51,7 +51,12 @@ docker run --rm -it --privileged --env-file 'envfile' 'username'/src:'tag' src.'
 * 'module' is the module to run, (e.g. 'supervise', 'honeywell', 'kumocloud', etc.).<br/>
 * 'runtime parameters' are supervise runtime parameters as specified below.<br/>
 
-**Note:** The Docker container is configured to use the timezone specified in the `timezone` file (currently America/Chicago). This ensures that time-based functions display the correct local time instead of UTC.
+**Note:** Set `[deployment] timezone` in `site.ini` to an IANA timezone for
+local timestamps. Without it, the `TZ` environment variable or the host's
+local timezone is used. Mount `site.ini` into the container as described below.
+Explicit timezone overrides require IANA timezone data and `time.tzset()`.
+On Windows without `time.tzset()`, leave both the INI setting and `TZ` unset
+to use the system-local timezone.
 
 ## GitHub repository environment variables required for docker image build (settings / secrets):
 * 'DOCKER_USERNAME' is your DockerHub username<br/>
@@ -116,6 +121,28 @@ Missing or invalid settings are reported when the integration is selected.
 The emulator works without a `site.ini`; add an `[emulator]` section and
 zone sections if you also want to configure its zones or weather ZIP codes.
 Restart the application after changing `site.ini`.
+
+The optional `[temperature_policy]` section controls the global heat and cool
+warning thresholds. Nest, KumoCloud and Kumo Local accept
+`max_heat_setpoint` and `min_cool_setpoint` in their integration sections or
+individual zone sections; a zone value takes precedence. Nest also accepts
+`safety_heat_temperature` and `safety_cool_temperature` at either level.
+Temperatures are in °F, and the Nest safety values are reported fallbacks,
+not settings read from or written to the Nest API. Control values must be
+whole degrees: heat 50–85, cool 60–89, Nest safety heat 40–60 and Nest safety
+cool 70–89. Effective heat values must not exceed the corresponding cool
+values. Warning thresholds may be fractional.
+
+The `[sht31]` section can configure the sensor server's I²C bus and address,
+GPIO pins, port and protocol. Each `[sht31.zone.NUMBER]` can independently
+specify the remote server's `port` and `protocol`. See `site.ini.example`.
+For HTTPS, use matching client and server protocols and provide a trusted
+certificate matching the address used by the client. Configure `server_cert`
+and `server_key` in `[sht31]`; a zone may specify `ca_bundle` for a private
+CA. Paths are relative to `site.ini`. The automatically generated localhost
+certificate is not suitable for remote clients.
+The optional `[raspberry_pi]` section can enable a No-IP executable for the
+desktop autostart launcher; it is disabled by default.
 
 KumoCloud discovers zone numbers from the API at runtime, so their order can
 change. Zone metadata follows the matching name during discovery. Existing

@@ -12,19 +12,13 @@ RUN python --version
 # Security: Update package lists and install ca-certificates first for SSL
 RUN apt-get update && apt-get install -y ca-certificates
 
-# install timezone data, build tools for psutil, and configure timezone
+# install timezone data and build tools for psutil
 RUN apt-get install -y \
     tzdata \
     gcc \
     python3-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
-COPY timezone /tmp/timezone
-RUN TZ=$(cat /tmp/timezone) && \
-    ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && \
-    echo $TZ > /etc/timezone && \
-    echo "export TZ=$TZ" >> /etc/environment
-ENV TZ=America/Chicago
 
 # set working directory
 WORKDIR /usr/src/app  
@@ -52,6 +46,8 @@ RUN pip list
 
 # copy source code
 COPY . .
+# Keep the launcher outside /usr/src/app so a bind mount cannot hide it.
+COPY deployment_start.py /usr/local/lib/thermostat/deployment_start.py
 
 # change ownership to non-root user
 RUN chown -R thermostat:thermostat /usr/src/app
@@ -69,7 +65,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
     CMD python3 -c "import sys; sys.exit(0)" || exit 1
 
 # execute the script
-ENTRYPOINT ["python3", "-m"]
+ENTRYPOINT ["python3", "/usr/local/lib/thermostat/deployment_start.py"]
 # defaults runtime parameters to emulator zone 0 if runtime parameters are not provided
 # [module, thermostat, zone, poll time, connect time, tolerance, target mode, measurements]
 CMD ["src.supervise", "emulator", "0", "30", "86400", "3", "OFF_MODE", "4"]

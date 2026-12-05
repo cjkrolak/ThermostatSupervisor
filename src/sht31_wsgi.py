@@ -11,10 +11,12 @@ Example usage with Gunicorn:
 
 # local imports
 from src import sht31_flask_server as sht31
+from src import sht31_config
 from src import utilities as util
 
 # Enable logging to STDERR for production
 util.log_stdout_to_stderr = True
 
 # Create the WSGI application
+sht31_config.load_server_settings()
 application = sht31.create_app()

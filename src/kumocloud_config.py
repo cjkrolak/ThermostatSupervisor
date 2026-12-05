@@ -12,8 +12,12 @@ KITCHEN = None
 BASEMENT = None
 
 # constants
-MAX_HEAT_SETPOINT = 68
-MIN_COOL_SETPOINT = 70
+MAX_HEAT_SETPOINT = site_config.site_settings.DEFAULT_TEMPERATURE_POLICY[ALIAS][
+    "max_heat_setpoint"
+]
+MIN_COOL_SETPOINT = site_config.site_settings.DEFAULT_TEMPERATURE_POLICY[ALIAS][
+    "min_cool_setpoint"
+]
 
 # all environment variables specific to this thermostat type
 env_variables = {

@@ -597,7 +597,7 @@ class Sensors:
                     bus_dict["addr_base_" + str(addr_base)] = device_dict
                     device += 1
 
-    def i2c_detect(self, bus=sht31_config.I2C_BUS):
+    def i2c_detect(self, bus: int | None = None):
         """
         Detect i2c device on bus.
 
@@ -606,6 +606,8 @@ class Sensors:
         returns:
             (dict): parsed device dictionary.
         """
+        if bus is None:
+            bus = sht31_config.I2C_BUS
         # Check if running on Windows - i2c operations are Linux-specific
         if env.is_windows_environment():
             return {
@@ -1274,6 +1276,8 @@ class UserInputs(util.UserInputs):
 
 if __name__ == "__main__":
     print("SHT31 sensor Flask server")
+
+    sht31_config.load_server_settings()
 
     # enable logging to STDERR for Flask
     util.log_stdout_to_stderr = True

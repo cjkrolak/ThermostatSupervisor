@@ -25,6 +25,7 @@ import requests
 # local imports
 from src import environment as env
 from src import sht31_config
+from src import sht31_settings
 from src import thermostat_api as api
 from src import thermostat_common as tc
 from src import utilities as util
@@ -68,7 +69,13 @@ class ThermostatClass(tc.ThermostatCommon):
         self.path = path
 
         # URL and port configuration
-        self.port = str(sht31_config.FLASK_PORT)  # Flask server port on host
+        endpoint = sht31_config.get_zone_endpoint(self.zone_name)
+        self.port = str(endpoint["port"])
+        self.request_kwargs = {}
+        if "ca_bundle" in endpoint:
+            self.request_kwargs["verify"] = sht31_settings.validate_ca_bundle(
+                endpoint["ca_bundle"], self.zone_name
+            )
         if (
             self.zone_name == sht31_config.UNIT_TEST_ZONE or util.unit_test_mode
         ) and self.path == sht31_config.flask_folder.production:
@@ -80,7 +87,7 @@ class ThermostatClass(tc.ThermostatCommon):
         # Type guard: ensure ip_address is not None before concatenation
         ip_addr = self.ip_address if self.ip_address is not None else "127.0.0.1"
         self.url = (
-            sht31_config.FLASK_URL_PREFIX
+            endpoint["protocol"] + "://"
             + format_server_host(ip_addr)
             + ":"
             + self.port
@@ -97,15 +104,13 @@ class ThermostatClass(tc.ThermostatCommon):
             self.spawn_flask_server()
 
     def get_target_zone_id(self, zone: int | str = 0) -> str | None:
-        """Return the INI address or fall back to the zone's environment key.
-
-        Zone 99 always uses the existing unit-test server address resolution.
-        """
+        """Return the configured address, or localhost for the test server."""
         zone_number = int(zone)
-        if zone_number != sht31_config.UNIT_TEST_ZONE:
-            address = sht31_config.metadata.get(zone_number, {}).get("ip_address")
-            if address:
-                return address
+        if zone_number == sht31_config.UNIT_TEST_ZONE:
+            return "127.0.0.1"
+        address = sht31_config.metadata.get(zone_number, {}).get("ip_address")
+        if address:
+            return address
         return self.get_ip_address(self.get_env_key(zone_number))
 
     def get_env_key(self, zone_str):
@@ -237,8 +242,9 @@ class ThermostatClass(tc.ThermostatCommon):
         # start flask server thread
         self.flask_server = threading.Thread(
             target=sht31_fs.app.run,
-            args=("0.0.0.0", sht31_config.FLASK_PORT, sht31_config.FLASK_DEBUG_MODE),
-            kwargs=sht31_config.FLASK_KWARGS,
+            args=("127.0.0.1", sht31_config.UNIT_TEST_FLASK_PORT,
+                  sht31_config.FLASK_DEBUG_MODE),
+            kwargs={},
         )
         self.flask_server.daemon = True  # make thread daemonic
         self.flask_server.start()
@@ -292,7 +298,9 @@ class ThermostatClass(tc.ThermostatCommon):
         del trait  # not needed for sht31
 
         def _get_metadata_internal():
-            response = requests.get(self.url, timeout=util.HTTP_TIMEOUT)
+            response = requests.get(
+                self.url, timeout=util.HTTP_TIMEOUT, **self.request_kwargs
+            )
             self._handle_http_errors(response)
             return self._parse_response(response, parameter)
 
@@ -398,6 +406,7 @@ class ThermostatZone(tc.ThermostatCommonZone):
         self.thermostat_type = sht31_config.ALIAS
         self.device_id = Thermostat_obj.device_id
         self.url = Thermostat_obj.device_id
+        self.request_kwargs = getattr(Thermostat_obj, "request_kwargs", {})
         self.zone_name = Thermostat_obj.zone_name
         self.zone_name = self.get_zone_name(self.zone_name)
         self.zone_info = {}
@@ -442,7 +451,9 @@ class ThermostatZone(tc.ThermostatCommonZone):
         del trait  # not needed for sht31
 
         def _get_metadata_internal():
-            response = requests.get(self.url, timeout=util.HTTP_TIMEOUT)
+            response = requests.get(
+                self.url, timeout=util.HTTP_TIMEOUT, **self.request_kwargs
+            )
             self._handle_zone_http_errors(response)
             return self._parse_zone_response(response, parameter)
 

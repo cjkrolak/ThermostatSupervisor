@@ -12,9 +12,8 @@ export PYTHONPATH="${SCRIPT_DIR}:${PYTHONPATH}"
 cd "${SCRIPT_DIR}"
 
 echo "Starting SHT31 Flask server with Gunicorn..."
-echo "Server will be available at http://0.0.0.0:5000"
 
-# Run Gunicorn with SHT31 configuration
-exec gunicorn \
+# Load the deployment timezone before Gunicorn imports the application.
+exec python3 deployment_start.py gunicorn \
     --config gunicorn.sht31.conf.py \
     src.sht31_wsgi:application

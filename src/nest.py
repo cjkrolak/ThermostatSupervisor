@@ -888,7 +888,9 @@ class ThermostatZone(tc.ThermostatCommonZone):
         returns:
             (float): scheduled heating set point in °F.
         """
-        return float(nest_config.MAX_HEAT_SETPOINT)
+        return self.get_temperature_policy(
+            "max_heat_setpoint", nest_config.MAX_HEAT_SETPOINT
+        )
 
     def get_schedule_cool_sp(self) -> float:
         """
@@ -899,7 +901,9 @@ class ThermostatZone(tc.ThermostatCommonZone):
         returns:
             (float): scheduled cooling set point in °F.
         """
-        return float(nest_config.MIN_COOL_SETPOINT)
+        return self.get_temperature_policy(
+            "min_cool_setpoint", nest_config.MIN_COOL_SETPOINT
+        )
 
     def get_cool_setpoint_raw(self) -> float:
         """
@@ -930,9 +934,8 @@ class ThermostatZone(tc.ThermostatCommonZone):
         Get the safety temperature setting.
 
         Since Google Nest API does not expose safety temperature settings,
-        this method returns configured safety temperature values from
-        nest_config.py. Users should adjust these values in the config
-        based on their comfort and safety requirements.
+        this method returns configured safety temperature values from site.ini,
+        falling back to the defaults in nest_config.py.
 
         inputs:
             None
@@ -942,10 +945,14 @@ class ThermostatZone(tc.ThermostatCommonZone):
         """
         # Return appropriate safety temperature based on current mode
         if self.is_heat_mode() or self.is_auto_mode():
-            return int(nest_config.SAFETY_HEAT_TEMPERATURE)
+            return int(self.get_temperature_policy(
+                "safety_heat_temperature", nest_config.SAFETY_HEAT_TEMPERATURE
+            ))
         else:
             # Default to cool safety temperature for cool/off/dry modes
-            return int(nest_config.SAFETY_COOL_TEMPERATURE)
+            return int(self.get_temperature_policy(
+                "safety_cool_temperature", nest_config.SAFETY_COOL_TEMPERATURE
+            ))
 
     def get_is_invacation_hold_mode(self) -> bool:  # used
         """
