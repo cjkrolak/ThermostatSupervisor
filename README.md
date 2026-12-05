@@ -104,9 +104,10 @@ Copy `site.ini.example` to `site.ini` in the project root and replace the
 fictional values with your installation's settings. `site.ini` is ignored by
 git; do not put credentials in it. Configure only the integrations you use.
 Each integration has a section such as `[blink]` and one or more sections such
-as `[blink.zone.0]`. Each zone requires a `zone_name`. A `zip_code` in the
-integration section enables weather data; an optional zone `zip_code` overrides
-it. ZIP codes are five digits. `host_name`, `ip_address`, and `serial_number`
+as `[blink.zone.0]`. Each zone requires a `zone_name` and may have its own
+`zip_code` for weather data. A `zip_code` in the integration section is an
+optional fallback for zones without one. ZIP codes are five digits.
+`host_name`, `ip_address`, and `serial_number`
 are optional zone fields except that 3M50 needs a host or IP and Kumo Local
 needs an IP. For SHT31, `ip_address` takes precedence over the existing
 `SHT31_REMOTE_IP_ADDRESS_<zone>` environment variable; zone 99 is reserved

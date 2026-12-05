@@ -147,7 +147,7 @@ def _read_zones(
 def load_settings(
     alias: str, path: Optional[Union[str, Path]] = None
 ) -> Tuple[Dict[int, Dict[str, str]], Optional[str]]:
-    """Return zone metadata and the optional ZIP code for an alias.
+    """Return per-zone metadata, including ZIP codes, and the optional fallback.
 
     The default path is ``site.ini`` in the project root.  Invalid settings
     and unreadable files raise ValueError with the relevant path and context.

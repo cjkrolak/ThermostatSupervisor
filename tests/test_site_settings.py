@@ -75,6 +75,15 @@ class SiteSettingsTests(unittest.TestCase):
                 self.assertTrue(zones)
                 self.assertEqual(zipcode, "00000" if alias == "blink" else None)
 
+    def test_example_has_distinct_zone_zip_codes(self) -> None:
+        """The example shows distinct zone ZIPs and an optional fallback."""
+        path = Path(__file__).resolve().parent.parent / "site.ini.example"
+        zones, zipcode = load_settings("blink", path)
+        self.assertEqual(zones[0]["zip_code"], "01234")
+        self.assertEqual(zones[1]["zip_code"], "98765")
+        self.assertNotIn("zip_code", zones[2])
+        self.assertEqual(zipcode, "00000")
+
     def test_arbitrary_zone_numbers(self) -> None:
         """Preserve sparse, non-sequential zone IDs independent of ordering."""
         zones, _ = self.load(

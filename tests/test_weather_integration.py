@@ -5,6 +5,7 @@ Integration tests for weather functionality with thermostat reporting.
 # built-in imports
 import inspect
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, call
 from unittest.mock import patch
 
@@ -13,6 +14,7 @@ from unittest.mock import patch
 # local imports
 from src import blink_config
 from src import kumocloud_config
+from src import site_settings
 from src import thermostat_api as api
 from src import thermostat_common as tc
 from src import utilities as util
@@ -22,6 +24,57 @@ from tests import unit_test_common as utc
 
 class TestWeatherIntegration(utc.UnitTest):
     """Test weather integration with thermostat reporting."""
+
+    def test_example_zone_zips_reach_weather_report(self) -> None:
+        """Use each zone's INI ZIP, or the integration fallback, in its row."""
+        path = Path(__file__).resolve().parent.parent / "site.ini.example"
+        metadata, fallback = site_settings.load_settings("blink", path)
+        zone_objects = []
+        for zone in metadata.values():
+            zone_object = MagicMock()
+            zone_object.zone_name = zone["zone_name"]
+            zone_object.get_display_temp.return_value = 70.0
+            zone_objects.append((object(), zone_object))
+
+        def weather_for_zip(zip_code: str, _api_key: str) -> dict:
+            """Return weather tagged with the requested ZIP."""
+            return {
+                "zip_code": zip_code,
+                "outdoor_temp": 68.5,
+                "outdoor_humidity": 45.0,
+                "outdoor_conditions": "Sunny",
+            }
+
+        with (
+            patch.dict(blink_config.metadata, metadata, clear=True),
+            patch.dict(api.SUPPORTED_THERMOSTATS, {"blink": {"zip_code": fallback}}),
+            patch.object(tc, "create_thermostat_instance", side_effect=zone_objects),
+            patch.object(weather, "get_weather_api_key", return_value="test-key"),
+            patch.object(
+                weather, "get_outdoor_weather", side_effect=weather_for_zip
+            ) as get_weather,
+            patch("builtins.print") as output,
+        ):
+            tc.print_select_data_from_all_zones(
+                "blink", list(metadata), object, object, False, False
+            )
+
+        get_weather.assert_has_calls(
+            [
+                call("01234", "test-key"),
+                call("98765", "test-key"),
+                call("00000", "test-key"),
+            ]
+        )
+        self.assertEqual(get_weather.call_count, 3)
+        printed = "\n".join(args.args[0] for args in output.call_args_list)
+        for zone, zipcode in enumerate(("01234", "98765", "00000")):
+            with self.subTest(zone=zone):
+                self.assertRegex(
+                    printed,
+                    rf"{zone}\s+\| {metadata[zone]['zone_name']}\s+\| 70.0 °F\s+\| "
+                    rf"outdoor\({zipcode}\): 68.5°F",
+                )
 
     def test_weather_follows_metadata_reindexed_during_construction(self) -> None:
         """Fetch the ZIP belonging to the displayed zone after discovery."""

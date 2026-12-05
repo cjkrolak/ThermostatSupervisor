@@ -1,10 +1,19 @@
 # Copy this file to site.ini and replace these fictional values.
 # Remove sections for integrations you do not use.
 [blink]
+# Optional fallback for zones without their own ZIP code.
 zip_code = 00000
 
 [blink.zone.0]
 zone_name = Example Camera
+zip_code = 01234
+
+[blink.zone.1]
+zone_name = Example Remote Camera
+zip_code = 98765
+
+[blink.zone.2]
+zone_name = Example Camera Using Default ZIP
 
 [honeywell]
 
