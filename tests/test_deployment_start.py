@@ -27,7 +27,7 @@ class DeploymentSettingsTests(unittest.TestCase):
             self.assertEqual(
                 self.settings(
                     "[deployment]\ntimezone=Europe/London\n"
-                    "[raspberry_pi]\nnoip_enabled=true\n"
+                    "[sht31]\ni2c_bus=1\nnoip_enabled=true\n"
                     "noip_command=/opt/noip client\n"
                 ),
                 ("Europe/London", "/opt/noip client"),
@@ -63,7 +63,7 @@ class DeploymentSettingsTests(unittest.TestCase):
         """Configure local time even when unrelated No-IP settings are invalid."""
         contents = (
             "[deployment]\ntimezone=Europe/London\n"
-            "[raspberry_pi]\nnoip_enabled=invalid\n"
+            "[sht31]\nnoip_enabled=invalid\n"
         )
         with patch.object(Path, "open", return_value=io.StringIO(contents)), \
                 patch.object(startup.time, "tzset", create=True) as tzset, \
@@ -110,9 +110,10 @@ class DeploymentSettingsTests(unittest.TestCase):
             "[deployment]\ntimezone=../invalid\n",
             "[deployment]\ntimezone=\n",
             "[deployment]\ntimzone=UTC\n",
-            "[raspberry_pi]\nnoip_enabled=perhaps\n",
-            "[raspberry_pi]\nnoip_enabled=true\n",
-            "[raspberry_pi]\nnoip_command=relative\n",
+            "[sht31]\nnoip_enabled=perhaps\n",
+            "[sht31]\nnoip_enabled=true\n",
+            "[sht31]\nnoip_command=relative\n",
+            "[sht31]\nnoip_command=\n",
             "[DEFAULT]\ntimezone=UTC\n",
             "[deployment\ntimezone=UTC\n",
         )
@@ -124,9 +125,19 @@ class DeploymentSettingsTests(unittest.TestCase):
         """An executable path alone never opts a machine into No-IP startup."""
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(
-                self.settings("[raspberry_pi]\nnoip_command=/opt/noip\n"),
+                self.settings("[sht31]\nnoip_command=/opt/noip\n"),
                 (None, None),
             )
+
+    def test_legacy_section_requires_migration(self) -> None:
+        """Do not silently disable existing No-IP settings after migration."""
+        for contents in (
+            "[raspberry_pi]\nnoip_enabled=true\nnoip_command=/opt/noip\n",
+            "[raspberry_pi]\n[sht31]\nnoip_enabled=false\n",
+        ):
+            with self.subTest(contents=contents):
+                with self.assertRaisesRegex(ValueError, r"move \[raspberry_pi\]"):
+                    self.settings(contents)
 
     def test_noip_runs_without_shell_and_failure_is_nonfatal(self) -> None:
         """Treat shell metacharacters as literal path data and tolerate failure."""
@@ -218,6 +229,23 @@ class DeploymentSettingsTests(unittest.TestCase):
             execute.assert_called_with(
                 sys.executable, [sys.executable, "-m", "src.sht31_flask_server"]
             )
+
+    def test_sht31_launch_reads_combined_section(self) -> None:
+        """Launch No-IP from the same section that contains sensor settings."""
+        contents = (
+            "[sht31]\ni2c_bus=1\nserver_port=5050\n"
+            "noip_enabled=true\nnoip_command=/opt/noip\n"
+        )
+        with patch.object(Path, "open", return_value=io.StringIO(contents)), \
+                patch.object(startup.os, "chdir"), \
+                patch.object(startup.os, "execv") as execute, \
+                patch.object(startup, "start_noip") as noip, \
+                patch.dict(os.environ, {}, clear=True):
+            startup.main(["--sht31"])
+        noip.assert_called_once_with("/opt/noip")
+        execute.assert_called_once_with(
+            sys.executable, [sys.executable, "-m", "src.sht31_flask_server"]
+        )
 
     def test_missing_module_fails(self) -> None:
         """Refuse an empty module invocation rather than executing Python."""

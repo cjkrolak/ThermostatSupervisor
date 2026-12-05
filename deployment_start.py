@@ -77,23 +77,32 @@ def configure_timezone(project: Path) -> Optional[str]:
     return timezone
 
 
+def noip_settings(
+    settings: configparser.ConfigParser, path: Path
+) -> Optional[str]:
+    """Validate SHT31 No-IP settings and return the enabled executable."""
+    if settings.has_section("raspberry_pi"):
+        raise ValueError(f"{path}: move [raspberry_pi] No-IP settings to [sht31]")
+    command = settings.get("sht31", "noip_command", fallback=None)
+    if command is not None:
+        command = command.strip()
+        if not command or not Path(command).is_absolute() or "\n" in command:
+            raise ValueError(f"{path}: [sht31] noip_command must be an absolute path")
+    try:
+        enabled = settings.getboolean("sht31", "noip_enabled", fallback=False)
+    except ValueError as exc:
+        raise ValueError(f"{path}: [sht31] noip_enabled must be a boolean") from exc
+    if enabled and not command:
+        raise ValueError(f"{path}: [sht31] noip_command is required when enabled")
+    return command if enabled else None
+
+
 def deployment_settings(path: Path) -> Tuple[Optional[str], Optional[str]]:
     """Resolve timezone and optional No-IP executable without starting either."""
     settings = read_settings(path)
-    raspberry_pi = section_values(
-        settings, "raspberry_pi", {"noip_enabled", "noip_command"}
-    )
     timezone = resolve_timezone(settings)
-    try:
-        enabled = settings.getboolean("raspberry_pi", "noip_enabled", fallback=False)
-    except ValueError as exc:
-        raise ValueError("[raspberry_pi] noip_enabled must be a boolean") from exc
-    command = raspberry_pi.get("noip_command")
-    if command and (not Path(command).is_absolute() or "\n" in command):
-        raise ValueError("[raspberry_pi] noip_command must be an absolute path")
-    if enabled and not command:
-        raise ValueError("[raspberry_pi] noip_command is required when enabled")
-    return timezone, command if enabled else None
+    command = noip_settings(settings, path)
+    return timezone, command
 
 
 def start_noip(command: str) -> None:

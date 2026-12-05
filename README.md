@@ -141,8 +141,10 @@ certificate matching the address used by the client. Configure `server_cert`
 and `server_key` in `[sht31]`; a zone may specify `ca_bundle` for a private
 CA. Paths are relative to `site.ini`. The automatically generated localhost
 certificate is not suitable for remote clients.
-The optional `[raspberry_pi]` section can enable a No-IP executable for the
-desktop autostart launcher; it is disabled by default.
+The `[sht31]` section can also enable a No-IP executable for the desktop
+autostart launcher; it is disabled by default. If upgrading an existing
+`site.ini`, move `noip_enabled` and `noip_command` from `[raspberry_pi]` into
+`[sht31]` and remove the old section.
 
 KumoCloud discovers zone numbers from the API at runtime, so their order can
 change. Zone metadata follows the matching name during discovery. Existing

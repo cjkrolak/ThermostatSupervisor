@@ -33,6 +33,7 @@ _WARNING_KEYS = {"max_scheduled_heat_allowed", "min_scheduled_cool_allowed"}
 _SHT31_KEYS = {
     "i2c_bus", "i2c_address", "sda_pin", "scl_pin", "addr_pin",
     "alert_pin", "server_port", "server_protocol", "server_cert", "server_key",
+    "noip_enabled", "noip_command",
 }
 _CONTROL_BOUNDS = {
     "max_heat_setpoint": (50, 85),
@@ -300,8 +301,10 @@ def load_settings(
         allowed |= _SHT31_KEYS
     values = _read_values(config, config_path, alias, allowed)
     if alias == "sht31":
+        from deployment_start import noip_settings
         from src import sht31_settings
 
+        noip_settings(config, config_path)
         sht31_settings.validate_server_values(values, config_path)
     policy = _read_policy(values, keys, config_path, alias)
     effective = {**DEFAULT_TEMPERATURE_POLICY.get(alias, {}), **policy}

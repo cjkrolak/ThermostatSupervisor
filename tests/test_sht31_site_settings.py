@@ -26,7 +26,7 @@ class SHT31SettingsTest(unittest.TestCase):
         values = self.read_settings(
             "[sht31]\ni2c_bus=3\ni2c_address=0x44\nsda_pin=6\n"
             "scl_pin=7\naddr_pin=8\nalert_pin=9\nserver_port=5050\n"
-            "server_protocol=HTTPS\n"
+            "server_protocol=HTTPS\nnoip_enabled=true\nnoip_command=/opt/noip\n"
         )
         self.assertEqual(values["i2c_bus"], 3)
         self.assertEqual(values["i2c_address"], 0x44)
@@ -44,12 +44,37 @@ class SHT31SettingsTest(unittest.TestCase):
             "alert_pin": "-1",
             "server_port": "65536",
             "server_protocol": "ftp",
+            "noip_enabled": "perhaps",
+            "noip_command": "relative",
         }
         for key, value in cases.items():
             with self.subTest(key=key), self.assertRaises(ValueError) as raised:
                 self.read_settings(f"[sht31]\n{key}={value}\n")
             self.assertIn("site.ini: [sht31]", str(raised.exception))
-            self.assertIn(f"'{key}'", str(raised.exception))
+            self.assertIn(key, str(raised.exception))
+
+    def test_noip_settings_are_validated_for_both_loaders(self) -> None:
+        """Validate combined settings in the client and standalone server."""
+        contents = (
+            "[sht31]\ni2c_bus=2\nnoip_enabled=true\nnoip_command=/opt/noip\n"
+            "[sht31.zone.3]\nzone_name=sensor\n"
+        )
+        self.assertEqual(self.read_settings(contents)["i2c_bus"], 2)
+        with patch.object(Path, "open", mock_open(read_data=contents)):
+            zones, _ = site_settings.load_settings("sht31", "site.ini")
+        self.assertEqual(zones[3]["zone_name"], "sensor")
+        for invalid in (
+            contents.replace("noip_enabled=true", "noip_enabled=invalid"),
+            contents.replace("noip_command=/opt/noip", "noip_command=relative"),
+            contents.replace("noip_command=/opt/noip\n", ""),
+            "[raspberry_pi]\nnoip_enabled=false\n" + contents,
+        ):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    self.read_settings(invalid)
+                with patch.object(Path, "open", mock_open(read_data=invalid)):
+                    with self.assertRaises(ValueError):
+                        site_settings.load_settings("sht31", "site.ini")
 
     def test_unknown_and_invalid_zone_settings_fail(self) -> None:
         """Report unknown settings and invalid optional zone endpoints."""

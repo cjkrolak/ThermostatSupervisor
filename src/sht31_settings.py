@@ -125,6 +125,9 @@ def load_server_settings(
     except OSError as exc:
         raise ValueError(f"{config_path}: cannot read site settings: {exc}") from exc
     parser = site_settings._read_config(config_path)
+    from deployment_start import noip_settings
+
+    noip_settings(parser, config_path)
     has_zones = any(
         section == "sht31.zone" or section.startswith("sht31.zone.")
         for section in parser.sections()
@@ -135,7 +138,8 @@ def load_server_settings(
         return {}
     values = site_settings._read_values(
         parser, config_path, "sht31", {"zip_code"} | set(_INTEGER_SETTINGS)
-        | {"server_protocol", "server_cert", "server_key"}
+        | {"server_protocol", "server_cert", "server_key",
+           "noip_enabled", "noip_command"}
     )
     if has_zones:
         site_settings._read_zones(parser, config_path, "sht31")
