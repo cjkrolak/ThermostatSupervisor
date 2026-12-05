@@ -1,0 +1,41 @@
+# Copy this file to site.ini and replace these fictional values.
+# Remove sections for integrations you do not use.
+[blink]
+zip_code = 00000
+
+[blink.zone.0]
+zone_name = Example Camera
+
+[honeywell]
+
+[honeywell.zone.0]
+zone_name = Example Thermostat
+
+[mmm50]
+
+[mmm50.zone.0]
+zone_name = Example Thermostat
+host_name = thermostat.example
+
+[kumocloud]
+
+[kumocloud.zone.0]
+zone_name = Example Kumo
+
+[kumolocal]
+
+[kumolocal.zone.0]
+zone_name = Example Kumo
+ip_address = 192.0.2.1
+
+[nest]
+
+[nest.zone.0]
+zone_name = Example Nest
+
+[sht31]
+
+[sht31.zone.0]
+zone_name = Example Sensor
+host_name = sensor.example
+ip_address = 192.0.2.2

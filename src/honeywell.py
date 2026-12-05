@@ -79,6 +79,7 @@ class ThermostatClass(pyhtcc.PyHTCC, tc.ThermostatCommon):  # type: ignore[name-
             zone(str):  zone number.
             verbose(bool): debug flag.
         """
+        api.validate_configured_zone(honeywell_config.ALIAS, zone)
         # TCC server auth credentials from env vars
         self.TCC_UNAME_KEY = "TCC_USERNAME"
         self.TCC_PASSWORD_KEY = "TCC_PASSWORD"

@@ -2,6 +2,8 @@
 emulator thermostat config file.
 """
 
+from src import site_config
+
 ALIAS = "emulator"
 
 # constants
@@ -19,6 +21,11 @@ env_variables = {}
 # min required env variables on all runs
 required_env_variables = {}
 
+metadata = {
+    0: {"zone_name": "Emulator zone 0"},
+    1: {"zone_name": "Emulator zone 1"},
+}
+
 # supported thermostat configs
 supported_configs = {
     "module": "emulator",
@@ -32,7 +39,7 @@ supported_configs = {
         "AUTO_MODE",
         "UNKNOWN_MODE",
     ],
-    "zip_code": "55378",  # Zip code for outdoor weather data
+    "zip_code": None,
 }
 
 
@@ -66,3 +73,5 @@ argv = [
 
 # flag to check thermostat response time during basic checkout
 check_response_time = False
+
+site_config.initialize_emulator_settings(globals())

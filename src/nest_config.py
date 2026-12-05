@@ -2,13 +2,9 @@
 nest config file.
 """
 
-ALIAS = "nest"
+from src import site_config
 
-# thermostat zones
-MAIN_LEVEL = 0  # zone 0
-BASEMENT = 1  # zone 1
-PORCH = 2  # zone 2
-GARAGE = 3  # zone 3
+ALIAS = "nest"
 
 # constants
 MAX_HEAT_SETPOINT = 69.0
@@ -37,7 +33,7 @@ required_env_variables = {}
 supported_configs = {
     "module": "nest",
     "type": 7,
-    "zones": [MAIN_LEVEL, BASEMENT, PORCH, GARAGE],
+    "zones": [],
     "modes": [
         "OFF_MODE",
         "HEAT_MODE",
@@ -47,34 +43,10 @@ supported_configs = {
         "UNKNOWN_MODE",
         "MANUAL_ECO",
     ],
-    "zip_code": "55760",  # Zip code for outdoor weather data
+    "zip_code": None,
 }
 
-# Per-zone metadata, keyed by the configured zone number.
-# `zone_name` is required and may be updated from device data at runtime.
-# `host_name` and `ip_address` are informational only.
-metadata = {
-    MAIN_LEVEL: {
-        "ip_address": "192.168.86.229",  # local IP, for ref only.
-        "zone_name": "Main Level Thermostat",  # customize your site.
-        "host_name": "tbd",
-    },
-    BASEMENT: {
-        "ip_address": "192.168.86.236",  # local IP, for ref only.
-        "zone_name": "Basement Thermostat",  # customize for your site.
-        "host_name": "tbd",
-    },
-    PORCH: {
-        "ip_address": "tbd",  # local IP, for ref only.
-        "zone_name": "Porch Thermostat",  # customize for your site.
-        "host_name": "tbd",
-    },
-    GARAGE: {
-        "ip_address": "tbd",  # local IP, for ref only.
-        "zone_name": "Garage Thermostat",  # customize for your site.
-        "host_name": "tbd",
-    },
-}
+metadata = {}
 
 
 def get_available_zones():
@@ -91,8 +63,8 @@ def get_available_zones():
     return supported_configs["zones"]
 
 
-default_zone = supported_configs["zones"][0]
-default_zone_name = metadata[default_zone]["zone_name"]
+default_zone = None
+default_zone_name = ALIAS
 
 argv = [
     "supervise.py",  # module
@@ -116,3 +88,5 @@ cache_file_location = "./token_cache.json"  # oauth credentials
 
 # flag to check thermostat response time during basic checkout
 check_response_time = False
+
+site_config.initialize_module_settings(globals())

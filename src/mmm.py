@@ -46,6 +46,7 @@ class ThermostatClass(tc.ThermostatCommon):
                         address for each zone.
             verbose(bool): debug flag.
         """
+        api.validate_configured_zone(mmm_config.ALIAS, zone)
         # construct the superclass
         # tc.ThermostatCommonZone.__init__(self)
         # tc.ThermostatCommon.__init__(self)
@@ -57,7 +58,7 @@ class ThermostatClass(tc.ThermostatCommon):
 
         # configure zone info
         self.zone_name = int(zone)
-        # use hard-coded IP address if provided, otherwise
+        # use configured IP address if provided, otherwise
         # use host dns lookup
         self.host_name = mmm_config.metadata[self.zone_name]["host_name"]
         # populate IP address from metadata dict.

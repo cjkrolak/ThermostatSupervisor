@@ -32,6 +32,16 @@ except ImportError as ex:
 from tests import unit_test_common as utc
 
 
+def setUpModule() -> None:
+    """Keep unit tests independent of the real site's configuration file."""
+    if kumocloud_import_error is None:
+        settings_patch = patch.object(
+            kumocloud.api.site_config, "ensure_module_settings"
+        )
+        settings_patch.start()
+        unittest.addModuleCleanup(settings_patch.stop)
+
+
 @unittest.skipIf(
     kumocloud_import_error,
     "kumocloud import failed, tests are disabled",
@@ -329,21 +339,654 @@ class ZoneMetadataPopulationUnitTest(utc.UnitTest):
     kumocloud_import_error,
     "kumocloud import failed, tests are disabled",
 )
-class AuthenticationUnitTest(utc.UnitTest):
-    """
-    Unit tests for authentication functionality.
-
-    Tests authentication, token refresh, and authentication state management.
-    """
+class ZoneDiscoveryUnitTest(utc.UnitTest):
+    """Test discovered zone mappings and configured metadata preservation."""
 
     def setUp(self):
         """Setup for unit tests."""
         super().setUp()
         self.print_test_name()
         self.original_metadata = copy.deepcopy(kumocloud_config.metadata)
+        self.original_zones = kumocloud_config.supported_configs["zones"]
+        self.original_indices = (
+            kumocloud_config.LIVING_ROOM,
+            kumocloud_config.KITCHEN,
+            kumocloud_config.BASEMENT,
+        )
 
     def tearDown(self):
         """Cleanup after unit tests."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(self.original_metadata)
+        kumocloud_config.supported_configs["zones"] = self.original_zones
+        (
+            kumocloud_config.LIVING_ROOM,
+            kumocloud_config.KITCHEN,
+            kumocloud_config.BASEMENT,
+        ) = self.original_indices
+        super().tearDown()
+
+    def test_discovery_reindexes_arbitrary_configured_names(self) -> None:
+        """Preserve configured fields through discovery and later reordering."""
+        configured = {
+            0: {
+                "zone_name": "Studio",
+                "zip_code": "12345",
+                "host_name": "studio-host",
+                "serial_number": "STUDIO",
+                "custom": "keep",
+            },
+            1: {
+                "zone_name": "Bedroom",
+                "zip_code": "67890",
+                "serial_number": None,
+            },
+        }
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(copy.deepcopy(configured))
+        zones = [{"name": "Bedroom"}, {"name": "Studio"}, {"name": "Attic"}]
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], zones),
+        ) as discovery:
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+            self.assertEqual(kumocloud_config.get_available_zones(), [0, 1, 2])
+            self.assertEqual(kumocloud_config.metadata[0], configured[1])
+            self.assertEqual(kumocloud_config.metadata[1], configured[0])
+            self.assertEqual(
+                kumocloud_config.metadata[2],
+                {"zone_name": "Attic", "serial_number": None},
+            )
+            self.assertEqual(thermostat.zone_name, "Bedroom")
+            self.assertEqual(thermostat.device_id, "Bedroom")
+
+            discovery.return_value = ([{"id": "site"}], list(reversed(zones)))
+            thermostat._update_zone_assignments()
+            self.assertEqual(kumocloud_config.get_available_zones(), [0, 1, 2])
+            self.assertEqual(kumocloud_config.metadata[1], configured[0])
+            self.assertEqual(kumocloud_config.metadata[2], configured[1])
+            self.assertEqual(thermostat.zone_name, "Bedroom")
+            self.assertEqual(thermostat.device_id, "Bedroom")
+            self.assertEqual(thermostat.get_zone_index_from_name(), 2)
+            self.assertEqual(thermostat.zone_number, 2)
+
+            with patch.object(
+                thermostat,
+                "_get_serial_to_zone_name_map",
+                return_value={"BED": "Bedroom", "ATTIC": "Attic"},
+            ):
+                thermostat._populate_metadata(["BED", "ATTIC"])
+            self.assertEqual(kumocloud_config.metadata[0]["serial_number"], "ATTIC")
+            self.assertEqual(kumocloud_config.metadata[2]["serial_number"], "BED")
+            self.assertEqual(kumocloud_config.metadata[2]["zip_code"], "67890")
+
+    def test_existing_zone_remains_bound_after_another_discovery(self) -> None:
+        """A different instance's discovery cannot redirect a zone's reads."""
+        zones = [{"name": "Office"}, {"name": "Studio"}]
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], zones),
+        ) as discovery:
+            thermostat = kumocloud.ThermostatClass(0, verbose=False)
+            discovery.return_value = ([{"id": "site"}], list(reversed(zones)))
+            other = kumocloud.ThermostatClass(0, verbose=False)
+            self.assertEqual(other.zone_name, "Studio")
+            with patch.object(
+                thermostat, "get_all_metadata", return_value={"label": "Office"}
+            ) as get_metadata:
+                zone = kumocloud.ThermostatZone(thermostat, verbose=False)
+            self.assertEqual(get_metadata.call_args.args[0], "Office")
+            self.assertEqual(zone.zone_number, 1)
+            thermostat._serials_matched_by_name = True
+            kumocloud_config.metadata[0]["serial_number"] = "STUDIO"
+            kumocloud_config.metadata[1]["serial_number"] = "OFFICE"
+            data = {"children": [{"zoneTable": {
+                "STUDIO": {"label": "Studio"}, "OFFICE": {"label": "Office"}
+            }}]}
+            with patch.object(
+                thermostat, "get_raw_json", return_value=[None, None, data]
+            ):
+                self.assertEqual(
+                    thermostat._get_specific_zone_data(
+                        thermostat._bound_zone_name, ["STUDIO", "OFFICE"]
+                    )["label"],
+                    "Office",
+                )
+            self.assertEqual(thermostat.zone_name, "Office")
+
+    def test_missing_bound_zone_is_rejected(self) -> None:
+        """An omitted bound zone must not fall through to a different index."""
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], [{"name": "Office"}]),
+        ) as discovery:
+            thermostat = kumocloud.ThermostatClass(0, verbose=False)
+            discovery.return_value = ([{"id": "site"}], [{"name": "Studio"}])
+            with self.assertRaisesRegex(kumocloud.ZoneDiscoveryError, "Office"):
+                thermostat._update_zone_assignments()
+
+    def test_public_numeric_and_bound_metadata_after_reordering(self) -> None:
+        """Numeric reads use current indices; bound reads retain instance identity."""
+        zones = [{"name": "Office"}, {"name": "Studio"}]
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], zones),
+        ) as discovery:
+            thermostat = kumocloud.ThermostatClass(0, verbose=False)
+            discovery.return_value = ([{"id": "site"}], list(reversed(zones)))
+            kumocloud.ThermostatClass(0, verbose=False)
+            data = {"children": [{"zoneTable": {
+                "STUDIO": {"label": "Studio"}, "OFFICE": {"label": "Office"}
+            }}]}
+            with patch.object(
+                thermostat, "_get_serial_numbers_with_retry",
+                return_value=["STUDIO", "OFFICE"],
+            ), patch.object(
+                thermostat, "_get_serial_to_zone_name_map",
+                return_value={"STUDIO": "Studio", "OFFICE": "Office"},
+            ), patch.object(
+                thermostat, "get_raw_json", return_value=[None, None, data]
+            ):
+                numeric = thermostat.get_all_metadata(0)
+                result = thermostat.get_bound_metadata()
+                self.assertEqual(thermostat.zone_number, 1)
+                other = thermostat.get_all_metadata(0)
+        self.assertEqual(result["label"], "Office")
+        self.assertEqual(numeric["label"], "Studio")
+        self.assertEqual(other["label"], "Studio")
+        self.assertEqual(thermostat.zone_name, "Office")
+
+    def test_all_zone_report_discovers_before_using_sparse_ini_indices(self) -> None:
+        """Discover actual API zones before interpreting configured INI keys."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update({7: {"zone_name": "Office"}})
+        kumocloud_config.supported_configs["zones"] = [7]
+        zones = [{"name": "Office"}, {"name": "Studio"}]
+
+        def create(_kind, index, factory, _zone_type, verbose=False):
+            """Construct a cloud object and a lightweight display zone."""
+            thermostat = factory(index, verbose=verbose)
+            zone = Mock(zone_name=thermostat.zone_name)
+            zone.get_display_temp.return_value = 70.0
+            return thermostat, zone
+
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass, "_get_sites_and_zones",
+            side_effect=[
+                ([{"id": "site"}], zones),
+                ([{"id": "site"}], list(reversed(zones))),
+                ([{"id": "site"}], zones),
+            ],
+        ), patch.object(
+            tc, "create_thermostat_instance", side_effect=create
+        ), patch.object(
+            kumocloud.api, "verify_required_env_variables"
+        ), patch.object(
+            kumocloud.api, "load_hardware_library"
+        ), patch("builtins.print") as output:
+            tc.print_select_data_from_all_zones(
+                "kumocloud", kumocloud_config.get_available_zones(),
+                kumocloud.ThermostatClass, kumocloud.ThermostatZone,
+                False, False, False,
+            )
+        lines = "\n".join(str(args.args[0]) for args in output.call_args_list)
+        self.assertRegex(lines, r"0\s+\| Office\s+\| 70.0")
+        self.assertRegex(lines, r"1\s+\| Studio\s+\| 70.0")
+
+    def test_copied_all_zone_list_and_explicit_subset_use_snapshot(self) -> None:
+        """Copied indices and numeric subsets keep their discovered identities."""
+        for copy_kind in ("copy", "slice", "subset"):
+            with self.subTest(copy_kind=copy_kind):
+                kumocloud_config.metadata.clear()
+                kumocloud_config.metadata.update({7: {"zone_name": "Office"}})
+                kumocloud_config.supported_configs["zones"] = [7]
+                zones = [{"name": "Office"}, {"name": "Studio"}]
+
+                def create(_kind, index, factory, _zone_type, verbose=False):
+                    """Construct the discovered device and a mock display zone."""
+                    thermostat = factory(index, verbose=verbose)
+                    zone = Mock(zone_name=thermostat.zone_name)
+                    zone.get_display_temp.return_value = 70.0
+                    return thermostat, zone
+
+                with patch.object(
+                    kumocloud.ThermostatClass, "_authenticate"
+                ), patch.object(
+                    kumocloud.ThermostatClass, "_get_sites_and_zones",
+                    side_effect=[
+                        ([{"id": "site"}], zones),
+                        ([{"id": "site"}], list(reversed(zones))),
+                        ([{"id": "site"}], zones),
+                    ],
+                ), patch.object(
+                    tc, "create_thermostat_instance", side_effect=create
+                ), patch("builtins.print") as output:
+                    available = kumocloud_config.get_available_zones()
+                    if copy_kind == "copy":
+                        requested = list(available)
+                    elif copy_kind == "slice":
+                        requested = available[:]
+                    else:
+                        requested = [available[1]]
+                    tc.print_select_data_from_all_zones(
+                        "kumocloud", requested, kumocloud.ThermostatClass,
+                        kumocloud.ThermostatZone, False, False, False,
+                    )
+                lines = "\n".join(str(args.args[0]) for args in output.call_args_list)
+                self.assertRegex(lines, r"1\s+\| Studio\s+\| 70.0")
+                if copy_kind == "subset":
+                    self.assertNotRegex(lines, r"0\s+\| Office")
+                else:
+                    self.assertRegex(lines, r"0\s+\| Office\s+\| 70.0")
+
+    def test_report_discovery_accepts_unnamed_first_zone(self) -> None:
+        """Report discovery finds the first named zone instead of assuming zero."""
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass, "_get_sites_and_zones",
+            return_value=([{"id": "site"}], [{"name": ""}, {"name": "Office"}]),
+        ):
+            self.assertEqual(
+                kumocloud.ThermostatClass._discover_report_zones(), {1: "Office"}
+            )
+
+    def test_available_zones_reuses_discovery_snapshot(self) -> None:
+        """Repeated zone-list reads do not independently rediscover the API."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update({7: {"zone_name": "Office"}})
+        kumocloud_config.supported_configs["zones"] = [7]
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass, "_get_sites_and_zones",
+            return_value=([{"id": "site"}], [{"name": "Office"}]),
+        ) as discovery:
+            self.assertEqual(kumocloud_config.get_available_zones(), [0])
+            self.assertEqual(kumocloud_config.get_available_zones(), [0])
+        discovery.assert_called_once_with()
+
+    def test_report_discovery_rejects_failed_authentication(self) -> None:
+        """Do not treat unconfirmed INI keys as discovered cloud indices."""
+        with patch.object(
+            kumocloud.ThermostatClass, "_authenticate",
+            side_effect=tc.AuthenticationError("offline"),
+        ):
+            with self.assertRaisesRegex(kumocloud.ZoneDiscoveryError, "authenticate"):
+                kumocloud.ThermostatClass._discover_report_zones()
+
+    def test_report_uses_first_discovery_snapshot_when_order_changes(self) -> None:
+        """A report displays both initial identities despite later API reordering."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update({
+            0: {"zone_name": "Office", "zip_code": "12345"},
+            1: {"zone_name": "Studio", "zip_code": "67890"},
+        })
+        zones = [{"name": "Office"}, {"name": "Studio"}]
+
+        def create(_kind, index, factory, _zone_type, verbose=False):
+            """Construct a real cloud object and a lightweight display zone."""
+            thermostat = factory(index, verbose=verbose)
+            zone = Mock()
+            zone.zone_name = thermostat.zone_name
+            zone.get_display_temp.return_value = 70.0
+            return thermostat, zone
+
+        def weather_for_zip(code, _key):
+            """Tag weather with its synthetic ZIP."""
+            return {
+                "zip_code": code, "outdoor_temp": 68.5,
+                "outdoor_humidity": 45.0, "outdoor_conditions": "Sunny",
+            }
+
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            side_effect=[
+                ([{"id": "site"}], zones),
+                ([{"id": "site"}], list(reversed(zones))),
+            ],
+        ), patch.object(
+            tc, "create_thermostat_instance", side_effect=create
+        ), patch.object(
+            tc.weather, "get_weather_api_key", return_value="key"
+        ), patch.object(
+            tc.weather, "get_outdoor_weather", side_effect=weather_for_zip
+        ), patch("builtins.print") as output:
+            tc.print_select_data_from_all_zones(
+                "kumocloud", [0, 1], kumocloud.ThermostatClass,
+                kumocloud.ThermostatZone, False, False,
+            )
+        lines = "\n".join(str(args.args[0]) for args in output.call_args_list)
+        self.assertRegex(lines, r"0\s+\| Office\s+\|.*outdoor\(12345\)")
+        self.assertRegex(lines, r"1\s+\| Studio\s+\|.*outdoor\(67890\)")
+
+    def test_report_rejects_disappeared_snapshot_zone(self) -> None:
+        """A missing report identity must not be replaced by the current index."""
+        zones = [{"name": "Office"}, {"name": "Studio"}]
+
+        def create(_kind, index, factory, _zone_type, verbose=False):
+            """Construct a cloud object and a lightweight display zone."""
+            thermostat = factory(index, verbose=verbose)
+            zone = Mock(zone_name=thermostat.zone_name)
+            zone.get_display_temp.return_value = 70.0
+            return thermostat, zone
+
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            side_effect=[
+                ([{"id": "site"}], zones),
+                ([{"id": "site"}], [{"name": "Office"}, {"name": "Attic"}]),
+            ],
+        ), patch.object(tc, "create_thermostat_instance", side_effect=create):
+            with self.assertRaisesRegex(kumocloud.ZoneDiscoveryError, "Studio"):
+                tc.print_select_data_from_all_zones(
+                    "kumocloud", [0, 1], kumocloud.ThermostatClass,
+                    kumocloud.ThermostatZone, False, False, False,
+                )
+
+    def test_report_uses_actual_instance_factory(self) -> None:
+        """The normal factory constructs separate zones bound to snapshot names."""
+        zones = [{"name": "Office"}, {"name": "Studio"}]
+
+        def metadata(thermostat, _zone, retry=False):
+            """Return device data for the thermostat's bound name."""
+            return {"label": thermostat._bound_zone_name}
+
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            side_effect=[
+                ([{"id": "site"}], zones),
+                ([{"id": "site"}], list(reversed(zones))),
+            ],
+        ), patch.object(
+            kumocloud.ThermostatClass, "get_all_metadata",
+            autospec=True, side_effect=metadata,
+        ), patch.object(
+            kumocloud.ThermostatZone, "get_display_temp", return_value=70.0
+        ), patch.object(
+            kumocloud.api, "verify_required_env_variables"
+        ), patch.object(
+            kumocloud.api, "load_hardware_library"
+        ), patch.object(
+            kumocloud.api, "uip",
+            Mock(zone_name="default", get_user_inputs=Mock(return_value=None)),
+        ), patch("builtins.print") as output:
+            tc.print_select_data_from_all_zones(
+                "kumocloud", [0, 1], kumocloud.ThermostatClass,
+                kumocloud.ThermostatZone, False, False, False,
+            )
+        lines = "\n".join(str(args.args[0]) for args in output.call_args_list)
+        self.assertRegex(lines, r"0\s+\| Office\s+\| 70.0")
+        self.assertRegex(lines, r"1\s+\| Studio\s+\| 70.0")
+
+    def test_sparse_config_with_failed_auth_constructs_zone(self) -> None:
+        """A missing initial index degrades without mutating configured zones."""
+        configured = {5: {"zone_name": "Office", "zip_code": "12345"}}
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(copy.deepcopy(configured))
+        with patch.object(
+            kumocloud.ThermostatClass,
+            "_authenticate",
+            side_effect=tc.AuthenticationError("offline"),
+        ), patch.object(
+            kumocloud.ThermostatClass, "_get_serial_numbers_with_retry",
+            return_value=[],
+        ):
+            thermostat = kumocloud.ThermostatClass(0, verbose=False)
+            zone = kumocloud.ThermostatZone(thermostat, verbose=False)
+        self.assertEqual(zone.zone_name, "Zone_0")
+        self.assertEqual(kumocloud_config.metadata, configured)
+
+    def test_discovery_partial_legacy_matches_and_index_gaps(self) -> None:
+        """Include non-semantic names using their original API indices."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(
+            {0: {"zone_name": "Office", "zip_code": "12345"}}
+        )
+        zones = [{"name": ""}, {"name": "Kitchen"}, {"name": "Office"}]
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], zones),
+        ):
+            thermostat = kumocloud.ThermostatClass(zone=2, verbose=False)
+        self.assertEqual(kumocloud_config.get_available_zones(), [1, 2])
+        self.assertEqual(kumocloud_config.KITCHEN, 1)
+        self.assertEqual(kumocloud_config.metadata[2]["zip_code"], "12345")
+        self.assertEqual(thermostat.zone_name, "Office")
+        self.assertEqual(thermostat.device_id, "Office")
+
+    def test_discovery_empty_results_report_invalid_index(self) -> None:
+        """Reject an index if a successful response has no named zones."""
+        original = copy.deepcopy(kumocloud_config.metadata)
+        zones = list(kumocloud_config.supported_configs["zones"])
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], [{"name": ""}, {}]),
+        ):
+            with self.assertRaisesRegex(
+                kumocloud.ZoneDiscoveryError, "Available zone indices and names"
+            ):
+                kumocloud.ThermostatClass(zone=0, verbose=False)
+        self.assertEqual(kumocloud_config.metadata, original)
+        self.assertEqual(kumocloud_config.supported_configs["zones"], zones)
+
+    def test_discovery_legacy_names_remain_in_api_order(self) -> None:
+        """Update legacy constants without sorting the supported zone list."""
+        zones = [
+            {"name": "Kitchen"},
+            {"name": "Basement"},
+            {"name": "Living Room"},
+            {"name": "Office"},
+        ]
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], zones),
+        ):
+            kumocloud.ThermostatClass(zone=1, verbose=False)
+        self.assertEqual(kumocloud_config.get_available_zones(), [0, 1, 2, 3])
+        self.assertEqual(kumocloud_config.LIVING_ROOM, 2)
+        self.assertEqual(kumocloud_config.KITCHEN, 0)
+        self.assertEqual(kumocloud_config.BASEMENT, 1)
+
+    def test_discovery_retains_temporarily_missing_zone(self) -> None:
+        """Restore configured ZIP and serial after an omitted zone reappears."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update({
+            0: {"zone_name": "Studio", "zip_code": "12345", "custom": "kept"},
+            1: {"zone_name": "Office", "zip_code": "67890"},
+        })
+        zones = [{"name": "OFFICE"}, {"name": "STUDIO"}]
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], zones),
+        ) as discovery:
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+            kumocloud_config.metadata[1]["serial_number"] = "UNIT-1"
+            discovery.return_value = ([{"id": "site"}], [{"name": "OFFICE"}])
+            thermostat._update_zone_assignments()
+            self.assertEqual(list(kumocloud_config.metadata), [0])
+            discovery.return_value = ([{"id": "site"}], zones)
+            thermostat._update_zone_assignments()
+        self.assertEqual(kumocloud_config.metadata[1]["serial_number"], "UNIT-1")
+        self.assertEqual(kumocloud_config.metadata[1]["custom"], "kept")
+        self.assertEqual(tc._get_zone_zip_code("kumocloud", 1), "12345")
+
+    def test_serial_and_name_lookup_are_case_insensitive(self) -> None:
+        """Match serials and configured zone names independently of case."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update({
+            0: {"zone_name": "Studio", "zip_code": "12345"},
+        })
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], [{"name": "STUDIO"}]),
+        ):
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+        self.assertEqual(kumocloud_config.metadata[0]["zip_code"], "12345")
+        with patch.object(
+            thermostat, "_get_serial_to_zone_name_map", return_value={"S": "studio"}
+        ):
+            thermostat._populate_metadata(["S"])
+        self.assertEqual(kumocloud_config.metadata[0]["serial_number"], "S")
+        thermostat.zone_name = "studio"
+        self.assertEqual(thermostat.get_zone_index_from_name(), 0)
+
+    def test_discovery_rejects_duplicate_zone_names(self) -> None:
+        """Reject exact and case-insensitive duplicate API zone names."""
+        original = copy.deepcopy(kumocloud_config.metadata)
+        for duplicate in ("Office", "OFFICE"):
+            zones = [{"name": "Office"}, {"name": duplicate}]
+            with self.subTest(duplicate=duplicate), patch.object(
+                kumocloud.ThermostatClass, "_authenticate"
+            ), patch.object(
+                kumocloud.ThermostatClass,
+                "_get_sites_and_zones",
+                return_value=([{"id": "site"}], zones),
+            ):
+                with self.assertRaisesRegex(
+                    kumocloud.ZoneDiscoveryError, "Duplicate.*rename"
+                ):
+                    kumocloud.ThermostatClass(zone=0, verbose=False)
+        self.assertEqual(kumocloud_config.metadata, original)
+
+    def test_missing_site_rejects_unconfirmed_zone(self) -> None:
+        """Do not use static indices if the authenticated API has no site."""
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=(None, None),
+        ):
+            with self.assertRaisesRegex(kumocloud.ZoneDiscoveryError, "no site"):
+                kumocloud.ThermostatClass(zone=0, verbose=False)
+
+    def test_cli_dynamic_index_and_invalid_discovered_index(self) -> None:
+        """Keep a CLI index not in INI and reject it if discovery omits it."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update({0: {"zone_name": "Office"}})
+        kumocloud_config.supported_configs["zones"] = [0]
+        uip = kumocloud.api.UserInputs(
+            argv_list=["supervise.py", "kumocloud", "4"],
+            thermostat_type="kumocloud",
+            suppress_warnings=True,
+        )
+        selected = uip.get_user_inputs(uip.zone_name, kumocloud.api.input_flds.zone)
+        self.assertEqual(selected, 4)
+        zones = [{"name": f"Room {index}"} for index in range(5)]
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], zones),
+        ) as discovery:
+            thermostat = kumocloud.ThermostatClass(zone=selected, verbose=False)
+            self.assertEqual(thermostat.zone_name, "Room 4")
+            discovery.return_value = ([{"id": "site"}], zones[:2])
+            with self.assertRaisesRegex(
+                kumocloud.ZoneDiscoveryError, "zone index 4.*Available.*Room 1"
+            ):
+                kumocloud.ThermostatClass(zone=selected, verbose=False)
+
+    def test_cli_omitted_and_flagged_zone_selection(self) -> None:
+        """Default to discovery index zero and preserve an explicit flag."""
+        with patch.object(kumocloud_config, "default_zone", 0):
+            omitted = kumocloud.api.UserInputs(
+                argv_list=["supervise.py", "kumocloud"],
+                thermostat_type="kumocloud",
+                suppress_warnings=True,
+            )
+            flagged = kumocloud.api.UserInputs(
+                argv_list=["supervise.py", "-t", "kumocloud", "-z", "7"],
+                thermostat_type="kumocloud",
+                suppress_warnings=True,
+            )
+        field = kumocloud.api.input_flds.zone
+        self.assertEqual(omitted.get_user_inputs(omitted.zone_name, field), 0)
+        self.assertEqual(flagged.get_user_inputs(flagged.zone_name, field), 7)
+
+    def test_constructor_validates_before_network(self) -> None:
+        """Fail invalid configuration before creating a network session."""
+        with patch.object(
+            kumocloud.api, "validate_configured_zone", side_effect=ValueError("bad")
+        ) as validate, patch.object(kumocloud.requests, "Session") as session:
+            with self.assertRaisesRegex(ValueError, "bad"):
+                kumocloud.ThermostatClass(zone=9, verbose=False)
+        validate.assert_called_once_with("kumocloud", 9)
+        session.assert_not_called()
+
+    def test_unmatched_serial_does_not_use_api_order(self) -> None:
+        """An unmatched name must not select another zone's serial by index."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update({
+            0: {"zone_name": "Office", "serial_number": "STALE"},
+            1: {"zone_name": "Studio", "serial_number": None},
+        })
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass, "_update_zone_assignments"
+        ):
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+        with patch.object(
+            thermostat, "_get_serial_to_zone_name_map", return_value={"S": "Studio"}
+        ):
+            thermostat._populate_metadata(["S"])
+        with self.assertRaisesRegex(IndexError, "No KumoCloud serial.*zone index 0"):
+            thermostat._get_specific_zone_data(0, ["S"])
+
+    def test_confirmed_discovery_rejects_serial_fallback(self) -> None:
+        """Do not assign serials by position when adapter lookup fails."""
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], [{"name": "Office"}]),
+        ):
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+        with patch.object(thermostat, "_get_serial_to_zone_name_map", return_value={}):
+            with self.assertRaisesRegex(
+                kumocloud.ZoneDiscoveryError, "serial numbers.*zone name"
+            ):
+                thermostat._populate_metadata(["UNIT-1"])
+        self.assertIsNone(kumocloud_config.metadata[0]["serial_number"])
+
+    def test_successful_auth_retry_requires_discovery(self) -> None:
+        """Discover the API index before using data after initial auth failure."""
+        with patch.object(
+            kumocloud.ThermostatClass,
+            "_authenticate",
+            side_effect=tc.AuthenticationError("offline"),
+        ):
+            thermostat = kumocloud.ThermostatClass(zone=4, verbose=False)
+        thermostat._authenticated = True
+        with patch.object(
+            thermostat,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], [{"name": "Office"}]),
+        ), patch.object(thermostat, "_populate_metadata") as populate:
+            with self.assertRaisesRegex(kumocloud.ZoneDiscoveryError, "zone index 4"):
+                thermostat._get_zone_raw_data(4, ["UNIT-1"])
+        populate.assert_not_called()
+
+
+@unittest.skipIf(
+    kumocloud_import_error,
+    "kumocloud import failed, tests are disabled",
+)
+class AuthenticationUnitTest(utc.UnitTest):
+    """Test authentication, token refresh, and authentication state management."""
+
+    def setUp(self):
+        """Set up authentication tests."""
+        super().setUp()
+        self.print_test_name()
+        self.original_metadata = copy.deepcopy(kumocloud_config.metadata)
+
+    def tearDown(self):
+        """Restore metadata after authentication tests."""
         kumocloud_config.metadata.clear()
         kumocloud_config.metadata.update(self.original_metadata)
         super().tearDown()
@@ -865,11 +1508,23 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
         super().setUp()
         self.print_test_name()
         self.original_metadata = copy.deepcopy(kumocloud_config.metadata)
+        self.original_zones = kumocloud_config.supported_configs["zones"]
+        self.original_indices = (
+            kumocloud_config.LIVING_ROOM,
+            kumocloud_config.KITCHEN,
+            kumocloud_config.BASEMENT,
+        )
 
     def tearDown(self):
         """Cleanup after unit tests."""
         kumocloud_config.metadata.clear()
         kumocloud_config.metadata.update(self.original_metadata)
+        kumocloud_config.supported_configs["zones"] = self.original_zones
+        (
+            kumocloud_config.LIVING_ROOM,
+            kumocloud_config.KITCHEN,
+            kumocloud_config.BASEMENT,
+        ) = self.original_indices
         super().tearDown()
 
     def test_build_zone_name_mapping(self):
@@ -1007,7 +1662,7 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
 
     @patch("src.kumocloud.requests.Session")
     def test_update_zone_assignments_api_error(self, mock_session_class):
-        """Test zone assignment handles API errors gracefully."""
+        """Reject an unconfirmed zone when the discovery API fails."""
         mock_session = Mock()
         mock_session_class.return_value = mock_session
 
@@ -1024,11 +1679,10 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
             "API Error"
         )
 
-        # Should not raise, should use fallback
-        _ = kumocloud.ThermostatClass(zone=0, verbose=False)
-
-        # Should complete without exception
-        # (Test passes if no exception raised)
+        with self.assertRaisesRegex(
+            kumocloud.ZoneDiscoveryError, "zone discovery failed"
+        ):
+            kumocloud.ThermostatClass(zone=0, verbose=False)
 
 
 @unittest.skipIf(
@@ -1238,6 +1892,7 @@ class ThermostatZoneUnitTest(utc.UnitTest):
         super().setUp()
         self.print_test_name()
         self.original_metadata = copy.deepcopy(kumocloud_config.metadata)
+        kumocloud_config.metadata.setdefault(0, {"zone_name": "Test Zone"})
 
     def tearDown(self):
         """Cleanup after unit tests."""
@@ -1255,6 +1910,9 @@ class ThermostatZoneUnitTest(utc.UnitTest):
         mock_thermostat.device_id = 0
         mock_thermostat.zone_number = 0
         mock_thermostat.get_all_metadata.return_value = zone_info
+        mock_thermostat.get_bound_metadata.side_effect = (
+            mock_thermostat.get_all_metadata
+        )
         setattr(mock_thermostat, "_cache_expires_at", 0)
         return mock_thermostat
 
@@ -2026,6 +2684,7 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         super().setUp()
         self.print_test_name()
         self.original_metadata = copy.deepcopy(kumocloud_config.metadata)
+        kumocloud_config.metadata.setdefault(0, {"zone_name": "Test Zone"})
 
     def tearDown(self):
         """Cleanup after unit tests."""
@@ -2166,6 +2825,9 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         mock_thermostat.device_id = 0
         mock_thermostat.zone_number = 0
         mock_thermostat.get_all_metadata.return_value = zone_info
+        mock_thermostat.get_bound_metadata.side_effect = (
+            mock_thermostat.get_all_metadata
+        )
         setattr(mock_thermostat, "_cache_expires_at", 0)
 
         zone = kumocloud.ThermostatZone(mock_thermostat, verbose=False)
@@ -2186,6 +2848,9 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         mock_thermostat.device_id = 0
         mock_thermostat.zone_number = 0
         mock_thermostat.get_all_metadata.return_value = zone_info
+        mock_thermostat.get_bound_metadata.side_effect = (
+            mock_thermostat.get_all_metadata
+        )
         setattr(mock_thermostat, "_cache_expires_at", 0)
 
         zone = kumocloud.ThermostatZone(mock_thermostat, verbose=False)
@@ -2201,6 +2866,9 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         mock_thermostat.device_id = 0
         mock_thermostat.zone_number = 0
         mock_thermostat.get_all_metadata.return_value = zone_info
+        mock_thermostat.get_bound_metadata.side_effect = (
+            mock_thermostat.get_all_metadata
+        )
         setattr(mock_thermostat, "_cache_expires_at", 0)
 
         zone = kumocloud.ThermostatZone(mock_thermostat, verbose=False)
@@ -2216,6 +2884,9 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         mock_thermostat.device_id = 0
         mock_thermostat.zone_number = 0
         mock_thermostat.get_all_metadata.return_value = zone_info
+        mock_thermostat.get_bound_metadata.side_effect = (
+            mock_thermostat.get_all_metadata
+        )
         setattr(mock_thermostat, "_cache_expires_at", 0)
 
         zone = kumocloud.ThermostatZone(mock_thermostat, verbose=False)
@@ -2231,6 +2902,9 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         mock_thermostat.device_id = 0
         mock_thermostat.zone_number = 0
         mock_thermostat.get_all_metadata.return_value = zone_info
+        mock_thermostat.get_bound_metadata.side_effect = (
+            mock_thermostat.get_all_metadata
+        )
         setattr(mock_thermostat, "_cache_expires_at", 0)
 
         zone = kumocloud.ThermostatZone(mock_thermostat, verbose=False)
@@ -2246,6 +2920,9 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         mock_thermostat.device_id = 0
         mock_thermostat.zone_number = 0
         mock_thermostat.get_all_metadata.return_value = zone_info
+        mock_thermostat.get_bound_metadata.side_effect = (
+            mock_thermostat.get_all_metadata
+        )
         setattr(mock_thermostat, "_cache_expires_at", 0)
 
         zone = kumocloud.ThermostatZone(mock_thermostat, verbose=False)
@@ -2272,15 +2949,18 @@ class ErrorHandlingUnitTest(utc.UnitTest):
 
         with patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        ), patch.object(kumocloud_config, "LIVING_ROOM", 3), patch.object(
+            kumocloud_config, "KITCHEN", 4
+        ), patch.object(kumocloud_config, "BASEMENT", 5):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             # Pass same index multiple times
             getattr(thermostat, "_update_config_with_indices")(0, 0, 0)  # type: ignore
 
-            # Should only add once
-            zones = kumocloud_config.supported_configs.get("zones", [])
-            self.assertEqual(zones.count(0), 1)
+            # The first semantic match wins without altering supported zones.
+            self.assertEqual(kumocloud_config.LIVING_ROOM, 0)
+            self.assertIsNone(kumocloud_config.KITCHEN)
+            self.assertIsNone(kumocloud_config.BASEMENT)
 
     @patch("src.kumocloud.requests.Session")
     def test_populate_metadata_requests_exception(
@@ -2309,7 +2989,8 @@ class ErrorHandlingUnitTest(utc.UnitTest):
             requests.exceptions.RequestException("Network error")
         )
 
-        thermostat = kumocloud.ThermostatClass(zone=0, verbose=True)
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=True)
 
         # Should fall back to sequential assignment and log fallback constant
         with patch("src.kumocloud.util.log_msg") as mock_log_msg:
@@ -2366,7 +3047,8 @@ class ErrorHandlingUnitTest(utc.UnitTest):
             zones_response,
         ]
 
-        thermostat = kumocloud.ThermostatClass(zone=0, verbose=True)
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=True)
 
         # Should fall back to sequential assignment
         getattr(thermostat, "_populate_metadata")(["SERIAL1"])  # type: ignore
@@ -2403,7 +3085,8 @@ class ErrorHandlingUnitTest(utc.UnitTest):
 
         mock_session.request.return_value = sites_response
 
-        thermostat = kumocloud.ThermostatClass(zone=0, verbose=True)
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=True)
 
         # Should fall back to sequential assignment
         getattr(thermostat, "_populate_metadata")(["SERIAL1"])  # type: ignore

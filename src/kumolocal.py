@@ -230,6 +230,7 @@ class ThermostatClass(
             zone(str):  zone of thermostat.
             verbose(bool): debug flag.
         """
+        api.validate_configured_zone(kumolocal_config.ALIAS, zone)
         # Kumocloud server auth credentials from env vars
         self.KC_UNAME_KEY = "KUMO_USERNAME"
         self.KC_PASSWORD_KEY = "KUMO_PASSWORD"

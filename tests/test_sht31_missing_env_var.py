@@ -22,6 +22,9 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
         """Set up test fixtures."""
         super().setUp()
         self.original_cwd = os.getcwd()
+        validation = patch.object(sht31.api, "validate_configured_zone")
+        validation.start()
+        self.addCleanup(validation.stop)
 
     def tearDown(self):
         """Clean up after tests."""

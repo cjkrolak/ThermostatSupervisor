@@ -2,6 +2,8 @@
 blink config file.
 """
 
+from src import site_config
+
 ALIAS = "blink"
 
 # constants
@@ -30,37 +32,7 @@ required_env_variables = {
     "BLINK_PASSWORD": None,
 }
 
-# Per-zone metadata, keyed by the configured zone number. Blink zones can span
-# locations, so a zone zip code overrides the global default for weather data.
-# `zone_name` is required and should match the name used in the Blink app.
-# Zone numbers are arbitrary. Other thermostat configs may also include
-# `host_name`, `ip_address`, `serial_number`, or runtime status fields.
-metadata = {
-    # cabin back zones
-    0: {"zone_name": "garage door", "zip_code": "55760"},
-    1: {"zone_name": "main driveway", "zip_code": "55760"},
-    2: {"zone_name": "front yard", "zip_code": "55760"},
-    3: {"zone_name": "back yard", "zip_code": "55760"},
-    4: {"zone_name": "road", "zip_code": "55760"},
-    5: {"zone_name": "garage back", "zip_code": "55760"},
-    6: {"zone_name": "cabin doorbell", "zip_code": "55760"},
-    # home zones
-    7: {"zone_name": "west", "zip_code": "55378"},
-    8: {"zone_name": "north", "zip_code": "55378"},
-    9: {"zone_name": "south", "zip_code": "55378"},
-    10: {"zone_name": "nw-se", "zip_code": "55378"},
-    11: {"zone_name": "home driveway", "zip_code": "55378"},
-    12: {"zone_name": "cat camera", "zip_code": "55378"},
-    13: {"zone_name": "home doorbell", "zip_code": "55378"},
-    # cabin front zones
-    14: {"zone_name": "front dogs", "zip_code": "55760"},
-    15: {"zone_name": "beach", "zip_code": "55760"},
-    16: {"zone_name": "dock", "zip_code": "55760"},
-    17: {"zone_name": "deck", "zip_code": "55760"},
-    18: {"zone_name": "basement kitchen", "zip_code": "55760"},
-    19: {"zone_name": "loft", "zip_code": "55760"},
-    20: {"zone_name": "garage", "zip_code": "55760"},
-}
+metadata = {}
 
 # supported thermostat configs
 supported_configs = {
@@ -69,7 +41,7 @@ supported_configs = {
     "zones": list(metadata.keys()),
     "modes": ["OFF_MODE"],
     # Keep one default for thermostat types or zones without a specific value.
-    "zip_code": "55760",
+    "zip_code": None,
 }
 
 
@@ -87,8 +59,8 @@ def get_available_zones():
     return supported_configs["zones"]
 
 
-default_zone = supported_configs["zones"][0]
-default_zone_name = metadata[default_zone]["zone_name"]
+default_zone = None
+default_zone_name = ALIAS
 
 argv = [
     "supervise.py",  # module
@@ -103,3 +75,5 @@ argv = [
 
 # flag to check thermostat response time during basic checkout
 check_response_time = False
+
+site_config.initialize_module_settings(globals())

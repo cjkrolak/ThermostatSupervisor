@@ -9,6 +9,7 @@ import pprint
 import statistics
 import time
 import traceback
+from functools import partial
 from typing import Any, List, Optional, Sequence, Tuple, Type, Union
 
 # local imports
@@ -1721,55 +1722,105 @@ def print_select_data_from_all_zones(
     util.log_msg.debug = False  # type: ignore[attr-defined]
     print("\nquerying select data for all zones:")
 
+    report_zone_names = _prepare_report_zones(thermostat_type, ThermostatClass)
     # Handle empty zone list
     if not zone_lst:
         print("No zones to query")
         return None, None
 
-    outdoor_weather_data = _get_outdoor_weather_data(
-        thermostat_type, zone_lst, display_outdoor_weather
-    )
     headers = ["Zone", "Name", "Temperature"]
     if display_wifi:
         headers.append("Wi-Fi")
     if display_battery:
         headers.append("Battery")
-    has_weather_data = any(outdoor_weather_data.values())
-    if has_weather_data:
-        headers.append("Outdoor weather")
-
     Thermostat = None
     Zone = None
     rows = []
+    zone_zip_codes = []
     for zone in zone_lst:
         # create class instances
+        factory = _report_thermostat_factory(
+            ThermostatClass, zone, report_zone_names
+        )
         Thermostat, Zone = create_thermostat_instance(
-            thermostat_type, zone, ThermostatClass, ThermostatZone, verbose=False
+            thermostat_type, zone, factory, ThermostatZone, verbose=False
         )
-        zone_weather = outdoor_weather_data.get(
-            _get_zone_zip_code(thermostat_type, zone)
+        report_zone_names = _report_zone_snapshot(
+            thermostat_type, Thermostat, report_zone_names
         )
-        weather_display = None
-        if has_weather_data:
-            weather_display = (
-                weather.format_weather_display(zone_weather)
-                if zone_weather
-                else "N/A"
-            )
         rows.append(
             _build_zone_select_data_row(
-                zone, Zone, display_wifi, display_battery, weather_display
+                zone, Zone, display_wifi, display_battery, None
             )
         )
+        current_zone = (
+            getattr(Thermostat, "zone_number", zone)
+            if thermostat_type == "kumocloud" else zone
+        )
+        zone_zip_codes.append(
+            _get_zone_zip_code(thermostat_type, current_zone)
+            if display_outdoor_weather else None
+        )
+    outdoor_weather_data = _get_outdoor_weather_data(
+        thermostat_type, zone_lst, display_outdoor_weather, zone_zip_codes
+    )
+    if any(outdoor_weather_data.values()):
+        headers.append("Outdoor weather")
+        for row, zip_code in zip(rows, zone_zip_codes):
+            zone_weather = outdoor_weather_data.get(zip_code)
+            row.append(
+                weather.format_weather_display(zone_weather) if zone_weather else "N/A"
+            )
     _print_select_data_table(headers, rows)
 
     return Thermostat, Zone
+
+
+def _prepare_report_zones(
+    thermostat_type: str,
+    thermostat_class: Type[ThermostatCommon],
+) -> Optional[dict[int, str]]:
+    """Capture current KumoCloud identities without changing a requested subset."""
+    get_snapshot = getattr(thermostat_class, "_current_report_snapshot", None)
+    if thermostat_type == "kumocloud" and callable(get_snapshot):
+        return get_snapshot()
+    return None
+
+
+def _report_zone_snapshot(
+    thermostat_type: str,
+    thermostat: ThermostatCommon,
+    zone_names: Optional[dict[int, str]],
+) -> Optional[dict[int, str]]:
+    """Capture the first successful KumoCloud discovery for this report."""
+    if thermostat_type != "kumocloud" or zone_names is not None:
+        return zone_names
+    snapshot = getattr(thermostat, "_initial_zone_mapping", None)
+    return snapshot.copy() if isinstance(snapshot, dict) else None
+
+
+def _report_thermostat_factory(
+    thermostat_class: Type[ThermostatCommon],
+    zone: Union[int, str],
+    zone_names: Optional[dict[int, str]],
+) -> Any:
+    """Bind subsequent KumoCloud report rows to the first discovery's names."""
+    if zone_names is None:
+        return thermostat_class
+    try:
+        zone_name = zone_names[int(zone)]
+    except (ValueError, KeyError) as exc:
+        raise ValueError(
+            f"KumoCloud report zone {zone!r} was absent from initial discovery."
+        ) from exc
+    return partial(thermostat_class, _zone_name=zone_name)
 
 
 def _get_outdoor_weather_data(
     thermostat_type: str,
     zone_lst: Sequence[Union[int, str]],
     display_outdoor_weather: bool,
+    zone_zip_codes: Optional[Sequence[Optional[str]]] = None,
 ) -> dict[str, dict[str, Any]]:
     """Return weather data once per distinct zone zip code."""
     if not display_outdoor_weather:
@@ -1777,11 +1828,11 @@ def _get_outdoor_weather_data(
 
     weather_data_by_zip = {}
     try:
-        zip_codes = dict.fromkeys(
-            zip_code
-            for zone in zone_lst
-            if (zip_code := _get_zone_zip_code(thermostat_type, zone))
-        )
+        if zone_zip_codes is None:
+            zone_zip_codes = [
+                _get_zone_zip_code(thermostat_type, zone) for zone in zone_lst
+            ]
+        zip_codes = dict.fromkeys(code for code in zone_zip_codes if code)
         if not zip_codes:
             return weather_data_by_zip
 

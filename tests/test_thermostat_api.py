@@ -242,11 +242,16 @@ class Test(utc.UnitTest):
         """Verify blink pre-check does not require BLINK_2FA."""
         from unittest.mock import patch
 
-        with patch.dict(
-            "os.environ",
-            {"BLINK_USERNAME": "test_user", "BLINK_PASSWORD": "test_pass"},
-            clear=True,
-        ), patch("src.environment._read_supervisor_env_file", return_value={}):
+        with (
+            patch.dict(
+                "os.environ",
+                {"BLINK_USERNAME": "test_user", "BLINK_PASSWORD": "test_pass"},
+                clear=True,
+            ),
+            patch("src.environment._read_supervisor_env_file", return_value={}),
+            patch.object(api.blink_config, "_site_settings_loaded", True),
+            patch.dict(api.blink_config.supported_configs, {"zones": [0]}),
+        ):
             self.assertTrue(
                 api.verify_required_env_variables("blink", "0", verbose=False)
             )
@@ -258,6 +263,10 @@ class Test(utc.UnitTest):
         ), unittest.mock.patch(
             "src.environment._read_supervisor_env_file",
             return_value={},
+        ), unittest.mock.patch.object(
+            api.sht31_config, "_site_settings_loaded", True
+        ), unittest.mock.patch.dict(
+            api.sht31_config.supported_configs, {"zones": [0]}
         ):
             self.assertTrue(
                 api.verify_required_env_variables("sht31", "0", verbose=False)
@@ -278,6 +287,11 @@ class RuntimeParameterTest(utc.RuntimeParameterTest):
     target_mode = "HEAT_MODE"
     measurements = 1
     input_file = utc.unit_test_argv_file
+
+    def setUp(self) -> None:
+        """Keep unittest's module arguments out of default input parsing."""
+        self.enterContext(unittest.mock.patch.object(sys, "argv", ["supervise.py"]))
+        super().setUp()
 
     # fields for testing, mapped to class variables.
     # (value, field name)

@@ -66,7 +66,7 @@ class TestSHT31ImportIsolation(utc.UnitTest):
             sht31.ThermostatClass,
             'get_target_zone_id',
             return_value='127.0.0.1'
-        ):
+        ), patch.object(sht31.api, "validate_configured_zone"):
             # Create a regular zone (not zone 99)
             tstat = sht31.ThermostatClass(1, verbose=False)
 

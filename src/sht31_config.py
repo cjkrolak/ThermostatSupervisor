@@ -2,17 +2,13 @@
 SHT31 config file.
 """
 
-# built-in imports
+import socket
+
 import munch
 
-# local imports
-from src import utilities as util
+from src import site_config
 
 ALIAS = "sht31"
-
-# SHT31 thermometer zones
-LOFT_SHT31 = 0  # zone 0, local IP 192.168.86.15
-LOFT_SHT31_REMOTE = 1  # zone 1
 
 # unit test parameters
 UNIT_TEST_ZONE = 99
@@ -89,8 +85,6 @@ ALERT_PIN = 17  # i2c alert pint (yellow), GPIO17 (pi pin 11)
 
 # all environment variables specific to this thermostat type
 env_variables = {
-    "SHT31_REMOTE_IP_ADDRESS_0": None,
-    "SHT31_REMOTE_IP_ADDRESS_1": None,
     UNIT_TEST_ENV_KEY: None,
 }
 
@@ -101,27 +95,14 @@ required_env_variables = {}
 supported_configs = {
     "module": "sht31",
     "type": 3,
-    "zones": [LOFT_SHT31, LOFT_SHT31_REMOTE, UNIT_TEST_ZONE],
+    "zones": [UNIT_TEST_ZONE],
     "modes": ["OFF_MODE", "UNKNOWN_MODE"],
 }
 
 # Per-zone metadata, keyed by the configured zone number.
 # `zone_name` is required. `host_name` is used to determine whether the
 # sensor is available on the current network.
-metadata = {
-    LOFT_SHT31: {
-        "zone_name": "Loft (local)",
-        "host_name": "raspberrypi0.lan",
-    },
-    LOFT_SHT31_REMOTE: {
-        "zone_name": "loft (remote)",
-        "host_name": "none",
-    },
-    UNIT_TEST_ZONE: {
-        "zone_name": "unittest",
-        "host_name": "none",
-    },
-}
+metadata = {UNIT_TEST_ZONE: {"zone_name": "unittest"}}
 
 
 def get_available_zones():
@@ -138,30 +119,31 @@ def get_available_zones():
     return [get_preferred_zone()]
 
 
-def get_preferred_zone():
-    """
-    Return the preferred zone number.  For this thermostat the preferred zone
-    number is the local zone if present, otherwise will fail over the the
-    remote zone.
-
-    inputs:
-        None
-    returns:
-        (int): zone number.
-    """
-    # loopback does not work so use local sht31 zone if testing
-    # on the local net.  If not, use the DNS name.
-    local_host = metadata[LOFT_SHT31]["host_name"]
-    zone = str(
-        [LOFT_SHT31_REMOTE, LOFT_SHT31][
-            util.is_host_on_local_net(local_host, verbose=False)[0]
-        ]
-    )
-    return zone
+def is_configured_host_available(host: str) -> bool:
+    """Check DNS resolution for either IPv4 or IPv6 without opening a socket."""
+    try:
+        return bool(
+            socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        )
+    except OSError:
+        return False
 
 
-default_zone = get_preferred_zone()
-default_zone_name = ALIAS + "_" + str(default_zone)
+def get_preferred_zone() -> str:
+    """Prefer a resolvable host, then a hostless remote or first sensor."""
+    zones = [zone for zone in metadata if zone != UNIT_TEST_ZONE]
+    for zone in zones:
+        host = metadata[zone].get("host_name")
+        if host and is_configured_host_available(host):
+            return str(zone)
+    for zone in zones:
+        if not metadata[zone].get("host_name"):
+            return str(zone)
+    return str(zones[0] if zones else UNIT_TEST_ZONE)
+
+
+default_zone = None
+default_zone_name = ALIAS
 
 argv = [
     "supervise.py",  # module
@@ -176,3 +158,5 @@ argv = [
 
 # flag to check thermostat response time during basic checkout
 check_response_time = False
+
+site_config.initialize_module_settings(globals())

@@ -50,6 +50,7 @@ class ThermostatClass(tc.ThermostatCommon):
             zone(str):  zone of thermostat.
             verbose(bool): debug flag.
         """
+        api.validate_configured_zone(nest_config.ALIAS, zone)
         # construct the superclass
         # call both parent class __init__
         tc.ThermostatCommon.__init__(self)

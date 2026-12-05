@@ -21,8 +21,15 @@ class NestSpamMitigationTest(utc.UnitTest):
     Test nest spam mitigation functionality.
     """
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
+        # Isolate the fictional zone from installation-specific site settings.
+        metadata_patcher = patch.object(
+            nest_config, "metadata", {0: {"zone_name": "Test Zone"}}
+        )
+        metadata_patcher.start()
+        self.addCleanup(metadata_patcher.stop)
+
         # Create mock thermostat object
         self.mock_thermostat = MagicMock()
         self.mock_thermostat.devices = [MagicMock(), MagicMock()]

@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 import requests
 
 from src import sht31
+from src import sht31_config
 from src import utilities as util
 from tests import unit_test_common as utc
 
@@ -20,6 +21,12 @@ class TestSht31EdgeCases(utc.UnitTest):
 
     def setUp(self):
         """Set up test environment."""
+        validation = patch.object(sht31.api, "validate_configured_zone")
+        validation.start()
+        self.addCleanup(validation.stop)
+        metadata = patch.dict(sht31_config.metadata, {0: {"zone_name": "test zone"}})
+        metadata.start()
+        self.addCleanup(metadata.stop)
         # Patch unit_test_mode to False to avoid spawning Flask server
         patcher = patch.object(util, 'unit_test_mode', False)
         patcher.start()
@@ -290,6 +297,12 @@ class TestSht31ThermostatZone(utc.UnitTest):
 
     def setUp(self):
         """Set up test environment."""
+        validation = patch.object(sht31.api, "validate_configured_zone")
+        validation.start()
+        self.addCleanup(validation.stop)
+        metadata = patch.dict(sht31_config.metadata, {0: {"zone_name": "test zone"}})
+        metadata.start()
+        self.addCleanup(metadata.stop)
         patcher = patch.object(util, 'unit_test_mode', False)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -424,6 +437,12 @@ class TestSht31ZoneMetadataMethods(utc.UnitTest):
 
     def setUp(self):
         """Set up test environment."""
+        validation = patch.object(sht31.api, "validate_configured_zone")
+        validation.start()
+        self.addCleanup(validation.stop)
+        metadata = patch.dict(sht31_config.metadata, {0: {"zone_name": "test zone"}})
+        metadata.start()
+        self.addCleanup(metadata.stop)
         patcher = patch.object(util, 'unit_test_mode', False)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -660,6 +679,12 @@ class TestSht31ZoneSimpleMethods(utc.UnitTest):
 
     def setUp(self):
         """Set up test environment."""
+        validation = patch.object(sht31.api, "validate_configured_zone")
+        validation.start()
+        self.addCleanup(validation.stop)
+        metadata = patch.dict(sht31_config.metadata, {0: {"zone_name": "test zone"}})
+        metadata.start()
+        self.addCleanup(metadata.stop)
         patcher = patch.object(util, 'unit_test_mode', False)
         patcher.start()
         self.addCleanup(patcher.stop)

@@ -30,6 +30,20 @@ from tests import unit_test_common as utc
 class Test(utc.UnitTest):
     """Test functions in honeywell.py."""
 
+    def setUp(self) -> None:
+        """Provide a fictional configured zone without reading a site INI."""
+        super().setUp()
+        config = honeywell.honeywell_config
+        self.enterContext(mock.patch.object(config, "_site_settings_loaded", True))
+        self.enterContext(mock.patch.dict(config.supported_configs, {"zones": [0]}))
+
+    def test_thermostat_class_init_rejects_unconfigured_zone(self) -> None:
+        """Reject an unconfigured zone before connecting to Honeywell."""
+        with mock.patch("pyhtcc.PyHTCC.__init__", return_value=None) as init:
+            with self.assertRaisesRegex(ValueError, "not configured"):
+                honeywell.ThermostatClass(zone=1)
+            init.assert_not_called()
+
     def test_get_zones_info_with_retries_new_exceptions(self):
         """
         Test get_zones_info_with_retries() with newly added exceptions.

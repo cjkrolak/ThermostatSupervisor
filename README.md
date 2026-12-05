@@ -70,8 +70,8 @@ Environment variables required depend on the thermostat being used.<br/>
 * Honeywell thermostat requires the 'TCC' env vars:
   * 'TCC_USERNAME':  username to Honeywell TCC website
   * 'TCC_PASSWORD':  password for TCC_USERNAME
-* SHT31 temp sensor requires the 'SHT31' env vars:
-  * 'SHT31_REMOTE_IP_ADDRESS_'zone'': remote IP address / URL for SHT31 thermal sensor, 'zone' is the zone number.
+* SHT31 temp sensors can use an address in `site.ini`, or the fallback
+  environment variable `SHT31_REMOTE_IP_ADDRESS_<zone>`.
 * Mitsubishi ductless requires the 'KUMOCLOUD' env vars:
   * 'KUMO_USERNAME': username for Kumocloud account
   * 'KUMO_PASSWORD': password for Kumocloud account
@@ -98,20 +98,44 @@ Environment variables required depend on the thermostat being used.<br/>
 * docker image: export the env files to a text file and specify during the docker run command<br/>
 * **Local development**: Create a `supervisor-env.txt` file in the project root directory with KEY=VALUE pairs (one per line). This file will take precedence over system environment variables and is useful for testing and debugging. The file is automatically ignored by git. See `supervisor-env.txt.example` for a template.<br/>
 
+## Site configuration
+
+Copy `site.ini.example` to `site.ini` in the project root and replace the
+fictional values with your installation's settings. `site.ini` is ignored by
+git; do not put credentials in it. Configure only the integrations you use.
+Each integration has a section such as `[blink]` and one or more sections such
+as `[blink.zone.0]`. Each zone requires a `zone_name`. A `zip_code` in the
+integration section enables weather data; an optional zone `zip_code` overrides
+it. ZIP codes are five digits. `host_name`, `ip_address`, and `serial_number`
+are optional zone fields except that 3M50 needs a host or IP and Kumo Local
+needs an IP. For SHT31, `ip_address` takes precedence over the existing
+`SHT31_REMOTE_IP_ADDRESS_<zone>` environment variable; zone 99 is reserved
+for the test sensor.
+Missing or invalid settings are reported when the integration is selected.
+The emulator works without a `site.ini`; add an `[emulator]` section and
+zone sections if you also want to configure its zones or weather ZIP codes.
+Restart the application after changing `site.ini`.
+
+KumoCloud discovers zone numbers from the API at runtime, so their order can
+change. Zone metadata follows the matching name during discovery. Existing
+instances remain bound to their discovered zone name; if it disappears or
+is renamed, discovery fails rather than selecting another zone. All-zone
+reports retain the names from their first successful discovery even if
+the API changes order during the report. Listing available KumoCloud zones
+discovers them if necessary, then uses the most recent discovery snapshot.
+Existing
+`kumolocal.ini` users should migrate zone names and IP addresses into
+`site.ini`. For Docker, mount the file read-only at `/usr/src/app/site.ini`,
+for example `-v "$PWD/site.ini:/usr/src/app/site.ini:ro"`.
+
 # Source Code Information:
 ## supervise.py:
 This is the main entry point script.<br/>
 runtime parameters can be specified to override defaults either via single dash named parameters or values in order:<br/>
 * '-h'= help screen
-* argv[1] or '-t'= Thermostat type, currently support "honeywell", "mmm50", "sht31", "kumocloud", "kumolocal" and "blink".  Default is "honeywell".
-* argv[2] or '-z'= zone, currently support:
-  * honeywell = zone 0 only
-  * 3m50 = zones [0,1] on local net
-  * sht31: 0 = local net, 1 = remote URL
-* kumocloud, kumolocal: [0,1,2]
-  * kumocloud: [0,1,2] (dynamically assigned based on the v3 API response)
-  * blink = [0,1,2,3,4,5,6,7,8]
-  * emulator = zone 0 only
+* argv[1] or '-t'= thermostat type (default: "emulator").
+* argv[2] or '-z'= configured zone number. KumoCloud zone numbers are
+  dynamically assigned from the API response.
 * argv[3] or '-p'= poll time in seconds (default is thermostat-specific)
 * argv[4] or '-c'= re-connect time in seconds (default is thermostat-specific)
 * argv[5] or '-d'= tolerance from setpoint allowed in °F (default is 2°F)
@@ -158,7 +182,7 @@ Default poll time is currently set to 3 minutes, longer poll times experience co
 command line usage:  "*python -m src.honeywell \<thermostat type\> \<zone\>*"
 
 ## mmm50.py:
-Script will connect to 3m50 thermostat on local network, IP address stored in mmm_config.mmm_metadata.<br/>
+Script will connect to a 3m50 thermostat using the host or IP in `site.ini`.<br/>
 Default poll time is currently set to 10 minutes.<br/><br/>
 command line usage:  "*python -m src.mmm \<thermostat type\> \<zone\>*"
 

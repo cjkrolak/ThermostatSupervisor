@@ -1,48 +1,27 @@
-"""
-Unit tests for `src.nest_config`.
-"""
+"""Tests for Nest configuration loaded from site settings."""
 
 import unittest
+from unittest.mock import patch
 
-from src import nest_config
-from src import utilities as util
-from tests import unit_test_common as utc
-
-
-class TestNestConfig(utc.UnitTest):
-    """Validate Nest zone configuration is internally consistent."""
-
-    def test_supported_configs_zones_include_four_zones(self) -> None:
-        """Ensure Nest exposes 4 zones in a stable order."""
-        self.assertEqual(
-            nest_config.supported_configs["zones"],
-            [
-                nest_config.MAIN_LEVEL,
-                nest_config.BASEMENT,
-                nest_config.PORCH,
-                nest_config.GARAGE,
-            ],
-        )
-
-    def test_metadata_covers_all_supported_zones(self) -> None:
-        """Ensure `metadata` contains entries for every supported zone."""
-        for zone in nest_config.supported_configs["zones"]:
-            self.assertIn(zone, nest_config.metadata)
-            zone_meta = nest_config.metadata[zone]
-            self.assertIsInstance(zone_meta.get("ip_address"), str)
-            self.assertIsInstance(zone_meta.get("zone_name"), str)
-            self.assertIsInstance(zone_meta.get("host_name"), str)
-            self.assertTrue(zone_meta["zone_name"])
-
-    def test_default_zone_is_first_supported_zone(self) -> None:
-        """Ensure default zone remains the first entry in supported zones."""
-        self.assertEqual(nest_config.default_zone, nest_config.MAIN_LEVEL)
-        self.assertEqual(
-            nest_config.default_zone_name,
-            nest_config.metadata[nest_config.default_zone]["zone_name"],
-        )
+from src import nest_config, site_config
 
 
-if __name__ == "__main__":
-    util.log_msg.debug = True  # type: ignore[attr-defined]
-    unittest.main(verbosity=2)
+class TestNestConfig(unittest.TestCase):
+    """Verify Nest zone numbers and names come from settings."""
+
+    def test_nonconsecutive_zones_and_default(self) -> None:
+        """The first configured zone becomes the default without hardcoded IDs."""
+        zones = {8: {"zone_name": "Upstairs"}, 12: {"zone_name": "Downstairs"}}
+        replacements = {
+            "metadata": {},
+            "supported_configs": dict(nest_config.supported_configs),
+            "argv": list(nest_config.argv),
+        }
+        with patch.dict(vars(nest_config), replacements), patch.object(
+            site_config.site_settings, "load_settings", return_value=(zones, None)
+        ):
+            site_config.load_module_settings(vars(nest_config))
+            self.assertEqual(nest_config.supported_configs["zones"], [8, 12])
+            self.assertEqual(nest_config.default_zone, 8)
+            self.assertEqual(nest_config.default_zone_name, "Upstairs")
+            self.assertEqual(nest_config.argv[2], "8")

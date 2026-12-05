@@ -12,10 +12,12 @@ data structure expected:
 """
 
 # built-in imports
+import ipaddress
 import json
 import os
 import threading
 import time
+from urllib.parse import quote
 
 # third party imports
 import requests
@@ -30,6 +32,16 @@ from src import utilities as util
 SHT31_FLASK_SERVER_MODULE = "src.sht31_flask_server"
 
 
+def format_server_host(address: str) -> str:
+    """Bracket IPv6 literals for URLs, leaving IPv4 and hostnames unchanged."""
+    try:
+        ipaddress.IPv6Address(address)
+    except ValueError:
+        return address
+    # IPv6 scope identifiers use a percent-encoded delimiter in URI hosts.
+    return f"[{quote(address, safe=':')}]"
+
+
 class ThermostatClass(tc.ThermostatCommon):
     """SHT31 thermometer functions."""
 
@@ -39,11 +51,10 @@ class ThermostatClass(tc.ThermostatCommon):
 
         inputs:
             zone(str):  zone of thermostat.
-            path(str):  path on flask server, default = production
-                        sht31_ip dict above must have correct IP address for
-                        each zone.
+            path(str):  path on flask server, default = production.
             verbose(bool): debug flag.
         """
+        api.validate_configured_zone(sht31_config.ALIAS, zone)
         # construct the superclass
         super().__init__()
 
@@ -70,7 +81,7 @@ class ThermostatClass(tc.ThermostatCommon):
         ip_addr = self.ip_address if self.ip_address is not None else "127.0.0.1"
         self.url = (
             sht31_config.FLASK_URL_PREFIX
-            + ip_addr
+            + format_server_host(ip_addr)
             + ":"
             + self.port
             + self.path
@@ -85,19 +96,17 @@ class ThermostatClass(tc.ThermostatCommon):
         if self.zone_name == sht31_config.UNIT_TEST_ZONE:
             self.spawn_flask_server()
 
-    def get_target_zone_id(self, zone=0):
-        """
-        Return the target zone ID (aka IP address for sht31) from the
-        zone number provided.
+    def get_target_zone_id(self, zone: int | str = 0) -> str | None:
+        """Return the INI address or fall back to the zone's environment key.
 
-        inputs:
-            zone(int): specified zone number
-        returns:
-            (str):  IP address of target zone.
+        Zone 99 always uses the existing unit-test server address resolution.
         """
-        env_str = self.get_env_key(zone)
-        ip_address = self.get_ip_address(env_str)
-        return ip_address
+        zone_number = int(zone)
+        if zone_number != sht31_config.UNIT_TEST_ZONE:
+            address = sht31_config.metadata.get(zone_number, {}).get("ip_address")
+            if address:
+                return address
+        return self.get_ip_address(self.get_env_key(zone_number))
 
     def get_env_key(self, zone_str):
         """
@@ -180,8 +189,8 @@ class ThermostatClass(tc.ThermostatCommon):
             error_msg = (
                 f"FATAL ERROR: Environment variable '{env_key}' is "
                 f"empty or missing. Server IP address cannot be blank. "
-                f"Please set '{env_key}' in supervisor-env.txt or as an "
-                f"environment variable."
+                f"Set 'ip_address' for the zone in site.ini or set '{env_key}' "
+                f"in supervisor-env.txt or as an environment variable."
             )
             util.log_msg(
                 error_msg,
