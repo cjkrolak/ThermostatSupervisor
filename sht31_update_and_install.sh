@@ -8,19 +8,17 @@
 
 set -euo pipefail
 
-cd /home/pi/github/ThermostatSupervisor
+cd -- "$(dirname -- "$(realpath -- "$0")")"
 
-echo "Checking out develop branch and pulling latest changes..."
-git checkout develop
 if ! git diff --quiet || ! git diff --cached --quiet; then
     echo "Error: working tree is dirty. Commit or stash changes before updating." >&2
     exit 1
 fi
+echo "Pulling updates for the current branch..."
 git pull --ff-only
 
 echo "Updating autostart desktop entry..."
-mkdir -p /home/pi/.config/autostart
-cp sht31_autostart_desktop /home/pi/.config/autostart/lxterm-autostart.desktop
+python3 deployment_start.py --install-desktop
 
 echo "Installing/updating Python dependencies..."
 python -m pip install -r requirements.txt -r requirements_sht31.txt

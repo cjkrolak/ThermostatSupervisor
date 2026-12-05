@@ -202,6 +202,69 @@ class Blink2FALoggingTests(utc.UnitTest):
         )
 
 
+class BlinkConstructorSettingsTests(unittest.TestCase):
+    """Test constructor behavior with isolated fictional site settings."""
+
+    def test_configured_zone_logs_2fa_without_network(self) -> None:
+        """A configured zone reaches 2FA logging and mocked authentication."""
+        from src import blink, blink_config
+
+        settings = {
+            "_site_settings_loaded": True,
+            "metadata": {0: {"zone_name": "Example camera"}},
+            "supported_configs": {**blink_config.supported_configs, "zones": [0]},
+        }
+        credentials = {
+            "BLINK_USERNAME": "user@example.com",
+            "BLINK_PASSWORD": "fictional-password",
+            "BLINK_2FA": "123456",
+        }
+        results = [
+            {"value": value, "source": "environment_variable"}
+            for value in credentials.values()
+        ]
+        with patch.dict(vars(blink_config), settings), \
+                patch.object(blink.env, "get_env_variable", side_effect=results), \
+                patch.object(blink.env, "get_package_version",
+                             return_value=(0, 21, 0)), \
+                patch.object(blink.util, "log_msg") as log, \
+                patch.object(blink.ThermostatClass, "auth_start") as auth_start, \
+                patch.object(blink.ThermostatClass, "get_cameras"), \
+                patch.object(blink.ThermostatClass, "get_zone_name",
+                             return_value="Example camera"), \
+                patch.object(blink.ThermostatClass, "get_target_zone_id",
+                             return_value=0):
+            log.debug = False
+            thermostat = blink.ThermostatClass(0, verbose=False)
+
+        self.assertEqual(thermostat.zone_number, 0)
+        auth_start.assert_called_once_with()
+        log.assert_any_call(
+            "Blink zone 0: using stored 2FA from environment variable, "
+            "2FA code: ******",
+            mode=blink.util.STDOUT_LOG + blink.util.DATA_LOG,
+        )
+
+    def test_unconfigured_zone_rejected_before_credentials_or_network(self) -> None:
+        """An unknown zone cannot read credentials or start authentication."""
+        from src import blink, blink_config
+
+        settings = {
+            "_site_settings_loaded": True,
+            "supported_configs": {**blink_config.supported_configs, "zones": [0]},
+        }
+        with patch.dict(vars(blink_config), settings), \
+                patch.object(blink.env, "get_env_variable") as get_env, \
+                patch.object(blink.ThermostatClass, "auth_start") as auth_start, \
+                patch.object(blink.ThermostatClass, "async_auth_start") as async_auth:
+            with self.assertRaisesRegex(ValueError, r"blink\.zone\.1"):
+                blink.ThermostatClass(1, verbose=False)
+
+        get_env.assert_not_called()
+        auth_start.assert_not_called()
+        async_auth.assert_not_called()
+
+
 class BlinkAsyncAuthFlowTests(utc.UnitTest):
     """
     Unit tests for the async authentication flow in ThermostatClass.

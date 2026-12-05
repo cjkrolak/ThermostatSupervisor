@@ -20,6 +20,9 @@ class TestSHT31PathSelection(utc.UnitTest):
     def setUp(self):
         """Set up test fixtures."""
         super().setUp()
+        validation = patch.object(sht31.api, "validate_configured_zone")
+        self.mock_validation = validation.start()
+        self.addCleanup(validation.stop)
 
     def tearDown(self):
         """Clean up after tests."""
@@ -58,6 +61,7 @@ class TestSHT31PathSelection(utc.UnitTest):
             self.assertEqual(tstat.path, sht31_config.flask_folder.production)
             self.assertIn("/data", tstat.url)
             self.assertNotIn("seed=", tstat.url)
+            self.mock_validation.assert_called_once_with(sht31_config.ALIAS, 1)
 
     @patch.object(sht31.ThermostatClass, "get_target_zone_id")
     def test_regular_zone_unit_test_mode_uses_unit_path(self, mock_get_zone_id):

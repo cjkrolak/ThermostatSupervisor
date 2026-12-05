@@ -9,6 +9,7 @@ import pprint
 import statistics
 import time
 import traceback
+from functools import partial
 from typing import Any, List, Optional, Sequence, Tuple, Type, Union
 
 # local imports
@@ -186,6 +187,34 @@ class ThermostatCommonZone:
         self._configure_mode_specific_parameters()
         self.temperature_is_deviated = self.is_temp_deviated_from_schedule()
 
+    def get_temperature_policy(self, key: str, default: float) -> float:
+        """Resolve a zone override, thermostat default, or legacy default."""
+        config = api.config_by_alias.get(self.thermostat_type)
+        if config is None:
+            return float(default)
+        metadata = getattr(config, "metadata", {})
+        number = self.zone_number
+        if self.thermostat_type == "emulator":
+            number = getattr(getattr(self, "Thermostat", None), "zone_name", number)
+        zone = metadata.get(number, {})
+        if self.thermostat_type == "kumocloud":
+            name = getattr(getattr(self, "Thermostat", None), "_bound_zone_name", None)
+            if name:
+                zone = next(
+                    (
+                        entry for entry in metadata.values()
+                        if entry.get("zone_name", "").casefold() == name.casefold()
+                    ),
+                    {},
+                )
+        brand_value = getattr(config, "temperature_policy", {}).get(key, default)
+        return float(zone.get(key, brand_value))
+
+    def get_warning_limit(self, key: str, default: float) -> float:
+        """Return the configured global warning threshold or its legacy default."""
+        config = api.config_by_alias.get(self.thermostat_type)
+        return float(getattr(config, "warning_policy", {}).get(key, default))
+
     def _set_current_temperature_and_humidity(self):
         """Set current temperature and humidity values."""
         try:
@@ -246,7 +275,9 @@ class ThermostatCommonZone:
         self.schedule_setpoint = int(self.get_schedule_heat_sp())
         self.tolerance_sign = 1
         self._set_deviation_behavior(operator.gt, operator.ne)
-        self.global_limit = self.max_scheduled_heat_allowed
+        self.global_limit = self.get_warning_limit(
+            "max_scheduled_heat_allowed", self.max_scheduled_heat_allowed
+        )
         self.global_operator = operator.gt
         self.revert_setpoint_func = self.set_heat_setpoint
         self.get_setpoint_func = self.get_heat_setpoint_raw
@@ -258,7 +289,9 @@ class ThermostatCommonZone:
         self.schedule_setpoint = float(self.get_schedule_cool_sp())
         self.tolerance_sign = -1
         self._set_deviation_behavior(operator.lt, operator.ne)
-        self.global_limit = self.min_scheduled_cool_allowed
+        self.global_limit = self.get_warning_limit(
+            "min_scheduled_cool_allowed", self.min_scheduled_cool_allowed
+        )
         self.global_operator = operator.lt
         self.revert_setpoint_func = self.set_cool_setpoint
         self.get_setpoint_func = self.get_cool_setpoint_raw
@@ -270,7 +303,9 @@ class ThermostatCommonZone:
         self.schedule_setpoint = float(self.get_schedule_cool_sp())
         self.tolerance_sign = -1
         self._set_deviation_behavior(operator.lt, operator.ne)
-        self.global_limit = self.min_scheduled_cool_allowed
+        self.global_limit = self.get_warning_limit(
+            "min_scheduled_cool_allowed", self.min_scheduled_cool_allowed
+        )
         self.global_operator = operator.lt
         self.revert_setpoint_func = self.function_not_supported
         self.get_setpoint_func = self.function_not_supported
@@ -1721,55 +1756,105 @@ def print_select_data_from_all_zones(
     util.log_msg.debug = False  # type: ignore[attr-defined]
     print("\nquerying select data for all zones:")
 
+    report_zone_names = _prepare_report_zones(thermostat_type, ThermostatClass)
     # Handle empty zone list
     if not zone_lst:
         print("No zones to query")
         return None, None
 
-    outdoor_weather_data = _get_outdoor_weather_data(
-        thermostat_type, zone_lst, display_outdoor_weather
-    )
     headers = ["Zone", "Name", "Temperature"]
     if display_wifi:
         headers.append("Wi-Fi")
     if display_battery:
         headers.append("Battery")
-    has_weather_data = any(outdoor_weather_data.values())
-    if has_weather_data:
-        headers.append("Outdoor weather")
-
     Thermostat = None
     Zone = None
     rows = []
+    zone_zip_codes = []
     for zone in zone_lst:
         # create class instances
+        factory = _report_thermostat_factory(
+            ThermostatClass, zone, report_zone_names
+        )
         Thermostat, Zone = create_thermostat_instance(
-            thermostat_type, zone, ThermostatClass, ThermostatZone, verbose=False
+            thermostat_type, zone, factory, ThermostatZone, verbose=False
         )
-        zone_weather = outdoor_weather_data.get(
-            _get_zone_zip_code(thermostat_type, zone)
+        report_zone_names = _report_zone_snapshot(
+            thermostat_type, Thermostat, report_zone_names
         )
-        weather_display = None
-        if has_weather_data:
-            weather_display = (
-                weather.format_weather_display(zone_weather)
-                if zone_weather
-                else "N/A"
-            )
         rows.append(
             _build_zone_select_data_row(
-                zone, Zone, display_wifi, display_battery, weather_display
+                zone, Zone, display_wifi, display_battery, None
             )
         )
+        current_zone = (
+            getattr(Thermostat, "zone_number", zone)
+            if thermostat_type == "kumocloud" else zone
+        )
+        zone_zip_codes.append(
+            _get_zone_zip_code(thermostat_type, current_zone)
+            if display_outdoor_weather else None
+        )
+    outdoor_weather_data = _get_outdoor_weather_data(
+        thermostat_type, zone_lst, display_outdoor_weather, zone_zip_codes
+    )
+    if any(outdoor_weather_data.values()):
+        headers.append("Outdoor weather")
+        for row, zip_code in zip(rows, zone_zip_codes):
+            zone_weather = outdoor_weather_data.get(zip_code)
+            row.append(
+                weather.format_weather_display(zone_weather) if zone_weather else "N/A"
+            )
     _print_select_data_table(headers, rows)
 
     return Thermostat, Zone
+
+
+def _prepare_report_zones(
+    thermostat_type: str,
+    thermostat_class: Type[ThermostatCommon],
+) -> Optional[dict[int, str]]:
+    """Capture current KumoCloud identities without changing a requested subset."""
+    get_snapshot = getattr(thermostat_class, "_current_report_snapshot", None)
+    if thermostat_type == "kumocloud" and callable(get_snapshot):
+        return get_snapshot()
+    return None
+
+
+def _report_zone_snapshot(
+    thermostat_type: str,
+    thermostat: ThermostatCommon,
+    zone_names: Optional[dict[int, str]],
+) -> Optional[dict[int, str]]:
+    """Capture the first successful KumoCloud discovery for this report."""
+    if thermostat_type != "kumocloud" or zone_names is not None:
+        return zone_names
+    snapshot = getattr(thermostat, "_initial_zone_mapping", None)
+    return snapshot.copy() if isinstance(snapshot, dict) else None
+
+
+def _report_thermostat_factory(
+    thermostat_class: Type[ThermostatCommon],
+    zone: Union[int, str],
+    zone_names: Optional[dict[int, str]],
+) -> Any:
+    """Bind subsequent KumoCloud report rows to the first discovery's names."""
+    if zone_names is None:
+        return thermostat_class
+    try:
+        zone_name = zone_names[int(zone)]
+    except (ValueError, KeyError) as exc:
+        raise ValueError(
+            f"KumoCloud report zone {zone!r} was absent from initial discovery."
+        ) from exc
+    return partial(thermostat_class, _zone_name=zone_name)
 
 
 def _get_outdoor_weather_data(
     thermostat_type: str,
     zone_lst: Sequence[Union[int, str]],
     display_outdoor_weather: bool,
+    zone_zip_codes: Optional[Sequence[Optional[str]]] = None,
 ) -> dict[str, dict[str, Any]]:
     """Return weather data once per distinct zone zip code."""
     if not display_outdoor_weather:
@@ -1777,11 +1862,11 @@ def _get_outdoor_weather_data(
 
     weather_data_by_zip = {}
     try:
-        zip_codes = dict.fromkeys(
-            zip_code
-            for zone in zone_lst
-            if (zip_code := _get_zone_zip_code(thermostat_type, zone))
-        )
+        if zone_zip_codes is None:
+            zone_zip_codes = [
+                _get_zone_zip_code(thermostat_type, zone) for zone in zone_lst
+            ]
+        zip_codes = dict.fromkeys(code for code in zone_zip_codes if code)
         if not zip_codes:
             return weather_data_by_zip
 

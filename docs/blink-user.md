@@ -109,14 +109,14 @@ configured 2FA delivery method.
 
 ## Blink Zone Setup
 
-Blink zones are configured in `src/blink_config.py` as a static metadata map:
-
-- `metadata = {zone_number: {"zone_name": "<blink camera name>"}}`
+Blink zones are configured in the ignored `site.ini` file in the project root.
+See `site.ini.example` and the site configuration section in the README.
 
 To align ThermostatSupervisor with your Blink account:
 
-1. Open `src/blink_config.py`.
-2. Update each `zone_name` to exactly match the camera names in the Blink app.
+1. Copy `site.ini.example` to `site.ini` and add a `[blink]` section.
+2. Set `zone_name` in each `[blink.zone.<number>]` section to exactly match
+   the camera name in the Blink app.
 3. Use the corresponding zone number in runtime arguments.
 
 Example:
@@ -126,7 +126,7 @@ python -m src.blink blink 10
 ```
 
 This selects zone `10`, which must map to the correct camera name in
-`blink_config.metadata`.
+`[blink.zone.10]` in `site.ini`.
 
 ## Troubleshooting
 
@@ -136,5 +136,5 @@ This selects zone `10`, which must map to the correct camera name in
 - 2FA verification failure:
   - Refresh `BLINK_2FA` with a newly generated code and restart.
 - Camera/zone mismatch:
-  - Verify the `zone_name` in `src/blink_config.py` exactly matches the camera
+  - Verify the `zone_name` in `site.ini` exactly matches the camera
     name shown in the Blink app.

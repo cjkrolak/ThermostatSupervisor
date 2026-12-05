@@ -7,10 +7,13 @@ Usage: gunicorn --config gunicorn.supervisor.conf.py \\
 # built-in imports
 import multiprocessing
 import platform
+from pathlib import Path
 
 # Third-party imports
 
-# local imports
+from deployment_start import configure_timezone
+
+configure_timezone(Path(__file__).resolve().parent)
 
 # Server socket
 bind = "0.0.0.0:5001"

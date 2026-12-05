@@ -12,10 +12,12 @@ data structure expected:
 """
 
 # built-in imports
+import ipaddress
 import json
 import os
 import threading
 import time
+from urllib.parse import quote
 
 # third party imports
 import requests
@@ -23,11 +25,22 @@ import requests
 # local imports
 from src import environment as env
 from src import sht31_config
+from src import sht31_settings
 from src import thermostat_api as api
 from src import thermostat_common as tc
 from src import utilities as util
 
 SHT31_FLASK_SERVER_MODULE = "src.sht31_flask_server"
+
+
+def format_server_host(address: str) -> str:
+    """Bracket IPv6 literals for URLs, leaving IPv4 and hostnames unchanged."""
+    try:
+        ipaddress.IPv6Address(address)
+    except ValueError:
+        return address
+    # IPv6 scope identifiers use a percent-encoded delimiter in URI hosts.
+    return f"[{quote(address, safe=':')}]"
 
 
 class ThermostatClass(tc.ThermostatCommon):
@@ -39,11 +52,10 @@ class ThermostatClass(tc.ThermostatCommon):
 
         inputs:
             zone(str):  zone of thermostat.
-            path(str):  path on flask server, default = production
-                        sht31_ip dict above must have correct IP address for
-                        each zone.
+            path(str):  path on flask server, default = production.
             verbose(bool): debug flag.
         """
+        api.validate_configured_zone(sht31_config.ALIAS, zone)
         # construct the superclass
         super().__init__()
 
@@ -57,7 +69,13 @@ class ThermostatClass(tc.ThermostatCommon):
         self.path = path
 
         # URL and port configuration
-        self.port = str(sht31_config.FLASK_PORT)  # Flask server port on host
+        endpoint = sht31_config.get_zone_endpoint(self.zone_name)
+        self.port = str(endpoint["port"])
+        self.request_kwargs = {}
+        if "ca_bundle" in endpoint:
+            self.request_kwargs["verify"] = sht31_settings.validate_ca_bundle(
+                endpoint["ca_bundle"], self.zone_name
+            )
         if (
             self.zone_name == sht31_config.UNIT_TEST_ZONE or util.unit_test_mode
         ) and self.path == sht31_config.flask_folder.production:
@@ -69,8 +87,8 @@ class ThermostatClass(tc.ThermostatCommon):
         # Type guard: ensure ip_address is not None before concatenation
         ip_addr = self.ip_address if self.ip_address is not None else "127.0.0.1"
         self.url = (
-            sht31_config.FLASK_URL_PREFIX
-            + ip_addr
+            endpoint["protocol"] + "://"
+            + format_server_host(ip_addr)
             + ":"
             + self.port
             + self.path
@@ -85,19 +103,15 @@ class ThermostatClass(tc.ThermostatCommon):
         if self.zone_name == sht31_config.UNIT_TEST_ZONE:
             self.spawn_flask_server()
 
-    def get_target_zone_id(self, zone=0):
-        """
-        Return the target zone ID (aka IP address for sht31) from the
-        zone number provided.
-
-        inputs:
-            zone(int): specified zone number
-        returns:
-            (str):  IP address of target zone.
-        """
-        env_str = self.get_env_key(zone)
-        ip_address = self.get_ip_address(env_str)
-        return ip_address
+    def get_target_zone_id(self, zone: int | str = 0) -> str | None:
+        """Return the configured address, or localhost for the test server."""
+        zone_number = int(zone)
+        if zone_number == sht31_config.UNIT_TEST_ZONE:
+            return "127.0.0.1"
+        address = sht31_config.metadata.get(zone_number, {}).get("ip_address")
+        if address:
+            return address
+        return self.get_ip_address(self.get_env_key(zone_number))
 
     def get_env_key(self, zone_str):
         """
@@ -180,8 +194,8 @@ class ThermostatClass(tc.ThermostatCommon):
             error_msg = (
                 f"FATAL ERROR: Environment variable '{env_key}' is "
                 f"empty or missing. Server IP address cannot be blank. "
-                f"Please set '{env_key}' in supervisor-env.txt or as an "
-                f"environment variable."
+                f"Set 'ip_address' for the zone in site.ini or set '{env_key}' "
+                f"in supervisor-env.txt or as an environment variable."
             )
             util.log_msg(
                 error_msg,
@@ -228,8 +242,9 @@ class ThermostatClass(tc.ThermostatCommon):
         # start flask server thread
         self.flask_server = threading.Thread(
             target=sht31_fs.app.run,
-            args=("0.0.0.0", sht31_config.FLASK_PORT, sht31_config.FLASK_DEBUG_MODE),
-            kwargs=sht31_config.FLASK_KWARGS,
+            args=("127.0.0.1", sht31_config.UNIT_TEST_FLASK_PORT,
+                  sht31_config.FLASK_DEBUG_MODE),
+            kwargs={},
         )
         self.flask_server.daemon = True  # make thread daemonic
         self.flask_server.start()
@@ -283,7 +298,9 @@ class ThermostatClass(tc.ThermostatCommon):
         del trait  # not needed for sht31
 
         def _get_metadata_internal():
-            response = requests.get(self.url, timeout=util.HTTP_TIMEOUT)
+            response = requests.get(
+                self.url, timeout=util.HTTP_TIMEOUT, **self.request_kwargs
+            )
             self._handle_http_errors(response)
             return self._parse_response(response, parameter)
 
@@ -389,6 +406,7 @@ class ThermostatZone(tc.ThermostatCommonZone):
         self.thermostat_type = sht31_config.ALIAS
         self.device_id = Thermostat_obj.device_id
         self.url = Thermostat_obj.device_id
+        self.request_kwargs = getattr(Thermostat_obj, "request_kwargs", {})
         self.zone_name = Thermostat_obj.zone_name
         self.zone_name = self.get_zone_name(self.zone_name)
         self.zone_info = {}
@@ -433,7 +451,9 @@ class ThermostatZone(tc.ThermostatCommonZone):
         del trait  # not needed for sht31
 
         def _get_metadata_internal():
-            response = requests.get(self.url, timeout=util.HTTP_TIMEOUT)
+            response = requests.get(
+                self.url, timeout=util.HTTP_TIMEOUT, **self.request_kwargs
+            )
             self._handle_zone_http_errors(response)
             return self._parse_zone_response(response, parameter)
 

@@ -2,23 +2,21 @@
 SHT31 config file.
 """
 
-# built-in imports
+import socket
+
 import munch
 
-# local imports
-from src import utilities as util
+from src import site_config
+from src import sht31_settings
 
 ALIAS = "sht31"
-
-# SHT31 thermometer zones
-LOFT_SHT31 = 0  # zone 0, local IP 192.168.86.15
-LOFT_SHT31_REMOTE = 1  # zone 1
 
 # unit test parameters
 UNIT_TEST_ZONE = 99
 UNIT_TEST_SEED = 0x7F
 UNIT_TEST_ENV_KEY = "SHT31_REMOTE_IP_ADDRESS_" + str(UNIT_TEST_ZONE)
 FLASK_PORT = 5000  # note: ports below 1024 require root access on Linux
+UNIT_TEST_FLASK_PORT = 5000
 FLASK_USE_HTTPS = False  # HTTPS requires a cert to be installed.
 FLASK_DEBUG_MODE = False  # True to enable flask debugging mode
 if FLASK_USE_HTTPS:
@@ -87,10 +85,52 @@ ADDR_PIN = 4  # i2c address control (white), GPIO4 (pi pin 7)
 GND_PIN = -1  # ground wire (black), (pi pin 9)
 ALERT_PIN = 17  # i2c alert pint (yellow), GPIO17 (pi pin 11)
 
+_SERVER_DEFAULTS = {
+    "I2C_BUS": I2C_BUS,
+    "I2C_ADDRESS": I2C_ADDRESS,
+    "SDA_PIN": SDA_PIN,
+    "SCL_PIN": SCL_PIN,
+    "ADDR_PIN": ADDR_PIN,
+    "ALERT_PIN": ALERT_PIN,
+    "FLASK_PORT": FLASK_PORT,
+}
+
+
+def load_server_settings() -> None:
+    """Apply validated standalone hardware and server settings from site.ini."""
+    settings = sht31_settings.load_server_settings()
+    updates = dict(_SERVER_DEFAULTS)
+    for key in ("i2c_bus", "i2c_address", "sda_pin", "scl_pin", "addr_pin",
+                "alert_pin"):
+        if key in settings:
+            updates[key.upper()] = settings[key]
+    updates["FLASK_PORT"] = settings.get("server_port", _SERVER_DEFAULTS["FLASK_PORT"])
+    protocol = settings.get("server_protocol", "http")
+    ssl_context = None
+    if protocol == "https":
+        if "server_cert" in settings:
+            ssl_context = sht31_settings.server_ssl_certificate(settings)
+        else:
+            from src import ssl_certificate
+
+            ssl_context = ssl_certificate.get_ssl_context(
+                cert_file="sht31_server.crt",
+                key_file="sht31_server.key",
+                fallback_to_adhoc=True,
+            )
+        if ssl_context is None:
+            raise ValueError("[sht31] key 'server_protocol': SSL is unavailable")
+    updates.update({
+        "FLASK_USE_HTTPS": protocol == "https",
+        "FLASK_SSL_CERT": ssl_context,
+        "FLASK_KWARGS": {"ssl_context": ssl_context} if ssl_context else {},
+        "FLASK_URL_PREFIX": f"{protocol}://",
+    })
+    globals().update(updates)
+
+
 # all environment variables specific to this thermostat type
 env_variables = {
-    "SHT31_REMOTE_IP_ADDRESS_0": None,
-    "SHT31_REMOTE_IP_ADDRESS_1": None,
     UNIT_TEST_ENV_KEY: None,
 }
 
@@ -101,27 +141,26 @@ required_env_variables = {}
 supported_configs = {
     "module": "sht31",
     "type": 3,
-    "zones": [LOFT_SHT31, LOFT_SHT31_REMOTE, UNIT_TEST_ZONE],
+    "zones": [UNIT_TEST_ZONE],
     "modes": ["OFF_MODE", "UNKNOWN_MODE"],
 }
 
 # Per-zone metadata, keyed by the configured zone number.
 # `zone_name` is required. `host_name` is used to determine whether the
 # sensor is available on the current network.
-metadata = {
-    LOFT_SHT31: {
-        "zone_name": "Loft (local)",
-        "host_name": "raspberrypi0.lan",
-    },
-    LOFT_SHT31_REMOTE: {
-        "zone_name": "loft (remote)",
-        "host_name": "none",
-    },
-    UNIT_TEST_ZONE: {
-        "zone_name": "unittest",
-        "host_name": "none",
-    },
-}
+metadata = {UNIT_TEST_ZONE: {"zone_name": "unittest"}}
+
+
+def get_zone_endpoint(zone: int) -> dict:
+    """Return a zone's remote endpoint, preserving the isolated test server."""
+    settings = {} if zone == UNIT_TEST_ZONE else metadata.get(zone, {})
+    endpoint = {
+        "port": settings.get("port", UNIT_TEST_FLASK_PORT),
+        "protocol": settings.get("protocol", "http"),
+    }
+    if "ca_bundle" in settings:
+        endpoint["ca_bundle"] = settings["ca_bundle"]
+    return endpoint
 
 
 def get_available_zones():
@@ -138,30 +177,31 @@ def get_available_zones():
     return [get_preferred_zone()]
 
 
-def get_preferred_zone():
-    """
-    Return the preferred zone number.  For this thermostat the preferred zone
-    number is the local zone if present, otherwise will fail over the the
-    remote zone.
-
-    inputs:
-        None
-    returns:
-        (int): zone number.
-    """
-    # loopback does not work so use local sht31 zone if testing
-    # on the local net.  If not, use the DNS name.
-    local_host = metadata[LOFT_SHT31]["host_name"]
-    zone = str(
-        [LOFT_SHT31_REMOTE, LOFT_SHT31][
-            util.is_host_on_local_net(local_host, verbose=False)[0]
-        ]
-    )
-    return zone
+def is_configured_host_available(host: str) -> bool:
+    """Check DNS resolution for either IPv4 or IPv6 without opening a socket."""
+    try:
+        return bool(
+            socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        )
+    except OSError:
+        return False
 
 
-default_zone = get_preferred_zone()
-default_zone_name = ALIAS + "_" + str(default_zone)
+def get_preferred_zone() -> str:
+    """Prefer a resolvable host, then a hostless remote or first sensor."""
+    zones = [zone for zone in metadata if zone != UNIT_TEST_ZONE]
+    for zone in zones:
+        host = metadata[zone].get("host_name")
+        if host and is_configured_host_available(host):
+            return str(zone)
+    for zone in zones:
+        if not metadata[zone].get("host_name"):
+            return str(zone)
+    return str(zones[0] if zones else UNIT_TEST_ZONE)
+
+
+default_zone = None
+default_zone_name = ALIAS
 
 argv = [
     "supervise.py",  # module
@@ -176,3 +216,5 @@ argv = [
 
 # flag to check thermostat response time during basic checkout
 check_response_time = False
+
+site_config.initialize_module_settings(globals())

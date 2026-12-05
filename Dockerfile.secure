@@ -31,15 +31,6 @@ RUN apt-get update && \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
-# Configure timezone
-COPY timezone /tmp/timezone
-RUN TZ=$(cat /tmp/timezone) && \
-    ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && \
-    echo $TZ > /etc/timezone && \
-    echo "export TZ=$TZ" >> /etc/environment && \
-    rm /tmp/timezone
-ENV TZ=America/Chicago
-
 # Set working directory
 WORKDIR /usr/src/app
 
@@ -69,6 +60,8 @@ RUN pip list
 
 # Copy application source code
 COPY . .
+# Keep the launcher outside /usr/src/app so a bind mount cannot hide it.
+COPY deployment_start.py /usr/local/lib/thermostat/deployment_start.py
 
 # Security: Set proper ownership and permissions
 RUN chown -R thermostat:thermostat /usr/src/app && \
@@ -82,5 +75,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
     CMD python3 -c "import sys; sys.exit(0)" || exit 1
 
 # Security: Use ENTRYPOINT + CMD pattern for immutable execution
-ENTRYPOINT ["python3", "-m"]
+ENTRYPOINT ["python3", "/usr/local/lib/thermostat/deployment_start.py"]
 CMD ["src.supervise", "emulator", "0", "30", "86400", "3", "OFF_MODE", "4"]

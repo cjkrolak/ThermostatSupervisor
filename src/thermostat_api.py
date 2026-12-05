@@ -41,6 +41,7 @@ config_modules = [
     sht31_config,
     site_config,
 ]
+config_by_alias = {module.ALIAS: module for module in config_modules}
 
 SUPPORTED_THERMOSTATS = {
     # "module" = module to import
@@ -138,7 +139,11 @@ class UserInputs(util.UserInputs):
         if first_arg in SUPPORTED_THERMOSTATS:
             return False
 
-        return self._is_supported_zone(first_arg, self.thermostat_type)
+        try:
+            int(first_arg)
+        except ValueError:
+            return False
+        return True
 
     def _is_supported_zone(self, zone_number, thermostat_type):
         """Return True if zone_number matches a supported zone for thermostat_type."""
@@ -178,7 +183,7 @@ class UserInputs(util.UserInputs):
                     "order": 2,  # index in the argv list
                     "value": None,
                     "type": int,
-                    "default": 0,
+                    "default": None,
                     "valid_range": None,  # updated once thermostat is known
                     "sflag": "-z",
                     "lflag": "--" + input_flds.zone,
@@ -341,6 +346,7 @@ class UserInputs(util.UserInputs):
             raise KeyError(f"user_input keys={current_keys}, expected only 1 key")
 
         current_key = current_keys[0]
+        self._prepare_selected_zone(current_key)
         new_key = self._build_zone_key(current_key)
         self.user_inputs[new_key] = self.user_inputs.pop(current_key)
         self._update_zone_parameters(new_key)
@@ -367,8 +373,25 @@ class UserInputs(util.UserInputs):
     def _finalize_thermostat_configuration(self):
         """Set up thermostat configuration for all zones."""
         for zone_name in self.parent_keys:
+            self._prepare_selected_zone(zone_name)
             thermostat_type = self._get_thermostat_type(zone_name)
             self._configure_zone_ranges(zone_name, thermostat_type)
+
+    def _prepare_selected_zone(self, zone_name: str) -> None:
+        """Validate selected settings and derive the configured zone default."""
+        thermostat_type = self._get_thermostat_type(zone_name)
+        module = config_by_alias.get(thermostat_type)
+        if module is None or thermostat_type == site_config.ALIAS:
+            return
+        zone_field = self.user_inputs[zone_name][input_flds.zone]
+        if requires_site_settings(thermostat_type):
+            if zone_field["value"] is None:
+                site_config.ensure_module_settings(vars(module))
+            else:
+                validate_configured_zone(thermostat_type, zone_field["value"])
+        zone_field["default"] = module.default_zone
+        if zone_field["value"] is None:
+            zone_field["value"] = module.default_zone
 
     def _get_thermostat_type(self, zone_name):
         """Get thermostat type for zone, defaulting if not set."""
@@ -383,9 +406,13 @@ class UserInputs(util.UserInputs):
     def _set_zone_valid_range(self, zone_name, thermostat_type):
         """Set valid range for zone field."""
         try:
+            zones = SUPPORTED_THERMOSTATS[thermostat_type]["zones"]
+            if thermostat_type == kumocloud_config.ALIAS:
+                # Zone validation already accepts nonnegative discovery indices.
+                zones = None
             self.user_inputs[zone_name][input_flds.zone][
                 "valid_range"
-            ] = SUPPORTED_THERMOSTATS[thermostat_type]["zones"]
+            ] = zones
         except KeyError:
             print(
                 f"\nKeyError: one or more keys are invalid (zone_name="
@@ -426,6 +453,14 @@ class UserInputs(util.UserInputs):
             return False
 
 
+def requires_site_settings(thermostat_type: str) -> bool:
+    """Return whether a thermostat requires a valid site.ini section."""
+    return thermostat_type != site_config.ALIAS and (
+        thermostat_type != emulator_config.ALIAS
+        or getattr(emulator_config, "_require_site_settings", False)
+    )
+
+
 def verify_required_env_variables(tstat, zone_str, verbose=True):
     """Verify all required environment variables are present for thermostat config.
 
@@ -444,6 +479,8 @@ def verify_required_env_variables(tstat, zone_str, verbose=True):
     Raises:
         KeyError: If required environment variables are missing
     """
+    if requires_site_settings(tstat):
+        validate_configured_zone(tstat, zone_str)
     if verbose:
         print("\nchecking required environment variables:")
     key_status = True  # default, all keys present
@@ -471,7 +508,20 @@ def verify_required_env_variables(tstat, zone_str, verbose=True):
     return key_status
 
 
-def load_hardware_library(thermostat_type):
+def validate_configured_zone(thermostat_type: str, zone: int | str) -> None:
+    """Reject unknown real zones before connecting to a physical device."""
+    number = int(zone)
+    module = config_by_alias[thermostat_type]
+    site_config.ensure_module_settings(vars(module), number)
+    if thermostat_type == kumocloud_config.ALIAS and number >= 0:
+        return
+    if number not in module.supported_configs["zones"]:
+        raise ValueError(
+            f"site.ini: [{thermostat_type}.zone.{number}] is not configured"
+        )
+
+
+def load_hardware_library(thermostat_type, zone=None):
     """Dynamically load appropriate hardware library for the thermostat type.
 
     Imports the hardware-specific module for the given thermostat type using dynamic
@@ -481,6 +531,7 @@ def load_hardware_library(thermostat_type):
     Args:
         thermostat_type (str): Thermostat type alias (e.g., 'honeywell',
             'emulator')
+        zone (int, optional): Selected zone, including the SHT31 test zone.
 
     Returns:
         module: Loaded Python module for the thermostat type
@@ -489,6 +540,14 @@ def load_hardware_library(thermostat_type):
         ImportError: If the thermostat type module cannot be loaded
         KeyError: If the thermostat type is not supported
     """
+    module = config_by_alias[thermostat_type]
+    if requires_site_settings(thermostat_type) and (
+        thermostat_type != sht31_config.ALIAS or zone is not None
+    ):
+        if zone is None:
+            site_config.ensure_module_settings(vars(module))
+        else:
+            validate_configured_zone(thermostat_type, zone)
     pkg_name = (
         util.PACKAGE_NAME + "." + SUPPORTED_THERMOSTATS[thermostat_type]["module"]
     )

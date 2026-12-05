@@ -85,9 +85,12 @@ Both configurations include:
 
 The application supports both HTTP and HTTPS modes. To enable HTTPS:
 
-1. **Enable HTTPS in Configuration**: Set `FLASK_USE_HTTPS = True` in:
-   - `src/supervisor_flask_server.py` for the supervisor server
-   - `src/sht31_config.py` for the SHT31 server
+1. **Enable HTTPS in Configuration**:
+   - Set `FLASK_USE_HTTPS = True` in `src/supervisor_flask_server.py`
+     for the supervisor server.
+   - Set `server_protocol = https` in the `[sht31]` section of `site.ini`
+     for the SHT31 server, and `protocol = https` in each corresponding
+     client zone section.
 
 2. **Automatic Certificate Generation**: When HTTPS is enabled, the application automatically:
    - Generates self-signed SSL certificates using OpenSSL
@@ -106,7 +109,12 @@ The application supports both HTTP and HTTPS modes. To enable HTTPS:
 
 4. **Requirements**: OpenSSL must be installed on the system for certificate generation
 
-5. **Fallback Behavior**: If certificate generation fails, the application falls back to Flask's 'adhoc' SSL mode
+5. **Fallback Behavior**: Flask can fall back to 'adhoc' SSL if certificate
+   generation fails; Gunicorn requires usable certificate files. For remote
+   SHT31 clients, supply `server_cert` and `server_key` in `[sht31]`, using a
+   certificate matching the client address. Set `ca_bundle` in the zone
+   section for a private CA. Paths are relative to `site.ini`. The generated
+   localhost certificate is not suitable for remote clients.
 
 6. **Production Certificates**: For production deployments, consider replacing the self-signed certificates with certificates from a trusted Certificate Authority
 

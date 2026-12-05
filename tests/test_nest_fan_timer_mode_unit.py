@@ -20,6 +20,15 @@ from tests import unit_test_common as utc
 class TestNestFanTimerMode(utc.UnitTest):
     """Test nest Fan.timerMode missing-key behavior."""
 
+    def setUp(self) -> None:
+        """Provide isolated metadata for the fictional zone."""
+        super().setUp()
+        metadata_patcher = patch.object(
+            nest.nest_config, "metadata", {0: {"zone_name": "Test Zone"}}
+        )
+        metadata_patcher.start()
+        self.addCleanup(metadata_patcher.stop)
+
     def _make_zone_with_traits(self, traits: dict) -> nest.ThermostatZone:
         """Create a ThermostatZone with a single mocked device and traits."""
         mock_thermostat = MagicMock()

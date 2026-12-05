@@ -2,21 +2,17 @@
 kumolocal config file.
 """
 
-import configparser
-import os
-
-from src import kumo_common_zones
+from src import site_config
 
 ALIAS = "kumolocal"
 
-# thermostat zones
-LIVING_ROOM = 0  # zone 0
-KITCHEN = 1  # zone 1
-BASEMENT = 2  # zone 2
-
 # constants
-MAX_HEAT_SETPOINT = 68
-MIN_COOL_SETPOINT = 70
+MAX_HEAT_SETPOINT = site_config.site_settings.DEFAULT_TEMPERATURE_POLICY[ALIAS][
+    "max_heat_setpoint"
+]
+MIN_COOL_SETPOINT = site_config.site_settings.DEFAULT_TEMPERATURE_POLICY[ALIAS][
+    "min_cool_setpoint"
+]
 
 # all environment variables specific to this thermostat type
 env_variables = {
@@ -28,7 +24,7 @@ env_variables = {
 supported_configs = {
     "module": "kumolocal",
     "type": 5,
-    "zones": [LIVING_ROOM, KITCHEN, BASEMENT],
+    "zones": [],
     "modes": [
         "OFF_MODE",
         "HEAT_MODE",
@@ -37,86 +33,10 @@ supported_configs = {
         "AUTO_MODE",
         "UNKNOWN_MODE",
     ],
-    "zip_code": "55760",  # Zip code for outdoor weather data
+    "zip_code": None,
 }
 
-# Path to INI file with local IP addresses (relative to project root)
-INI_FILE = "kumolocal.ini"
-
-
-# Per-zone metadata, keyed by the configured zone number.
-# `zone_name` is required. `host_name` is used for DNS lookup, and
-# `ip_address` is loaded from kumolocal.ini or defaults below.
-# `local_net_available` is runtime status set by local network detection.
-metadata = {
-    LIVING_ROOM: {
-        "ip_address": "192.168.86.84",  # default; overridden by kumolocal.ini
-        "zone_name": kumo_common_zones.ZONE_NAME_LIVING_ROOM,
-        "host_name": "tbd",  # used for DNS lookup
-        "local_net_available": None,  # updated by local network detection
-    },
-    KITCHEN: {
-        "ip_address": "192.168.86.24",  # default; overridden by kumolocal.ini
-        "zone_name": kumo_common_zones.ZONE_NAME_KITCHEN,
-        "host_name": "tbd",  # used for DNS lookup
-        "local_net_available": None,  # updated by local network detection
-    },
-    BASEMENT: {
-        "ip_address": "192.168.86.47",  # default; overridden by kumolocal.ini
-        "zone_name": kumo_common_zones.ZONE_NAME_BASEMENT,
-        "host_name": "tbd",  # used for DNS lookup
-        "local_net_available": None,  # updated by local network detection
-    },
-}
-
-
-def load_ip_addresses_from_ini(ini_file=None):
-    """Load IP addresses from kumolocal.ini and update the metadata dict.
-
-    Each section name in the INI file must match the zone_name for a zone
-    (e.g. "Living Room", "Kitchen", "Basement").  If the file is not found,
-    the default IP addresses already in the metadata dict are kept.
-
-    inputs:
-        ini_file (str or None): path to the INI file.  When None, resolves
-            to INI_FILE relative to the directory containing this module's
-            project root (one level up from src/).
-    returns:
-        (bool): True if the file was found and parsed, False otherwise.
-    """
-    if ini_file is None:
-        # Resolve project root: .../ThermostatSupervisor/src/ -> project root
-        src_dir = os.path.dirname(os.path.abspath(__file__))
-        project_root = os.path.dirname(src_dir)
-        ini_file = os.path.join(project_root, INI_FILE)
-
-    config = configparser.ConfigParser()
-    try:
-        if not config.read(ini_file):
-            return False
-    except configparser.Error:
-        return False
-
-    # Build a normalized-name -> zone_id reverse lookup
-    name_to_zone = {
-        "".join(c.lower() for c in meta["zone_name"] if c.isalnum()): zone_id
-        for zone_id, meta in metadata.items()
-    }
-
-    for section in config.sections():
-        normalized = "".join(c.lower() for c in section if c.isalnum())
-        zone_id = name_to_zone.get(normalized)
-        if zone_id is not None:
-            ip = config[section].get("ip_address", "").strip()
-            if ip:
-                metadata[zone_id]["ip_address"] = ip
-
-    return True
-
-
-# Load IP addresses from INI file at module import time.
-# Failures are silent so that importing this module never raises.
-load_ip_addresses_from_ini()
+metadata = {}
 
 
 def get_available_zones():
@@ -133,8 +53,8 @@ def get_available_zones():
     return supported_configs["zones"]
 
 
-default_zone = supported_configs["zones"][0]
-default_zone_name = metadata[default_zone]["zone_name"]
+default_zone = None
+default_zone_name = ALIAS
 
 argv = [
     "supervise.py",  # module
@@ -149,3 +69,5 @@ argv = [
 
 # flag to check thermostat response time during basic checkout
 check_response_time = False
+
+site_config.initialize_module_settings(globals())

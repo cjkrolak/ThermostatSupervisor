@@ -111,6 +111,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             zone(str):  zone of thermostat.
             verbose(bool): debug flag.
         """
+        api.validate_configured_zone(blink_config.ALIAS, zone)
         # Initialize parent classes
         tc.ThermostatCommon.__init__(self)
 
@@ -1497,7 +1498,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         error_msg = (
             f"Camera zone '{zone_name}' was not found. "
             f"Available cameras: {available_cameras}. "
-            f"Please check the zone name in blink_config.py matches "
+            f"Please check the zone name in site.ini matches "
             f"your Blink app."
         )
         raise ValueError(error_msg)
