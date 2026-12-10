@@ -50,10 +50,7 @@ class TestThermostatSite(utc.UnitTest):
 
     def test_site_initialization(self):
         """Verify ThermostatSite initializes correctly."""
-        site = ts.ThermostatSite(
-            site_config_dict=self.test_site_config,
-            verbose=False
-        )
+        site = ts.ThermostatSite(site_config_dict=self.test_site_config, verbose=False)
         self.assertEqual(site.site_name, "test_site")
         self.assertEqual(len(site.thermostats), 2)
         self.assertEqual(site.thermostats[0]["thermostat_type"], "emulator")
@@ -86,10 +83,7 @@ class TestThermostatSite(utc.UnitTest):
                 },
             ],
         }
-        site = ts.ThermostatSite(
-            site_config_dict=config_with_disabled,
-            verbose=False
-        )
+        site = ts.ThermostatSite(site_config_dict=config_with_disabled, verbose=False)
         # Should only have 2 enabled thermostats
         self.assertEqual(len(site.thermostats), 2)
         # Verify disabled thermostat is not in the list
@@ -98,10 +92,7 @@ class TestThermostatSite(utc.UnitTest):
 
     def test_display_all_zones(self):
         """Verify display_all_zones shows all thermostats."""
-        site = ts.ThermostatSite(
-            site_config_dict=self.test_site_config,
-            verbose=False
-        )
+        site = ts.ThermostatSite(site_config_dict=self.test_site_config, verbose=False)
         # This should not raise an exception
         site.display_all_zones()
 
@@ -111,19 +102,13 @@ class TestThermostatSite(utc.UnitTest):
             "site_name": "empty_site",
             "thermostats": [],
         }
-        site = ts.ThermostatSite(
-            site_config_dict=empty_config,
-            verbose=False
-        )
+        site = ts.ThermostatSite(site_config_dict=empty_config, verbose=False)
         # This should not raise an exception
         site.display_all_zones()
 
     def test_display_all_temps(self):
         """Verify display_all_temps queries thermostats."""
-        site = ts.ThermostatSite(
-            site_config_dict=self.test_site_config,
-            verbose=False
-        )
+        site = ts.ThermostatSite(site_config_dict=self.test_site_config, verbose=False)
         # This should not raise an exception
         site.display_all_temps()
 
@@ -133,10 +118,7 @@ class TestThermostatSite(utc.UnitTest):
             "site_name": "empty_site",
             "thermostats": [],
         }
-        site = ts.ThermostatSite(
-            site_config_dict=empty_config,
-            verbose=False
-        )
+        site = ts.ThermostatSite(site_config_dict=empty_config, verbose=False)
         # This should not raise an exception
         site.display_all_temps()
 
@@ -157,14 +139,8 @@ class TestThermostatSite(utc.UnitTest):
                 },
             ],
         }
-        site = ts.ThermostatSite(
-            site_config_dict=small_config,
-            verbose=False
-        )
-        result = site.supervise_all_zones(
-            measurement_count=1,
-            use_threading=False
-        )
+        site = ts.ThermostatSite(site_config_dict=small_config, verbose=False)
+        result = site.supervise_all_zones(measurement_count=1, use_threading=False)
         # Verify we got results dict with results and errors keys
         self.assertIsInstance(result, dict)
         self.assertIn("results", result)
@@ -173,14 +149,8 @@ class TestThermostatSite(utc.UnitTest):
 
     def test_supervise_all_zones_threaded(self):
         """Verify supervise_all_zones works with multi-threading."""
-        site = ts.ThermostatSite(
-            site_config_dict=self.test_site_config,
-            verbose=False
-        )
-        result = site.supervise_all_zones(
-            measurement_count=1,
-            use_threading=True
-        )
+        site = ts.ThermostatSite(site_config_dict=self.test_site_config, verbose=False)
+        result = site.supervise_all_zones(measurement_count=1, use_threading=True)
         # Verify we got results dict with results and errors keys
         self.assertIsInstance(result, dict)
         self.assertIn("results", result)
@@ -212,10 +182,7 @@ class TestThermostatSite(utc.UnitTest):
                 },
             ],
         }
-        site = ts.ThermostatSite(
-            site_config_dict=config_with_disabled,
-            verbose=False
-        )
+        site = ts.ThermostatSite(site_config_dict=config_with_disabled, verbose=False)
         result = site.supervise_all_zones(use_threading=False)
         results = result["results"]
         # Should only have zone 0, not zone 1
@@ -229,10 +196,7 @@ class TestThermostatSite(utc.UnitTest):
             "site_name": "empty_site",
             "thermostats": [],
         }
-        site = ts.ThermostatSite(
-            site_config_dict=empty_config,
-            verbose=False
-        )
+        site = ts.ThermostatSite(site_config_dict=empty_config, verbose=False)
         result = site.supervise_all_zones(measurement_count=1)
         # Should return dict with empty results and errors
         self.assertIsInstance(result, dict)
@@ -299,17 +263,11 @@ class TestThermostatSite(utc.UnitTest):
                 },
             ],
         }
-        site = ts.ThermostatSite(
-            site_config_dict=small_config,
-            verbose=False
-        )
+        site = ts.ThermostatSite(site_config_dict=small_config, verbose=False)
 
         # Use patch to capture log_msg calls
-        with patch('src.utilities.log_msg') as mock_log:
-            site.supervise_all_zones(
-                measurement_count=1,
-                use_threading=False
-            )
+        with patch("src.utilities.log_msg") as mock_log:
+            site.supervise_all_zones(measurement_count=1, use_threading=False)
 
             # Find the measurement log message
             measurement_msg = None
@@ -320,56 +278,37 @@ class TestThermostatSite(utc.UnitTest):
                     break
 
             # Verify timestamp format is present
-            self.assertIsNotNone(
-                measurement_msg,
-                "Measurement log message not found"
-            )
+            self.assertIsNotNone(measurement_msg, "Measurement log message not found")
             # Check for timestamp format at start: [YYYY-MM-DD HH:MM:SS]
-            timestamp_pattern = (
-                r'^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]'
-            )
+            timestamp_pattern = r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]"
             self.assertIsNotNone(
                 re.match(timestamp_pattern, measurement_msg),  # type: ignore[arg-type]
-                f"Timestamp not found at start of message: {measurement_msg}"
+                f"Timestamp not found at start of message: {measurement_msg}",
             )
 
     def test_supervise_all_zones_keyboard_interrupt_sequential(self):
         """Verify KeyboardInterrupt is propagated in sequential mode."""
-        site = ts.ThermostatSite(
-            site_config_dict=self.test_site_config,
-            verbose=False
-        )
+        site = ts.ThermostatSite(site_config_dict=self.test_site_config, verbose=False)
         # Mock _supervise_single_thermostat to raise KeyboardInterrupt
         with patch.object(
             site,
-            '_supervise_single_thermostat',
-            side_effect=KeyboardInterrupt("User interrupted")
+            "_supervise_single_thermostat",
+            side_effect=KeyboardInterrupt("User interrupted"),
         ):
             # Verify KeyboardInterrupt is raised
             with self.assertRaises(KeyboardInterrupt):
-                site.supervise_all_zones(
-                    measurement_count=1,
-                    use_threading=False
-                )
+                site.supervise_all_zones(measurement_count=1, use_threading=False)
 
     def test_supervise_all_zones_keyboard_interrupt_threaded(self):
         """Verify KeyboardInterrupt is handled in threaded mode."""
-        site = ts.ThermostatSite(
-            site_config_dict=self.test_site_config,
-            verbose=False
-        )
+        site = ts.ThermostatSite(site_config_dict=self.test_site_config, verbose=False)
         # Mock thread join to raise KeyboardInterrupt
         with patch.object(
-            threading.Thread,
-            'join',
-            side_effect=KeyboardInterrupt("User interrupted")
+            threading.Thread, "join", side_effect=KeyboardInterrupt("User interrupted")
         ):
             # Verify KeyboardInterrupt is raised
             with self.assertRaises(KeyboardInterrupt):
-                site.supervise_all_zones(
-                    measurement_count=1,
-                    use_threading=True
-                )
+                site.supervise_all_zones(measurement_count=1, use_threading=True)
 
 
 if __name__ == "__main__":

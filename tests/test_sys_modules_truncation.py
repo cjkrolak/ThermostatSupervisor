@@ -33,18 +33,18 @@ class TestSysModulesTruncation(utc.UnitTest):
     def test_assert_module_not_in_success(self):
         """Test that assertModuleNotIn passes when module is not present."""
         # This should pass without error
-        self.assertModuleNotIn('definitely_not_a_real_module_name_12345')
+        self.assertModuleNotIn("definitely_not_a_real_module_name_12345")
 
     def test_assert_module_in_success(self):
         """Test that assertModuleIn passes when module is present."""
         # 'sys' should always be present
-        self.assertModuleIn('sys')
+        self.assertModuleIn("sys")
 
     def test_assert_module_not_in_failure_truncates(self):
         """Test that assertModuleNotIn failure message is truncated."""
         # 'sys' is always loaded, so this should fail
         try:
-            self.assertModuleNotIn('sys', "Custom failure message")
+            self.assertModuleNotIn("sys", "Custom failure message")
             self.fail("Expected assertion to fail")
         except AssertionError as e:
             error_msg = str(e)
@@ -58,7 +58,7 @@ class TestSysModulesTruncation(utc.UnitTest):
     def test_assert_module_in_failure_truncates(self):
         """Test that assertModuleIn failure message is truncated."""
         # This module definitely doesn't exist
-        fake_module = 'definitely_not_a_real_module_name_12345'
+        fake_module = "definitely_not_a_real_module_name_12345"
         try:
             self.assertModuleIn(fake_module, "Custom failure message")
             self.fail("Expected assertion to fail")

@@ -84,9 +84,7 @@ class TestWeatherIntegration(utc.UnitTest):
             }
 
         with (
-            patch.object(
-                tc, "create_thermostat_instance", side_effect=zone_objects
-            ),
+            patch.object(tc, "create_thermostat_instance", side_effect=zone_objects),
             patch.object(weather, "get_weather_api_key", return_value=None),
             patch.object(
                 weather, "get_outdoor_weather", side_effect=weather_for_zip
@@ -107,18 +105,10 @@ class TestWeatherIntegration(utc.UnitTest):
             ["55760", "55378"],
         )
         output = "\n".join(call.args[0] for call in mock_print.call_args_list)
-        self.assertIn(
-            "0    | zone 0 | 70.0 °F", output
-        )
-        self.assertIn(
-            "outdoor(55760): 68.5°F", output
-        )
-        self.assertIn(
-            "7    | zone 7 | 70.0 °F", output
-        )
-        self.assertIn(
-            "outdoor(55378): 68.5°F", output
-        )
+        self.assertIn("0    | zone 0 | 70.0 °F", output)
+        self.assertIn("outdoor(55760): 68.5°F", output)
+        self.assertIn("7    | zone 7 | 70.0 °F", output)
+        self.assertIn("outdoor(55378): 68.5°F", output)
 
     @patch("src.weather.get_outdoor_weather")
     @patch("src.weather.get_weather_api_key")

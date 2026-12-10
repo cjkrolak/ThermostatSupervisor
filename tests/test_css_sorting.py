@@ -16,7 +16,7 @@ from sort_css_properties import (  # noqa: E402
     parse_css_rule,
     sort_css_properties,
     format_css_rule,
-    process_css_file
+    process_css_file,
 )
 from src import utilities as util  # noqa: E402
 from tests import unit_test_common as utc  # noqa: E402
@@ -47,11 +47,7 @@ class TestCSSPropertySorting(utc.UnitTest):
 
     def test_sort_properties_with_vendor_prefixes(self):
         """Test sorting with vendor prefixes."""
-        properties = [
-            "color: red",
-            "-webkit-transform: rotate(0)",
-            "background: blue"
-        ]
+        properties = ["color: red", "-webkit-transform: rotate(0)", "background: blue"]
         sorted_props = sort_css_properties(properties)
 
         # Vendor prefixes should be sorted correctly
@@ -113,7 +109,7 @@ class TestCSSPropertySorting(utc.UnitTest):
 
         # Should preserve comments and blank lines
         self.assertIn("/* Comment */", result)
-        self.assertEqual(result.count('\n'), css_content.count('\n'))
+        self.assertEqual(result.count("\n"), css_content.count("\n"))
 
     def test_process_multiline_css_rules(self):
         """Test processing multi-line CSS rules."""
@@ -131,12 +127,8 @@ class TestCSSPropertySorting(utc.UnitTest):
         result = process_css_file(css_content)
 
         # Check that properties are sorted alphabetically
-        lines = result.split('\n')
-        prop_lines = [
-            line.strip().rstrip(';')
-            for line in lines
-            if ':' in line
-        ]
+        lines = result.split("\n")
+        prop_lines = [line.strip().rstrip(";") for line in lines if ":" in line]
 
         # Properties should be in alphabetical order
         self.assertEqual(prop_lines[0], "background-color: #fff")
@@ -147,6 +139,6 @@ class TestCSSPropertySorting(utc.UnitTest):
         self.assertEqual(prop_lines[5], "padding: 0")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     util.log_msg.debug = True  # type: ignore[attr-defined]
     unittest.main(verbosity=2)

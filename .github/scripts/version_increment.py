@@ -128,9 +128,7 @@ def get_main_branch_version(init_file_path: str) -> str:
         possible_paths.append(legacy_path)
     elif init_file_path.startswith("thermostatsupervisor/"):
         # Try new path if current path starts with thermostatsupervisor/
-        new_path = init_file_path.replace(
-            "thermostatsupervisor/", "src/", 1
-        )
+        new_path = init_file_path.replace("thermostatsupervisor/", "src/", 1)
         possible_paths.append(new_path)
 
     for main_ref in main_refs:

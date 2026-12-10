@@ -160,8 +160,7 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
 
             # Assert parameters are available
             self.assertIsNotNone(
-                display_temp,
-                "display_temp parameter should be available"
+                display_temp, "display_temp parameter should be available"
             )
             temp_diff = abs(current_temp - display_temp)
 
@@ -169,7 +168,7 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
                 self.assertIsNotNone(
                     display_humidity,
                     "display_humidity parameter should be available when "
-                    "current_humidity is available"
+                    "current_humidity is available",
                 )
                 humidity_diff = abs(current_humidity - display_humidity)
             else:

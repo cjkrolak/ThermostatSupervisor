@@ -76,7 +76,7 @@ class TestMetricsTracker:
         self.total_tests_passed = 0
         self.total_tests_failed = 0
         self.failed_tests = []
-        self.central_tz = ZoneInfo('US/Central')
+        self.central_tz = ZoneInfo("US/Central")
 
     def start_suite(self):
         """Mark the start of the test suite."""
@@ -102,10 +102,9 @@ class TestMetricsTracker:
             self.total_tests_passed += 1
         else:
             self.total_tests_failed += 1
-            self.failed_tests.append({
-                'name': test_name,
-                'error': error_message or 'Test failed'
-            })
+            self.failed_tests.append(
+                {"name": test_name, "error": error_message or "Test failed"}
+            )
 
         # Print metrics after each test completion
         self.print_test_metrics(test_name)
@@ -122,20 +121,26 @@ class TestMetricsTracker:
 
         # Get Central US timestamp
         central_time = datetime.now(self.central_tz)
-        timestamp_str = central_time.strftime('%Y-%m-%d %H:%M:%S %Z')
+        timestamp_str = central_time.strftime("%Y-%m-%d %H:%M:%S %Z")
 
         # Print cumulative metrics in one row
-        print(f"\n{timestamp_str} | Suite: {suite_elapsed_minutes:.1f}min | "
-              f"Completed: {self.total_tests_completed} | "
-              f"Passed: {self.total_tests_passed} | "
-              f"Failed: {self.total_tests_failed}")
+        print(
+            f"\n{timestamp_str} | Suite: {suite_elapsed_minutes:.1f}min | "
+            f"Completed: {self.total_tests_completed} | "
+            f"Passed: {self.total_tests_passed} | "
+            f"Failed: {self.total_tests_failed}"
+        )
 
         # Print previous test info if available
-        if (self.previous_test_name is not None and
-                self.previous_test_start_time is not None):
+        if (
+            self.previous_test_name is not None
+            and self.previous_test_start_time is not None
+        ):
             prev_test_elapsed = time.time() - self.previous_test_start_time
-            print(f"Previous test: {self.previous_test_name} | "
-                  f"Time: {prev_test_elapsed:.3f}s")
+            print(
+                f"Previous test: {self.previous_test_name} | "
+                f"Time: {prev_test_elapsed:.3f}s"
+            )
 
         # Print failing tests if any
         if self.failed_tests:
@@ -193,7 +198,7 @@ class UnitTest(unittest.TestCase, metaclass=PatchMeta):
         # (e.g., IntegrationTest.setUpIntTest()).
         # Empty list [] is treated as "not set" since class variable default
         # is [].
-        if not hasattr(self, 'unit_test_argv') or not self.unit_test_argv:
+        if not hasattr(self, "unit_test_argv") or not self.unit_test_argv:
             self.unit_test_argv = unit_test_argv
         self.thermostat_type = self.unit_test_argv[1]
         self.zone_number = self.unit_test_argv[2]
@@ -208,11 +213,9 @@ class UnitTest(unittest.TestCase, metaclass=PatchMeta):
         self.print_test_result()
 
         # Complete test tracking only if not using runner metrics
-        use_runner = getattr(_thread_locals, 'use_runner_metrics', False)
+        use_runner = getattr(_thread_locals, "use_runner_metrics", False)
         if not use_runner:
-            _test_metrics_tracker.complete_test(
-                self.id(), test_passed, error_message
-            )
+            _test_metrics_tracker.complete_test(self.id(), test_passed, error_message)
 
     def setup_thermostat_zone(self):
         """
@@ -294,9 +297,7 @@ class UnitTest(unittest.TestCase, metaclass=PatchMeta):
             getattr(self, "_feedErrorsToResult")(  # type: ignore[attr-defined]
                 result, getattr(getattr(self, "_outcome"), "errors")
             )
-        elif hasattr(self, "_outcome") and hasattr(
-            getattr(self, "_outcome"), "result"
-        ):
+        elif hasattr(self, "_outcome") and hasattr(getattr(self, "_outcome"), "result"):
             # These two methods have no side effects
             # Python 3.11
             result = getattr(
@@ -610,7 +611,9 @@ class FunctionalIntegrationTest(IntegrationTest):
         # type: ignore[attr-defined]
         metadata = self.Thermostat.get_metadata(
             # type: ignore[attr-defined]
-            zone=self.Thermostat.zone_name, trait=trait, parameter=parameter
+            zone=self.Thermostat.zone_name,
+            trait=trait,
+            parameter=parameter,
         )
         self.assertIsInstance(
             metadata,
@@ -773,7 +776,9 @@ class PerformanceIntegrationTest(IntegrationTest):
         # type: ignore[attr-defined]
         meas_data = self.Zone.measure_thermostat_repeatability(
             # type: ignore[attr-defined]
-            measurements, self.poll_interval_sec, self.Zone.get_display_humidity
+            measurements,
+            self.poll_interval_sec,
+            self.Zone.get_display_humidity,
         )
         print("humidity repeatability stats (%RH)")
         ppp = pprint.PrettyPrinter(indent=4)
@@ -1321,7 +1326,7 @@ class CumulativeTimeTrackingResult(unittest.TextTestResult):
         self.tests_passed = 0
         self.tests_failed = 0
         self.failed_tests = []
-        self.central_tz = ZoneInfo('US/Central')
+        self.central_tz = ZoneInfo("US/Central")
 
     def startTest(self, test):
         """Called when a test is about to run."""
@@ -1345,12 +1350,9 @@ class CumulativeTimeTrackingResult(unittest.TextTestResult):
         error_msg = (
             str(err[1])
             if err and len(err) > 1 and err[1] is not None
-            else 'Error occurred'
+            else "Error occurred"
         )
-        self.failed_tests.append({
-            'name': str(test),
-            'error': f'ERROR: {error_msg}'
-        })
+        self.failed_tests.append({"name": str(test), "error": f"ERROR: {error_msg}"})
         self._record_test_completion(test)
         self._print_cumulative_metrics(test)
 
@@ -1363,12 +1365,9 @@ class CumulativeTimeTrackingResult(unittest.TextTestResult):
         error_msg = (
             str(err[1])
             if err and len(err) > 1 and err[1] is not None
-            else 'Test failed'
+            else "Test failed"
         )
-        self.failed_tests.append({
-            'name': str(test),
-            'error': f'FAIL: {error_msg}'
-        })
+        self.failed_tests.append({"name": str(test), "error": f"FAIL: {error_msg}"})
         self._record_test_completion(test)
         self._print_cumulative_metrics(test)
 
@@ -1393,7 +1392,7 @@ class CumulativeTimeTrackingResult(unittest.TextTestResult):
 
         # Get Central US timestamp
         central_time = datetime.now(self.central_tz)
-        timestamp_str = central_time.strftime('%Y-%m-%d %H:%M:%S %Z')
+        timestamp_str = central_time.strftime("%Y-%m-%d %H:%M:%S %Z")
 
         # Print cumulative metrics
         print(
@@ -1404,10 +1403,11 @@ class CumulativeTimeTrackingResult(unittest.TextTestResult):
         )
 
         # Print previous test info if available
-        if (self.previous_test_name is not None
-                and self.previous_test_time is not None):
-            print(f"Previous test: {self.previous_test_name} | "
-                  f"Time: {self.previous_test_time:.3f}s")
+        if self.previous_test_name is not None and self.previous_test_time is not None:
+            print(
+                f"Previous test: {self.previous_test_name} | "
+                f"Time: {self.previous_test_time:.3f}s"
+            )
 
         # Print failing tests if any
         if self.failed_tests:

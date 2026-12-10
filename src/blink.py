@@ -122,22 +122,20 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
 
         # Get username
         uname_result = env.get_env_variable(
-            self.BL_UNAME_KEY,
-            default="<" + self.BL_UNAME_KEY + api.KEY_MISSING_SUFFIX
+            self.BL_UNAME_KEY, default="<" + self.BL_UNAME_KEY + api.KEY_MISSING_SUFFIX
         )
         self.bl_uname = uname_result["value"]
 
         # Get password
         pwd_result = env.get_env_variable(
             self.BL_PASSWORD_KEY,
-            default="<" + self.BL_PASSWORD_KEY + api.KEY_MISSING_SUFFIX
+            default="<" + self.BL_PASSWORD_KEY + api.KEY_MISSING_SUFFIX,
         )
         self.bl_pwd = pwd_result["value"]
 
         # Get 2FA with detailed logging
         twofa_result = env.get_env_variable(
-            self.BL_2FA_KEY,
-            default="<" + self.BL_2FA_KEY + api.KEY_MISSING_SUFFIX
+            self.BL_2FA_KEY, default="<" + self.BL_2FA_KEY + api.KEY_MISSING_SUFFIX
         )
         self.bl_2fa = twofa_result["value"]
         self._log_2fa_source(twofa_result)
@@ -422,10 +420,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
 
         # Check for specific error patterns
         error_str = str(error)
-        if (
-            "homescreen" in error_str.lower()
-            or "token refresh" in error_str.lower()
-        ):
+        if "homescreen" in error_str.lower() or "token refresh" in error_str.lower():
             error_msg = (
                 f"ERROR: Blink authentication failed for zone "
                 f"{self.zone_number}. The server rejected the request after "
@@ -612,10 +607,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         result = await self._run_primary_auth_flow()
         if result:
             if self.verbose:
-                print(
-                    f"[Blink zone {self.zone_number}] Authentication "
-                    f"succeeded."
-                )
+                print(f"[Blink zone {self.zone_number}] Authentication " f"succeeded.")
             await self._save_token_cache()
             return result
 
@@ -680,8 +672,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         result = await self._complete_2fa_auth()
         if not result:
             raise ValueError(
-                "2FA verification failed. Please check your "
-                "verification code."
+                "2FA verification failed. Please check your " "verification code."
             )
         return result
 
@@ -723,8 +714,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         wait_hours = wait_secs // 3600
         wait_mins = (wait_secs % 3600) // 60
         error_lines = [
-            f"ERROR: Blink 2FA rate limit exceeded for zone "
-            f"{self.zone_number}.",
+            f"ERROR: Blink 2FA rate limit exceeded for zone " f"{self.zone_number}.",
             f"Blink has locked your account's 2FA for approximately "
             f"{wait_hours} hour(s) {wait_mins} minute(s) "
             f"({wait_secs} seconds).",
@@ -859,8 +849,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
 
         if not login_data:
             raise ValueError(
-                "2FA completion returned no token data for zone "
-                f"{self.zone_number}."
+                "2FA completion returned no token data for zone " f"{self.zone_number}."
             )
 
         return await self._setup_blink_after_login(login_data)
@@ -888,9 +877,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             return False
 
         if not self.blink.last_refresh:
-            self.blink.last_refresh = int(
-                time.time() - self.blink.refresh_rate * 1.05
-            )
+            self.blink.last_refresh = int(time.time() - self.blink.refresh_rate * 1.05)
 
         return await self.blink.setup_post_verify()
 
@@ -975,10 +962,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         """
         host = params.url.host or ""
         path = params.url.path or ""
-        print(
-            f"[Blink zone {zone}][HTTP→] "
-            f"{params.method} {host}{path}"
-        )
+        print(f"[Blink zone {zone}][HTTP→] " f"{params.method} {host}{path}")
 
     def _log_http_response_verbose(self, zone: int, params, status: int) -> None:
         """
@@ -993,10 +977,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         """
         host = params.url.host or ""
         path = params.url.path or ""
-        print(
-            f"[Blink zone {zone}][HTTP←] "
-            f"{status} {host}{path}"
-        )
+        print(f"[Blink zone {zone}][HTTP←] " f"{status} {host}{path}")
 
     async def _read_http_body_safe(self, params, status: int, zone: int) -> bytes:
         """
@@ -1038,15 +1019,11 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             body_json = json.loads(body_bytes)
             if body_json.get("error_cause") == "2fa_rate_limit_exceeded":
                 self._rate_limit_detected = True
-                self._rate_limit_next_time_secs = body_json.get(
-                    "next_time_in_secs"
-                )
+                self._rate_limit_next_time_secs = body_json.get("next_time_in_secs")
         except Exception:
             pass
 
-    def _process_error_body(
-        self, body_bytes: bytes, status: int, zone: int
-    ) -> None:
+    def _process_error_body(self, body_bytes: bytes, status: int, zone: int) -> None:
         """
         Log the error response body snippet and check for rate limits.
 
@@ -1061,10 +1038,8 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             None
         """
         if self.verbose:
-            snippet = (
-                body_bytes.decode("utf-8", errors="replace")[:500].replace(
-                    "\n", " "
-                )
+            snippet = body_bytes.decode("utf-8", errors="replace")[:500].replace(
+                "\n", " "
             )
             print(f"[Blink zone {zone}][HTTP {status} body] {snippet}")
         # Detect 2FA rate limit (HTTP 429) unconditionally so we can stop
@@ -1090,9 +1065,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             f"mobile app before retrying."
         )
 
-    async def _handle_error_response(
-        self, params, status: int, zone: int
-    ) -> None:
+    async def _handle_error_response(self, params, status: int, zone: int) -> None:
         """
         Handle an HTTP error response: read and log the body, check limits.
 

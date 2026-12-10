@@ -243,8 +243,7 @@ class TestSht31FlaskClientAzure(utc.UnitTest):
                     # For successful responses, check that we get JSON data
                     if response.status_code == 200:
                         self.assertTrue(
-                            response.is_json
-                            or response.mimetype == "application/json",
+                            response.is_json or response.mimetype == "application/json",
                             f"Endpoint {endpoint} should return JSON data",
                         )
                         data = response.get_json()

@@ -26,9 +26,7 @@ class TestWeather(utc.UnitTest):
         result = weather.get_weather_api_key()
 
         self.assertEqual(result, "test_key")
-        mock_get_env_variable.assert_called_once_with(
-            "OPENWEATHER_API_KEY", default=""
-        )
+        mock_get_env_variable.assert_called_once_with("OPENWEATHER_API_KEY", default="")
 
         mock_get_env_variable.return_value = {
             "value": "",

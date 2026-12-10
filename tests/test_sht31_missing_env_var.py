@@ -48,7 +48,7 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
         # Mock the file reading to return empty dict (simulating missing file)
         mock_read_env_file.return_value = {}
 
-        with patch.object(util, 'unit_test_mode', True):
+        with patch.object(util, "unit_test_mode", True):
             # Verify unit test mode is actually set
             self.assertTrue(
                 util.unit_test_mode,
@@ -58,7 +58,7 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
             # Clear the env var from OS environment if it exists
             # to simulate missing environment variable scenario. The
             # patch.dict decorator above restores os.environ afterward.
-            os.environ.pop('SHT31_REMOTE_IP_ADDRESS_1', None)
+            os.environ.pop("SHT31_REMOTE_IP_ADDRESS_1", None)
 
             # This should NOT fail even if env var is missing or has placeholder
             tstat = sht31.ThermostatClass(1, verbose=False)
@@ -66,7 +66,8 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
             # Debug information to help diagnose failures
             if tstat.ip_address != "127.0.0.1":
                 from src import environment as env
-                env_result = env.get_env_variable('SHT31_REMOTE_IP_ADDRESS_1')
+
+                env_result = env.get_env_variable("SHT31_REMOTE_IP_ADDRESS_1")
                 self.fail(
                     f"Expected IP address '127.0.0.1' but got "
                     f"'{tstat.ip_address}'. "
@@ -84,7 +85,7 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
                 "http://127.0.0.1:5000",
                 "/unit",
                 "measurements=10",
-                "seed=127"
+                "seed=127",
             ]
             for component in expected_components:
                 self.assertIn(component, tstat.url)
@@ -104,7 +105,7 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
         """
         mock_spawn.return_value = None
 
-        with patch.object(util, 'unit_test_mode', False):
+        with patch.object(util, "unit_test_mode", False):
             # Verify unit test mode is actually disabled
             self.assertFalse(
                 util.unit_test_mode,
@@ -113,7 +114,7 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
 
             # Clear the env var from OS environment if it exists. The
             # patch.dict decorator above restores os.environ afterward.
-            os.environ.pop('SHT31_REMOTE_IP_ADDRESS_1', None)
+            os.environ.pop("SHT31_REMOTE_IP_ADDRESS_1", None)
 
             # Create temporary environment where the env var is truly missing
             # by temporarily moving any supervisor-env.txt file
@@ -157,7 +158,7 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
         # Create a temporary supervisor-env.txt with placeholder value
         import tempfile
 
-        with patch.object(util, 'unit_test_mode', False):
+        with patch.object(util, "unit_test_mode", False):
             with tempfile.TemporaryDirectory() as temp_dir:
                 try:
                     os.chdir(temp_dir)
@@ -189,7 +190,7 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
         # Create a temporary supervisor-env.txt with placeholder value
         import tempfile
 
-        with patch.object(util, 'unit_test_mode', True):
+        with patch.object(util, "unit_test_mode", True):
             with tempfile.TemporaryDirectory() as temp_dir:
                 try:
                     os.chdir(temp_dir)
@@ -210,12 +211,9 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
         """Test that the unit test zone (99) still works as expected."""
         mock_spawn.return_value = None
 
-        with patch.object(util, 'unit_test_mode', True):
+        with patch.object(util, "unit_test_mode", True):
             # Zone 99 should work (this was already working before the fix)
-            tstat = sht31.ThermostatClass(
-                sht31_config.UNIT_TEST_ZONE,
-                verbose=False
-            )
+            tstat = sht31.ThermostatClass(sht31_config.UNIT_TEST_ZONE, verbose=False)
 
             # Should get local IP via existing logic in environment.py
             self.assertIsNotNone(tstat.ip_address)

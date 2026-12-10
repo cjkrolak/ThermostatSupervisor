@@ -34,7 +34,7 @@ class TestSHT31PathSelection(utc.UnitTest):
 
         for unit_test_mode_setting in [False, True]:
             with self.subTest(unit_test_mode=unit_test_mode_setting):
-                with patch.object(util, 'unit_test_mode', unit_test_mode_setting):
+                with patch.object(util, "unit_test_mode", unit_test_mode_setting):
                     tstat = sht31.ThermostatClass(
                         sht31_config.UNIT_TEST_ZONE,
                         sht31_config.flask_folder.production,
@@ -50,7 +50,7 @@ class TestSHT31PathSelection(utc.UnitTest):
         """Test that regular zones use production path in normal mode."""
         mock_get_zone_id.return_value = "127.0.0.1"
 
-        with patch.object(util, 'unit_test_mode', False):
+        with patch.object(util, "unit_test_mode", False):
             tstat = sht31.ThermostatClass(
                 1, sht31_config.flask_folder.production, verbose=False
             )
@@ -65,7 +65,7 @@ class TestSHT31PathSelection(utc.UnitTest):
         mock_get_zone_id.return_value = "127.0.0.1"
 
         # This is the main fix being tested
-        with patch.object(util, 'unit_test_mode', True):
+        with patch.object(util, "unit_test_mode", True):
             tstat = sht31.ThermostatClass(
                 1, sht31_config.flask_folder.production, verbose=False
             )
@@ -81,7 +81,7 @@ class TestSHT31PathSelection(utc.UnitTest):
 
         for unit_test_mode_setting in [False, True]:
             with self.subTest(unit_test_mode=unit_test_mode_setting):
-                with patch.object(util, 'unit_test_mode', unit_test_mode_setting):
+                with patch.object(util, "unit_test_mode", unit_test_mode_setting):
                     custom_path = "/custom"
                     tstat = sht31.ThermostatClass(1, custom_path, verbose=False)
 
@@ -102,7 +102,7 @@ class TestSHT31PathSelection(utc.UnitTest):
         """
         mock_get_zone_id.return_value = "bsl-pi0.ddns.net"
 
-        with patch.object(util, 'unit_test_mode', True):
+        with patch.object(util, "unit_test_mode", True):
             tstat = sht31.ThermostatClass(1, verbose=False)
 
             # Verify the URL contains the expected components

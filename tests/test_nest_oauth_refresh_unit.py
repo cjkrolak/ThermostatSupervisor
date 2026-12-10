@@ -5,6 +5,7 @@ Unit test for nest OAuth token refresh functionality.
 This test validates the OAuth token refresh fix without requiring
 actual nest hardware connection or valid OAuth credentials.
 """
+
 import json
 import os
 import tempfile
@@ -52,10 +53,10 @@ class TestNestOAuthRefresh(utc.UnitTest):
         # Preserve shared cache state to avoid cross-test contamination
         # using patching to ensure proper restoration.
         patcher_cache = patch.object(
-            nest.ThermostatClass, '_shared_devices_cache', None
+            nest.ThermostatClass, "_shared_devices_cache", None
         )
         patcher_time = patch.object(
-            nest.ThermostatClass, '_shared_devices_cache_time', 0.0
+            nest.ThermostatClass, "_shared_devices_cache_time", 0.0
         )
         patcher_cache.start()
         self.addCleanup(patcher_cache.stop)
@@ -258,10 +259,8 @@ class TestNestOAuthRefresh(utc.UnitTest):
         fallback_devices = [{"name": "cached-device"}]
 
         with patch.object(
-            nest.ThermostatClass, '_shared_devices_cache', fallback_devices
-        ), patch.object(
-            nest.ThermostatClass, '_shared_devices_cache_time', 0.0
-        ):
+            nest.ThermostatClass, "_shared_devices_cache", fallback_devices
+        ), patch.object(nest.ThermostatClass, "_shared_devices_cache_time", 0.0):
             thermostat = nest.ThermostatClass.__new__(nest.ThermostatClass)
             thermostat.cache_period = 600
             thermostat.devices = []

@@ -135,15 +135,9 @@ def _sanitize_log_message(msg) -> str:
     """
     sanitized_msg = str(msg)
 
-    sanitized_msg = _AUTHORIZATION_PATTERN.sub(
-        "Authorization: ******", sanitized_msg
-    )
-    sanitized_msg = _SENSITIVE_KEY_PATTERN.sub(
-        _mask_sensitive_key_value, sanitized_msg
-    )
-    sanitized_msg = _BEARER_TOKEN_PATTERN.sub(
-        r"\g<prefix>******", sanitized_msg
-    )
+    sanitized_msg = _AUTHORIZATION_PATTERN.sub("Authorization: ******", sanitized_msg)
+    sanitized_msg = _SENSITIVE_KEY_PATTERN.sub(_mask_sensitive_key_value, sanitized_msg)
+    sanitized_msg = _BEARER_TOKEN_PATTERN.sub(r"\g<prefix>******", sanitized_msg)
 
     return sanitized_msg
 

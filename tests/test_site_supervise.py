@@ -119,7 +119,7 @@ class TestParseArguments(utc.UnitTest):
 
     def test_parse_arguments_with_sys_argv(self):
         """Verify parsing uses sys.argv when argv_list is None."""
-        with patch.object(sys, 'argv', ['site_supervise.py', '-n', '7']):
+        with patch.object(sys, "argv", ["site_supervise.py", "-n", "7"]):
             args = ss.parse_arguments(None)
             self.assertEqual(args.measurements, 7)
 
@@ -142,9 +142,7 @@ class TestLoadSiteConfigFromFile(utc.UnitTest):
     def test_load_valid_config(self):
         """Verify loading a valid JSON configuration file."""
         # Create a temporary JSON config file
-        with tempfile.NamedTemporaryFile(
-            mode='w', suffix='.json', delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
             test_config = {
                 "site_name": "test_site",
                 "thermostats": [
@@ -153,7 +151,7 @@ class TestLoadSiteConfigFromFile(utc.UnitTest):
                         "zone": 0,
                         "enabled": True,
                     }
-                ]
+                ],
             }
             json.dump(test_config, f)
             temp_file = f.name
@@ -162,10 +160,7 @@ class TestLoadSiteConfigFromFile(utc.UnitTest):
             config = ss.load_site_config_from_file(temp_file)
             self.assertEqual(config["site_name"], "test_site")
             self.assertEqual(len(config["thermostats"]), 1)
-            self.assertEqual(
-                config["thermostats"][0]["thermostat_type"],
-                "emulator"
-            )
+            self.assertEqual(config["thermostats"][0]["thermostat_type"], "emulator")
         finally:
             os.unlink(temp_file)
 
@@ -178,9 +173,7 @@ class TestLoadSiteConfigFromFile(utc.UnitTest):
     def test_load_invalid_json_config(self):
         """Verify error handling for invalid JSON configuration."""
         # Create a temporary file with invalid JSON
-        with tempfile.NamedTemporaryFile(
-            mode='w', suffix='.json', delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
             f.write("{ invalid json content }")
             temp_file = f.name
 
@@ -193,9 +186,7 @@ class TestLoadSiteConfigFromFile(utc.UnitTest):
 
     def test_load_empty_json_file(self):
         """Verify loading an empty JSON object."""
-        with tempfile.NamedTemporaryFile(
-            mode='w', suffix='.json', delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
             json.dump({}, f)
             temp_file = f.name
 
@@ -216,14 +207,18 @@ class TestSiteSupervisor(utc.UnitTest):
         self.original_log_file = util.log_msg.file_name  # type: ignore[attr-defined]
         util.log_msg.file_name = "unit_test.txt"  # type: ignore[attr-defined]
         # Create a minimal args namespace
-        self.default_args = type('Args', (), {
-            'config': None,
-            'measurements': None,
-            'verbose': False,
-            'use_threading': False,
-            'display_zones': False,
-            'display_temps': False,
-        })()
+        self.default_args = type(
+            "Args",
+            (),
+            {
+                "config": None,
+                "measurements": None,
+                "verbose": False,
+                "use_threading": False,
+                "display_zones": False,
+                "display_temps": False,
+            },
+        )()
 
     def tearDown(self):
         """Clean up after tests."""
@@ -243,9 +238,7 @@ class TestSiteSupervisor(utc.UnitTest):
     def test_site_supervisor_with_custom_config_file(self):
         """Verify site_supervisor with custom config file."""
         # Create a temporary config file
-        with tempfile.NamedTemporaryFile(
-            mode='w', suffix='.json', delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
             test_config = {
                 "site_name": "test_site",
                 "thermostats": [
@@ -256,7 +249,7 @@ class TestSiteSupervisor(utc.UnitTest):
                         "poll_time": 1,
                         "measurements": 1,
                     }
-                ]
+                ],
             }
             json.dump(test_config, f)
             temp_file = f.name
@@ -314,9 +307,7 @@ class TestSiteSupervisor(utc.UnitTest):
     def test_site_supervisor_with_errors(self):
         """Verify site_supervisor handles errors in results."""
         # Create a config with an invalid thermostat type that will error
-        with tempfile.NamedTemporaryFile(
-            mode='w', suffix='.json', delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
             test_config = {
                 "site_name": "test_site",
                 "thermostats": [
@@ -327,7 +318,7 @@ class TestSiteSupervisor(utc.UnitTest):
                         "poll_time": 1,
                         "measurements": 1,
                     }
-                ]
+                ],
             }
             json.dump(test_config, f)
             temp_file = f.name
@@ -357,7 +348,7 @@ class TestExecSiteSupervise(utc.UnitTest):
         super().setUp()
         # Save current log file and debug mode
         self.original_log_file = util.log_msg.file_name  # type: ignore[attr-defined]
-        self.original_debug = getattr(util.log_msg, 'debug', False)
+        self.original_debug = getattr(util.log_msg, "debug", False)
         # Set test-specific log file
         util.log_msg.file_name = "unit_test.txt"  # type: ignore[attr-defined]
 
@@ -370,18 +361,12 @@ class TestExecSiteSupervise(utc.UnitTest):
 
     def test_exec_site_supervise_default(self):
         """Verify exec_site_supervise with defaults."""
-        result = ss.exec_site_supervise(
-            debug=False,
-            argv_list=["-n", "1"]
-        )
+        result = ss.exec_site_supervise(debug=False, argv_list=["-n", "1"])
         self.assertTrue(result)
 
     def test_exec_site_supervise_with_debug(self):
         """Verify exec_site_supervise with debug mode."""
-        result = ss.exec_site_supervise(
-            debug=True,
-            argv_list=["-n", "1"]
-        )
+        result = ss.exec_site_supervise(debug=True, argv_list=["-n", "1"])
         self.assertTrue(result)
         # Verify debug mode was set
         self.assertTrue(util.log_msg.debug)  # type: ignore[attr-defined]
@@ -391,9 +376,7 @@ class TestExecSiteSupervise(utc.UnitTest):
         # Start with debug disabled; patch restores original value afterward.
         with patch.object(util.log_msg, "debug", False, create=True):
             # Execute with --debug flag in argv_list
-            result = ss.exec_site_supervise(
-                argv_list=["--debug", "-n", "1"]
-            )
+            result = ss.exec_site_supervise(argv_list=["--debug", "-n", "1"])
             self.assertTrue(result)
             # Verify debug mode was enabled from --debug flag
             self.assertTrue(util.log_msg.debug)  # type: ignore[attr-defined]
@@ -403,9 +386,7 @@ class TestExecSiteSupervise(utc.UnitTest):
         # Start with debug disabled; patch restores original value afterward.
         with patch.object(util.log_msg, "debug", False, create=True):
             # Execute without --debug flag
-            result = ss.exec_site_supervise(
-                argv_list=["-n", "1"]
-            )
+            result = ss.exec_site_supervise(argv_list=["-n", "1"])
             self.assertTrue(result)
             # Verify debug mode remains disabled
             self.assertFalse(util.log_msg.debug)  # type: ignore[attr-defined]
@@ -413,10 +394,7 @@ class TestExecSiteSupervise(utc.UnitTest):
     def test_exec_site_supervise_explicit_debug_overrides_flag(self):
         """Verify explicit debug parameter overrides --debug flag."""
         # Execute with --debug flag but explicit debug=False
-        result = ss.exec_site_supervise(
-            debug=False,
-            argv_list=["--debug", "-n", "1"]
-        )
+        result = ss.exec_site_supervise(debug=False, argv_list=["--debug", "-n", "1"])
         self.assertTrue(result)
         # Verify explicit debug=False overrides --debug flag
         self.assertFalse(util.log_msg.debug)  # type: ignore[attr-defined]
@@ -424,33 +402,24 @@ class TestExecSiteSupervise(utc.UnitTest):
     def test_exec_site_supervise_with_arguments(self):
         """Verify exec_site_supervise with custom arguments."""
         result = ss.exec_site_supervise(
-            debug=False,
-            argv_list=["-n", "1", "--no-threading"]
+            debug=False, argv_list=["-n", "1", "--no-threading"]
         )
         self.assertTrue(result)
 
     def test_exec_site_supervise_with_display_zones(self):
         """Verify exec_site_supervise with display zones."""
-        result = ss.exec_site_supervise(
-            debug=False,
-            argv_list=["--display-zones"]
-        )
+        result = ss.exec_site_supervise(debug=False, argv_list=["--display-zones"])
         self.assertTrue(result)
 
     def test_exec_site_supervise_with_display_temps(self):
         """Verify exec_site_supervise with display temps."""
-        result = ss.exec_site_supervise(
-            debug=False,
-            argv_list=["--display-temps"]
-        )
+        result = ss.exec_site_supervise(debug=False, argv_list=["--display-temps"])
         self.assertTrue(result)
 
     def test_exec_site_supervise_with_config_file(self):
         """Verify exec_site_supervise with config file."""
         # Create a temporary config file
-        with tempfile.NamedTemporaryFile(
-            mode='w', suffix='.json', delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
             test_config = {
                 "site_name": "test_site",
                 "thermostats": [
@@ -461,15 +430,14 @@ class TestExecSiteSupervise(utc.UnitTest):
                         "poll_time": 1,
                         "measurements": 1,
                     }
-                ]
+                ],
             }
             json.dump(test_config, f)
             temp_file = f.name
 
         try:
             result = ss.exec_site_supervise(
-                debug=False,
-                argv_list=["-c", temp_file, "-n", "1"]
+                debug=False, argv_list=["-c", temp_file, "-n", "1"]
             )
             self.assertTrue(result)
         finally:
@@ -478,8 +446,7 @@ class TestExecSiteSupervise(utc.UnitTest):
     def test_exec_site_supervise_all_options(self):
         """Verify exec_site_supervise with all options."""
         result = ss.exec_site_supervise(
-            debug=True,
-            argv_list=["-n", "1", "--threading", "-v"]
+            debug=True, argv_list=["-n", "1", "--threading", "-v"]
         )
         self.assertTrue(result)
 

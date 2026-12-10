@@ -8,7 +8,6 @@ from pathlib import Path
 
 import yaml
 
-
 WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 FORK_CHECK = "github.event.pull_request.head.repo.full_name"
 
@@ -35,8 +34,12 @@ class TestForkWorkflows(unittest.TestCase):
         ]
         for filename, job, variable in cases:
             script = load_steps(filename, job)[0]["run"]
-            values = [("true", "true"), ("false", "false"),
-                      ("", None), ("unexpected", None)]
+            values = [
+                ("true", "true"),
+                ("false", "false"),
+                ("", None),
+                ("unexpected", None),
+            ]
             for value, expected in values:
                 with self.subTest(workflow=filename, value=value):
                     with tempfile.NamedTemporaryFile() as output:

@@ -166,7 +166,7 @@ class Test(utc.UnitTest):
             thermostat_type=self.tstat,
             zone_name=self.zone_name,
         )
-        with unittest.mock.patch.object(api, 'uip', new_uip):
+        with unittest.mock.patch.object(api, "uip", new_uip):
             max_measurement_bkup = api.uip.get_user_inputs(
                 api.uip.zone_name, api.input_flds.measurements
             )
@@ -190,8 +190,7 @@ class Test(utc.UnitTest):
             finally:
                 # restore max measurements
                 api.uip.set_user_inputs(
-                    api.uip.zone_name, api.input_flds.measurements,
-                    max_measurement_bkup
+                    api.uip.zone_name, api.input_flds.measurements, max_measurement_bkup
                 )
 
     def test_load_user_inputs(self):

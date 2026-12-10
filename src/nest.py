@@ -39,6 +39,7 @@ else:
 
 class ThermostatClass(tc.ThermostatCommon):
     """Nest Thermostat class."""
+
     _shared_devices_cache = None
     _shared_devices_cache_time = 0.0
 
@@ -237,10 +238,7 @@ class ThermostatClass(tc.ThermostatCommon):
         returns:
             (list): list of device objects from the retried API call
         """
-        print(
-            "access token has expired, attempting to refresh the "
-            "access token..."
-        )
+        print("access token has expired, attempting to refresh the " "access token...")
         self.refresh_oauth_token()
         # After successful refresh, reload token and retry
         self._reload_token_from_cache()
@@ -279,10 +277,7 @@ class ThermostatClass(tc.ThermostatCommon):
                     print(traceback.format_exc())
                     raise
         if ThermostatClass._shared_devices_cache is not None:
-            print(
-                "Nest ListDevices remains rate limited; using cached "
-                "device data."
-            )
+            print("Nest ListDevices remains rate limited; using cached " "device data.")
             self.devices = ThermostatClass._shared_devices_cache
             ThermostatClass._shared_devices_cache_time = time.time()
             return self.devices

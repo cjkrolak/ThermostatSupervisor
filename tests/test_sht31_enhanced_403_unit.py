@@ -4,6 +4,7 @@ Unit test module for enhanced 403 error handling in sht31.py.
 These tests verify that the enhanced 403 error messages provide better
 feedback when IP addresses are blocked by ipban.
 """
+
 # built-in imports
 import unittest
 from unittest.mock import patch, MagicMock

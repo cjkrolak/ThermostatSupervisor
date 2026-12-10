@@ -383,9 +383,9 @@ class UserInputs(util.UserInputs):
     def _set_zone_valid_range(self, zone_name, thermostat_type):
         """Set valid range for zone field."""
         try:
-            self.user_inputs[zone_name][input_flds.zone][
-                "valid_range"
-            ] = SUPPORTED_THERMOSTATS[thermostat_type]["zones"]
+            self.user_inputs[zone_name][input_flds.zone]["valid_range"] = (
+                SUPPORTED_THERMOSTATS[thermostat_type]["zones"]
+            )
         except KeyError:
             print(
                 f"\nKeyError: one or more keys are invalid (zone_name="
@@ -397,9 +397,9 @@ class UserInputs(util.UserInputs):
     def _set_target_mode_valid_range(self, zone_name, thermostat_type):
         """Set valid range for target mode field."""
         try:
-            self.user_inputs[zone_name][input_flds.target_mode][
-                "valid_range"
-            ] = SUPPORTED_THERMOSTATS[thermostat_type]["modes"]
+            self.user_inputs[zone_name][input_flds.target_mode]["valid_range"] = (
+                SUPPORTED_THERMOSTATS[thermostat_type]["modes"]
+            )
         except KeyError:
             print(
                 f"\nKeyError: one or more keys are invalid (zone_name="

@@ -6,6 +6,7 @@ This test validates the new feature that allows automatic creation of
 token_cache.json from environment variables to eliminate manual authorization
 prompts in automated environments.
 """
+
 import json
 import os
 import tempfile

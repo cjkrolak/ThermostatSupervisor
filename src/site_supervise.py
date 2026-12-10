@@ -63,8 +63,7 @@ Examples:
         "--measurements",
         type=int,
         default=None,
-        help="Number of measurements per thermostat (overrides config "
-        "values).",
+        help="Number of measurements per thermostat (overrides config " "values).",
     )
 
     parser.add_argument(
