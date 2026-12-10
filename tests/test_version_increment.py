@@ -191,6 +191,7 @@ __version__ = "1.0.12"
     @patch("subprocess.run")
     def test_get_main_branch_version_fallback_to_legacy(self, mock_run):
         """Test fallback to legacy thermostatsupervisor/ path."""
+
         def mock_subprocess_run(cmd, **kwargs):
             """Mock subprocess.run with fallback behavior."""
             if len(cmd) >= 2 and cmd[:2] == ["git", "fetch"]:
@@ -205,10 +206,7 @@ __version__ = "1.0.12"
                         1, cmd, stderr="path does not exist"
                     )
                 # Second call with thermostatsupervisor/ path succeeds
-                elif (
-                    len(cmd) >= 3
-                    and "thermostatsupervisor/__init__.py" in cmd[2]
-                ):
+                elif len(cmd) >= 3 and "thermostatsupervisor/__init__.py" in cmd[2]:
                     result = MagicMock()
                     result.stdout = self.sample_version_content
                     return result

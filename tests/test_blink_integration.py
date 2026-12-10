@@ -226,7 +226,8 @@ class BlinkSpamMitigationTest(utc.UnitTest):
 
         # Count calls that contain "Using cached data"
         cached_data_calls = [
-            call for call in mock_log.call_args_list
+            call
+            for call in mock_log.call_args_list
             if len(call[0]) > 0 and "Using cached data" in call[0][0]
         ]
 

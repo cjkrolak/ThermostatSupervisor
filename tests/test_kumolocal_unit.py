@@ -223,9 +223,7 @@ class LocalNetworkDetectionUnitTest(utc.UnitTest):
             original_debug = getattr(util.log_msg, "debug", False)
             try:
                 # Test 1: debug mode OFF -> expect WARNING level
-                with mock.patch.object(
-                    util.log_msg, "debug", False, create=True
-                ):
+                with mock.patch.object(util.log_msg, "debug", False, create=True):
                     # Reset pykumo loggers so _setup_pykumo_logging
                     # re-applies them
                     for mod in pykumo_modules:
@@ -237,9 +235,7 @@ class LocalNetworkDetectionUnitTest(utc.UnitTest):
 
                         def _setup_pykumo_logging(self_inner):
                             """Forward to the real implementation."""
-                            kumolocal.ThermostatClass._setup_pykumo_logging(
-                                self_inner
-                            )
+                            kumolocal.ThermostatClass._setup_pykumo_logging(self_inner)
 
                     _FakeTherm()._setup_pykumo_logging()
 
@@ -252,9 +248,7 @@ class LocalNetworkDetectionUnitTest(utc.UnitTest):
                         )
 
                     # Test 2: debug mode ON -> expect DEBUG level
-                    with mock.patch.object(
-                        util.log_msg, "debug", True, create=True
-                    ):
+                    with mock.patch.object(util.log_msg, "debug", True, create=True):
                         for mod in pykumo_modules:
                             logging.getLogger(mod).handlers.clear()
 
@@ -269,9 +263,7 @@ class LocalNetworkDetectionUnitTest(utc.UnitTest):
                             )
             finally:
                 # Restore logger levels to avoid side-effects
-                restore_level = (
-                    logging.DEBUG if original_debug else logging.WARNING
-                )
+                restore_level = logging.DEBUG if original_debug else logging.WARNING
                 for mod in pykumo_modules:
                     logging.getLogger(mod).setLevel(restore_level)
                     logging.getLogger(mod).handlers.clear()
@@ -434,14 +426,13 @@ class IniParsingUnitTest(utc.UnitTest):
     def test_load_ip_addresses_returns_true_when_file_found(self):
         """Test load_ip_addresses_from_ini returns True when the INI file exists."""
         import tempfile
+
         content = (
             "[Living Room]\nip_address = 10.0.0.1\n"
             "[Kitchen]\nip_address = 10.0.0.2\n"
             "[Basement]\nip_address = 10.0.0.3\n"
         )
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".ini", delete=False
-        ) as tmp:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".ini", delete=False) as tmp:
             tmp.write(content)
             tmp_path = tmp.name
         try:
@@ -449,6 +440,7 @@ class IniParsingUnitTest(utc.UnitTest):
             self.assertTrue(result)
         finally:
             import os
+
             os.unlink(tmp_path)
 
     def test_load_ip_addresses_returns_false_when_file_missing(self):
@@ -461,14 +453,13 @@ class IniParsingUnitTest(utc.UnitTest):
     def test_load_ip_addresses_updates_metadata_from_ini(self):
         """Test that IPs in the INI file are loaded into metadata."""
         import tempfile
+
         content = (
             "[Living Room]\nip_address = 10.0.1.1\n"
             "[Kitchen]\nip_address = 10.0.1.2\n"
             "[Basement]\nip_address = 10.0.1.3\n"
         )
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".ini", delete=False
-        ) as tmp:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".ini", delete=False) as tmp:
             tmp.write(content)
             tmp_path = tmp.name
         try:
@@ -487,6 +478,7 @@ class IniParsingUnitTest(utc.UnitTest):
             )
         finally:
             import os
+
             os.unlink(tmp_path)
 
     def test_load_ip_addresses_keeps_defaults_when_file_missing(self):
@@ -495,24 +487,19 @@ class IniParsingUnitTest(utc.UnitTest):
             zone_id: meta["ip_address"]
             for zone_id, meta in kumolocal_config.metadata.items()
         }
-        kumolocal_config.load_ip_addresses_from_ini(
-            "/tmp/nonexistent_kumolocal.ini"
-        )
+        kumolocal_config.load_ip_addresses_from_ini("/tmp/nonexistent_kumolocal.ini")
         for zone_id, ip in defaults.items():
-            self.assertEqual(
-                kumolocal_config.metadata[zone_id]["ip_address"], ip
-            )
+            self.assertEqual(kumolocal_config.metadata[zone_id]["ip_address"], ip)
 
     def test_load_ip_addresses_ignores_unknown_sections(self):
         """Test that sections not matching any zone are silently ignored."""
         import tempfile
+
         content = (
             "[Living Room]\nip_address = 10.0.2.1\n"
             "[UnknownZone]\nip_address = 10.0.2.99\n"
         )
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".ini", delete=False
-        ) as tmp:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".ini", delete=False) as tmp:
             tmp.write(content)
             tmp_path = tmp.name
         try:
@@ -523,6 +510,7 @@ class IniParsingUnitTest(utc.UnitTest):
             )
         finally:
             import os
+
             os.unlink(tmp_path)
 
 
@@ -794,6 +782,7 @@ class TargetZoneIdResolutionUnitTest(utc.UnitTest):
     def test_get_target_zone_id_calls_update_status_for_matched_zone_only(self):
         """Test get_target_zone_id calls update_status only for the matched zone."""
         from unittest.mock import MagicMock
+
         thermostat = kumolocal.ThermostatClass.__new__(kumolocal.ThermostatClass)
         thermostat.zone_name = "Basement"
         thermostat.zone_number = 2
@@ -814,6 +803,7 @@ class TargetZoneIdResolutionUnitTest(utc.UnitTest):
     def test_get_target_zone_id_passes_init_update_status_false(self):
         """Test get_target_zone_id calls make_pykumos with init_update_status=False."""
         from unittest.mock import MagicMock
+
         thermostat = kumolocal.ThermostatClass.__new__(kumolocal.ThermostatClass)
         thermostat.zone_name = "Basement"
         thermostat.zone_number = 2
@@ -904,11 +894,13 @@ class ThermostatZoneModeUnitTest(utc.UnitTest):
         zone.zone_name = "Living Room"
         zone.fetch_interval_sec = 60
         import time
+
         zone.last_fetch_time = time.time() - 2 * zone.fetch_interval_sec
         zone.device_id = MockDeviceId()
         zone.Thermostat = MockThermostat()
         # set up system_switch_position as the constructor would
         from src import thermostat_common as tc
+
         zone.system_switch_position = dict(
             tc.ThermostatCommonZone.system_switch_position
         )
@@ -961,6 +953,7 @@ class LocalAddressUnitTest(utc.UnitTest):
         super().setUp()
         self.print_test_name()
         import copy
+
         self.original_metadata = copy.deepcopy(kumolocal_config.metadata)
 
     def tearDown(self):
@@ -977,6 +970,7 @@ class LocalAddressUnitTest(utc.UnitTest):
     def test_apply_local_addresses_sets_address_for_matching_unit(self):
         """Test _apply_local_addresses sets address for a unit whose label matches."""
         from src import kumo_common_zones
+
         obj = self._make_thermostat_class()
         # Simulate a pykumo _units dict with a matching label but no address
         obj._units = {
@@ -989,6 +983,7 @@ class LocalAddressUnitTest(utc.UnitTest):
     def test_apply_local_addresses_overwrites_stale_address(self):
         """_apply_local_addresses overwrites a stale address for a matching unit."""
         from src import kumo_common_zones
+
         obj = self._make_thermostat_class()
         obj._units = {
             "SERIAL1": {
@@ -997,13 +992,15 @@ class LocalAddressUnitTest(utc.UnitTest):
             },
         }
         obj._apply_local_addresses()
-        expected_ip = kumolocal_config.metadata[
-            kumolocal_config.LIVING_ROOM]["ip_address"]
+        expected_ip = kumolocal_config.metadata[kumolocal_config.LIVING_ROOM][
+            "ip_address"
+        ]
         self.assertEqual(obj._units["SERIAL1"]["address"], expected_ip)
 
     def test_apply_local_addresses_skips_zero_address(self):
         """Test _apply_local_addresses skips zones with 0.0.0.0 IP."""
         from src import kumo_common_zones
+
         kumolocal_config.metadata[kumolocal_config.BASEMENT]["ip_address"] = "0.0.0.0"
         obj = self._make_thermostat_class()
         obj._units = {
@@ -1027,6 +1024,7 @@ class LocalAddressUnitTest(utc.UnitTest):
     def test_fetch_if_needed_calls_try_setup_then_apply_addresses(self):
         """Test _fetch_if_needed calls try_setup then _apply_local_addresses."""
         from unittest.mock import patch
+
         obj = self._make_thermostat_class()
         obj._need_fetch = True
         call_order = []
@@ -1038,9 +1036,7 @@ class LocalAddressUnitTest(utc.UnitTest):
             call_order.append("_apply_local_addresses")
 
         with patch.object(obj, "try_setup", side_effect=mock_try_setup):
-            with patch.object(
-                obj, "_apply_local_addresses", side_effect=mock_apply
-            ):
+            with patch.object(obj, "_apply_local_addresses", side_effect=mock_apply):
                 obj._fetch_if_needed()
 
         self.assertEqual(call_order, ["try_setup", "_apply_local_addresses"])
@@ -1048,6 +1044,7 @@ class LocalAddressUnitTest(utc.UnitTest):
     def test_fetch_if_needed_skips_try_setup_when_not_needed(self):
         """Test _fetch_if_needed does not call try_setup when _need_fetch is False."""
         from unittest.mock import MagicMock
+
         obj = self._make_thermostat_class()
         obj._need_fetch = False
         obj.try_setup = MagicMock()
@@ -1064,6 +1061,7 @@ class LocalAddressUnitTest(utc.UnitTest):
         applied during initialization and are stored on the existing PyKumo objects).
         """
         from unittest.mock import MagicMock
+
         obj = self._make_thermostat_class()
         obj._need_fetch = True
         # Simulate already-loaded units (credentials present from initial setup)
@@ -1080,6 +1078,7 @@ class LocalAddressUnitTest(utc.UnitTest):
     def test_fetch_if_needed_calls_try_setup_when_units_empty(self):
         """Test _fetch_if_needed calls try_setup on first init when _units is empty."""
         from unittest.mock import patch
+
         obj = self._make_thermostat_class()
         obj._need_fetch = True
         obj._units = {}  # empty — first initialization
@@ -1133,6 +1132,7 @@ class LocalAddressUnitTest(utc.UnitTest):
     def test_refresh_zone_info_skips_update_when_not_stale(self):
         """Test refresh_zone_info does not call update_status when cache is fresh."""
         import time
+
         zone, mock_device, mock_thermostat = self._make_zone_for_refresh()
         zone.last_fetch_time = time.time()  # fresh
 
@@ -1143,6 +1143,7 @@ class LocalAddressUnitTest(utc.UnitTest):
     def test_refresh_zone_info_force_refresh_calls_update_status(self):
         """Test refresh_zone_info with force_refresh=True always calls update_status."""
         import time
+
         zone, mock_device, mock_thermostat = self._make_zone_for_refresh()
         zone.last_fetch_time = time.time()  # would normally skip
 
@@ -1209,6 +1210,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_get_zones_uses_trailing_slash_endpoint(self):
         """Test zones are requested from the kumocloud.py endpoint first."""
         from unittest.mock import patch
+
         client = self._make_v3_client()
         paths = []
 
@@ -1225,6 +1227,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_get_zones_falls_back_to_pykumo_endpoint(self):
         """Test zones fall back to pykumo's endpoint when trailing slash fails."""
         from unittest.mock import patch
+
         client = self._make_v3_client()
         paths = []
 
@@ -1237,14 +1240,13 @@ class V3AuthenticationUnitTest(utc.UnitTest):
         with patch.object(client, "_get", side_effect=fake_get):
             zones = client.get_zones("site1")
 
-        self.assertEqual(
-            paths, ["/v3/sites/site1/zones/", "/v3/sites/site1/zones"]
-        )
+        self.assertEqual(paths, ["/v3/sites/site1/zones/", "/v3/sites/site1/zones"])
         self.assertEqual(zones, [{"name": "zone1"}])
 
     def test_get_device_status_merges_device_endpoint(self):
         """Test cryptoSerial is retrieved from the kumocloud.py device endpoint."""
         from unittest.mock import patch
+
         client = self._make_v3_client()
         paths = []
 
@@ -1264,6 +1266,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_get_device_status_skips_fallback_when_crypto_present(self):
         """Test the extra device request is skipped when cryptoSerial is present."""
         from unittest.mock import patch
+
         client = self._make_v3_client()
         paths = []
 
@@ -1281,6 +1284,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
         """Test missing Socket.IO passwords are filled from the REST endpoint."""
         from unittest.mock import patch
         import pykumo
+
         client = self._make_v3_client()
         base_devices = {"SN1": {"password": "", "cryptoSerial": "ABCD"}}
 
@@ -1299,6 +1303,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_try_setup_configures_units_from_v3_credentials(self):
         """Test try_setup populates units using the v3 credential fetch."""
         from unittest.mock import patch
+
         obj = self._make_thermostat_class()
         devices = {
             "SN1": {
@@ -1310,9 +1315,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
             },
         }
 
-        with patch.object(
-            obj, "_fetch_v3_device_credentials", return_value=devices
-        ):
+        with patch.object(obj, "_fetch_v3_device_credentials", return_value=devices):
             result = obj.try_setup()
 
         self.assertTrue(result)
@@ -1320,23 +1323,18 @@ class V3AuthenticationUnitTest(utc.UnitTest):
         self.assertEqual(obj._units["SN1"]["serial"], "SN1")
         self.assertFalse(obj._need_fetch)
         # cached dict must be readable by pykumo's cache parser
-        self.assertEqual(
-            list(obj._extract_cached_units()), ["SN1"]
-        )
+        self.assertEqual(list(obj._extract_cached_units()), ["SN1"])
 
     def test_try_setup_skips_units_missing_credentials(self):
         """Test try_setup falls back to pykumo when credentials are incomplete."""
         from unittest.mock import patch
         import pykumo
+
         obj = self._make_thermostat_class()
         devices = {"SN1": {"label": "Basement", "password": "", "cryptoSerial": ""}}
 
-        with patch.object(
-            obj, "_fetch_v3_device_credentials", return_value=devices
-        ):
-            with patch.object(
-                obj, "_fetch_v2_device_credentials", return_value={}
-            ):
+        with patch.object(obj, "_fetch_v3_device_credentials", return_value=devices):
+            with patch.object(obj, "_fetch_v2_device_credentials", return_value={}):
                 with patch.object(
                     pykumo.KumoCloudAccount, "try_setup", return_value=False
                 ) as mock_super:
@@ -1349,12 +1347,11 @@ class V3AuthenticationUnitTest(utc.UnitTest):
         """Test try_setup falls back to pykumo when the v3 fetch returns nothing."""
         from unittest.mock import patch
         import pykumo
+
         obj = self._make_thermostat_class()
 
         with patch.object(obj, "_fetch_v3_device_credentials", return_value={}):
-            with patch.object(
-                obj, "_fetch_v2_device_credentials", return_value={}
-            ):
+            with patch.object(obj, "_fetch_v2_device_credentials", return_value={}):
                 with patch.object(
                     pykumo.KumoCloudAccount, "try_setup", return_value=True
                 ) as mock_super:
@@ -1366,6 +1363,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_fetch_v3_device_credentials_handles_exception(self):
         """Test credential fetch failures return an empty dict instead of raising."""
         from unittest.mock import patch
+
         obj = self._make_thermostat_class()
 
         with patch.object(
@@ -1378,6 +1376,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_fetch_v3_device_credentials_records_diagnostics(self):
         """Test the v3 fetch records login/discovery/credential counters."""
         from unittest.mock import MagicMock, patch
+
         obj = self._make_thermostat_class()
         client = MagicMock()
         client.login.return_value = True
@@ -1386,9 +1385,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
             "SN2": {"password": "pw", "cryptoSerial": "ABCD"},
         }
 
-        with patch.object(
-            kumolocal, "KumoCloudV3Compatible", return_value=client
-        ):
+        with patch.object(kumolocal, "KumoCloudV3Compatible", return_value=client):
             obj._fetch_v3_device_credentials()
 
         self.assertTrue(obj.v3_login_ok)
@@ -1448,6 +1445,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_retry_is_skipped_when_credentials_are_withheld(self):
         """Test no retry/sleep occurs when the cloud is withholding credentials."""
         from unittest.mock import patch
+
         obj = self._make_thermostat_class()
         obj.v3_login_ok = True
         obj.v3_devices_discovered = 3
@@ -1464,6 +1462,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_try_setup_uses_cached_credentials_when_cloud_withholds(self):
         """Test cached credentials keep local control working (pykumo#78)."""
         from unittest.mock import patch
+
         obj = self._make_thermostat_class()
         with open(self.cache_file, "w", encoding="utf-8") as file_obj:
             json.dump(
@@ -1491,9 +1490,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
         with patch.object(
             obj, "_fetch_v3_device_credentials", return_value=cloud_devices
         ):
-            with patch.object(
-                obj, "_fetch_v2_device_credentials", return_value={}
-            ):
+            with patch.object(obj, "_fetch_v2_device_credentials", return_value={}):
                 result = obj.try_setup()
 
         self.assertTrue(result)
@@ -1503,6 +1500,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_try_setup_uses_v2_fallback_when_v3_withholds(self):
         """Test the v2 fallback supplies credentials the v3 API withholds."""
         from unittest.mock import patch
+
         obj = self._make_thermostat_class()
         cloud_devices = {
             "SN1": {
@@ -1530,13 +1528,13 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_v2_fallback_is_skipped_when_v3_returns_credentials(self):
         """Test the v2 endpoint is not contacted when v3 already succeeded."""
         from unittest.mock import patch
-        obj = self._make_thermostat_class()
-        devices = {"SN1": {"label": "Basement", "password": "pw",
-                           "cryptoSerial": "ABCD"}}
 
-        with patch.object(
-            obj, "_fetch_v3_device_credentials", return_value=devices
-        ):
+        obj = self._make_thermostat_class()
+        devices = {
+            "SN1": {"label": "Basement", "password": "pw", "cryptoSerial": "ABCD"}
+        }
+
+        with patch.object(obj, "_fetch_v3_device_credentials", return_value=devices):
             with patch.object(
                 obj, "_fetch_v2_device_credentials", return_value={}
             ) as mock_v2:
@@ -1547,6 +1545,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_try_setup_saves_credentials_to_cache(self):
         """Test successful setup persists credentials for future runs."""
         from unittest.mock import patch
+
         obj = self._make_thermostat_class()
         devices = {
             "SN1": {
@@ -1559,12 +1558,8 @@ class V3AuthenticationUnitTest(utc.UnitTest):
             },
         }
 
-        with patch.object(
-            obj, "_fetch_v3_device_credentials", return_value=devices
-        ):
-            with patch.object(
-                obj, "_fetch_v2_device_credentials", return_value={}
-            ):
+        with patch.object(obj, "_fetch_v3_device_credentials", return_value=devices):
+            with patch.object(obj, "_fetch_v2_device_credentials", return_value={}):
                 obj.try_setup()
 
         self.assertTrue(os.path.exists(self.cache_file))
@@ -1576,9 +1571,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_credential_cache_file_is_owner_only(self):
         """Test the credential cache is written with 0o600 permissions."""
         obj = self._make_thermostat_class()
-        obj._save_credential_cache(
-            {"SN1": {"password": "pw", "cryptoSerial": "ABCD"}}
-        )
+        obj._save_credential_cache({"SN1": {"password": "pw", "cryptoSerial": "ABCD"}})
         mode = os.stat(self.cache_file).st_mode & 0o777
         if platform.system().lower() == "windows":
             self.assertIn(mode, (0o600, 0o666))
@@ -1588,9 +1581,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_save_credential_cache_skips_incomplete_devices(self):
         """Test devices without both secrets are not written to the cache."""
         obj = self._make_thermostat_class()
-        obj._save_credential_cache(
-            {"SN1": {"password": "pw", "cryptoSerial": ""}}
-        )
+        obj._save_credential_cache({"SN1": {"password": "pw", "cryptoSerial": ""}})
         self.assertFalse(os.path.exists(self.cache_file))
 
     def test_save_credential_cache_skips_rewrite_when_unchanged(self):
@@ -1630,6 +1621,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_collect_prefers_cache_when_requested(self):
         """Test prefer_cache short-circuits the cloud when the cache is usable."""
         from unittest.mock import patch
+
         obj = self._make_thermostat_class()
         with open(self.cache_file, "w", encoding="utf-8") as file_obj:
             json.dump({"SN1": {"password": "pw", "cryptoSerial": "ABCD"}}, file_obj)
@@ -1653,6 +1645,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_v2_fallback_parses_legacy_zone_table(self):
         """Test the v2 login payload is parsed into device credentials."""
         from unittest.mock import MagicMock, patch
+
         obj = self._make_thermostat_class()
         raw_json = [
             {},
@@ -1687,6 +1680,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_v2_fallback_handles_null_response(self):
         """Test a 200/null v2 response (bad credentials) returns no devices."""
         from unittest.mock import MagicMock, patch
+
         obj = self._make_thermostat_class()
         response = MagicMock()
         response.json.return_value = None
@@ -1697,6 +1691,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_v2_fallback_handles_http_500_for_migrated_account(self):
         """Test v2 HTTP 500 (Comfort-migrated account) is handled gracefully."""
         from unittest.mock import MagicMock, patch
+
         obj = self._make_thermostat_class()
         response = MagicMock()
         response.status_code = 500
@@ -1708,6 +1703,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_v2_fallback_handles_request_exception(self):
         """Test a network failure on the v2 endpoint does not raise."""
         from unittest.mock import patch
+
         obj = self._make_thermostat_class()
 
         with patch.object(
@@ -1720,6 +1716,7 @@ class V3AuthenticationUnitTest(utc.UnitTest):
     def test_v2_fallback_posts_legacy_app_version(self):
         """Test the v2 login request uses the legacy endpoint and app version."""
         from unittest.mock import MagicMock, patch
+
         obj = self._make_thermostat_class()
         response = MagicMock()
         response.status_code = 200

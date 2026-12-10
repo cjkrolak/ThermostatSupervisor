@@ -116,9 +116,11 @@ class FileAndLoggingTests(utc.UnitTest):
         access_token = "tok" + "789"
         private_key_value = "private" + "-key-material"
         pem_private_key = (
-            "-----BEGIN " + "PRIVATE KEY-----\n"
+            "-----BEGIN "
+            + "PRIVATE KEY-----\n"
             + "pem-placeholder\n"
-            + "-----END " + "PRIVATE KEY-----"
+            + "-----END "
+            + "PRIVATE KEY-----"
         )
         spaced_private_key_value = "spaced" + "-key-material"
         msg = (
@@ -157,7 +159,7 @@ class FileAndLoggingTests(utc.UnitTest):
         self.assertIn("Authorization: ******", sanitized_msg)
         self.assertIn("******", sanitized_msg)
         self.assertIn('refresh_token: "******"', sanitized_msg)
-        self.assertIn('2FA code: ******', sanitized_msg)
+        self.assertIn("2FA code: ******", sanitized_msg)
         self.assertIn('"access_token": "******"', sanitized_msg)
         self.assertIn('private_key="******"', sanitized_msg)
         self.assertIn('"private key": "******"', sanitized_msg)
@@ -174,9 +176,11 @@ class FileAndLoggingTests(utc.UnitTest):
         refresh_token = "rtok" + "456"
         private_key_value = "private" + "-key-material"
         pem_private_key = (
-            "-----BEGIN " + "PRIVATE KEY-----\n"
+            "-----BEGIN "
+            + "PRIVATE KEY-----\n"
             + "pem-placeholder\n"
-            + "-----END " + "PRIVATE KEY-----"
+            + "-----END "
+            + "PRIVATE KEY-----"
         )
         msg = (
             "password"
@@ -423,9 +427,7 @@ class MetricsTests(utc.UnitTest):
             expected_val = f"{test_case}"
         else:
             expected_val = f"{formatted}°{disp_unit}"
-        actual_val = util.temp_value_with_units(
-            test_case, disp_unit, precision
-        )
+        actual_val = util.temp_value_with_units(test_case, disp_unit, precision)
         self.assertEqual(
             expected_val,
             actual_val,

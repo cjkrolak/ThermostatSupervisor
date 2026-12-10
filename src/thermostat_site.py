@@ -28,11 +28,7 @@ class ThermostatSite:
     thermostat inclusion/exclusion.
     """
 
-    def __init__(
-        self,
-        site_config_dict: Optional[Dict] = None,
-        verbose: bool = True
-    ):
+    def __init__(self, site_config_dict: Optional[Dict] = None, verbose: bool = True):
         """
         Initialize ThermostatSite with configuration.
 
@@ -56,9 +52,7 @@ class ThermostatSite:
         # Validate configuration structure
         self._validate_config()
 
-        self.site_name = self.site_config.get(
-            "site_name", "unnamed_site"
-        )
+        self.site_name = self.site_config.get("site_name", "unnamed_site")
         self.thermostats = []
         # Shared measurement cache updated from multiple supervision threads
         self.measurement_results = {}
@@ -80,19 +74,13 @@ class ThermostatSite:
                 fields.
         """
         if not isinstance(self.site_config, dict):
-            raise ValueError(
-                "site_config_dict must be a dictionary"
-            )
+            raise ValueError("site_config_dict must be a dictionary")
 
         if "thermostats" not in self.site_config:
-            raise ValueError(
-                "site_config_dict must contain 'thermostats' key"
-            )
+            raise ValueError("site_config_dict must contain 'thermostats' key")
 
         if not isinstance(self.site_config["thermostats"], list):
-            raise ValueError(
-                "'thermostats' must be a list"
-            )
+            raise ValueError("'thermostats' must be a list")
 
         # Validate each thermostat configuration
         for idx, tstat in enumerate(self.site_config["thermostats"]):
@@ -183,8 +171,7 @@ class ThermostatSite:
         and humidity readings.
         """
         util.log_msg(
-            f"\n{'='*60}\nSite Temperature Summary: {self.site_name}\n"
-            f"{'='*60}",
+            f"\n{'='*60}\nSite Temperature Summary: {self.site_name}\n" f"{'='*60}",
             mode=util.BOTH_LOG,
         )
 
@@ -244,10 +231,7 @@ class ThermostatSite:
         util.log_msg(f"{'='*60}\n", mode=util.BOTH_LOG)
 
     def _supervise_single_thermostat(
-        self,
-        tstat_config: Dict,
-        thread_id: int,
-        measurement_count: int = 1
+        self, tstat_config: Dict, thread_id: int, measurement_count: int = 1
     ) -> None:
         """
         Supervise a single thermostat in a separate thread.
@@ -271,9 +255,7 @@ class ThermostatSite:
         """
         thermostat_type = tstat_config.get("thermostat_type")
         zone_num = tstat_config.get("zone")
-        thread_name = (
-            f"Thread-{thread_id}-{thermostat_type}-Zone{zone_num}"
-        )
+        thread_name = f"Thread-{thread_id}-{thermostat_type}-Zone{zone_num}"
 
         util.log_msg(
             f"{thread_name}: Starting supervision",
@@ -323,18 +305,18 @@ class ThermostatSite:
                     if result_key not in self.measurement_results:
                         self.measurement_results[result_key] = []
 
-                    self.measurement_results[result_key].append({
-                        "timestamp": time.time(),
-                        "measurement": measurement,
-                        "temperature": Zone.display_temp,
-                        "humidity": Zone.display_humidity,
-                        "mode": Zone.current_mode,
-                        "thread": thread_name,
-                    })
+                    self.measurement_results[result_key].append(
+                        {
+                            "timestamp": time.time(),
+                            "measurement": measurement,
+                            "temperature": Zone.display_temp,
+                            "humidity": Zone.display_humidity,
+                            "mode": Zone.current_mode,
+                            "thread": thread_name,
+                        }
+                    )
 
-                timestamp = datetime.now().strftime(
-                    "%Y-%m-%d %H:%M:%S"
-                )
+                timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 util.log_msg(
                     f"[{timestamp}] {thread_name}: Measurement {measurement}/"
                     f"{max_measurements} - "
@@ -375,15 +357,14 @@ class ThermostatSite:
                 func_name=1,
             )
             import traceback
+
             util.log_msg(
                 f"{thread_name}: Traceback:\n{traceback.format_exc()}",
                 mode=util.DEBUG_LOG,
                 func_name=1,
             )
 
-    def _run_threaded_supervision(
-        self, measurement_count: int
-    ) -> None:
+    def _run_threaded_supervision(self, measurement_count: int) -> None:
         """
         Launch and join supervision threads for all thermostats.
 
@@ -416,9 +397,7 @@ class ThermostatSite:
             conn_time = tstat_config.get("connection_time", 300)
             poll_time = tstat_config.get("poll_time", 60)
             safety_margin = 60  # Extra time for processing
-            timeout = (
-                conn_time + (poll_time * measurements) + safety_margin
-            )
+            timeout = conn_time + (poll_time * measurements) + safety_margin
             max_timeout = max(max_timeout, timeout)
 
         for thread in threads:
@@ -455,9 +434,7 @@ class ThermostatSite:
             self._supervise_single_thermostat(tstat_config, idx, measurements)
 
     def supervise_all_zones(
-        self,
-        measurement_count: int = 1,
-        use_threading: bool = True
+        self, measurement_count: int = 1, use_threading: bool = True
     ) -> Dict:
         """
         Supervise all enabled zones within the site.
@@ -523,9 +500,7 @@ class ThermostatSite:
         )
 
         # Calculate total measurements efficiently (only done once at end)
-        total_measurements = sum(
-            len(v) for v in self.measurement_results.values()
-        )
+        total_measurements = sum(len(v) for v in self.measurement_results.values())
         util.log_msg(
             f"Total results collected: {total_measurements} "
             f"measurements across {len(self.measurement_results)} "
@@ -542,7 +517,4 @@ class ThermostatSite:
                 func_name=1,
             )
 
-        return {
-            "results": self.measurement_results,
-            "errors": self.thread_errors
-        }
+        return {"results": self.measurement_results, "errors": self.thread_errors}

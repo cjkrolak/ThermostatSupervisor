@@ -88,15 +88,23 @@ class SelectDataTableTest(unittest.TestCase):
         self.assertEqual(
             [cell.strip() for cell in lines[2].split("|")],
             [
-                "0", "Hall", "72.6 °F", "-45 dBm (ok)", "3.46 volts (ok)",
+                "0",
+                "Hall",
+                "72.6 °F",
+                "-45 dBm (ok)",
+                "3.46 volts (ok)",
                 "outdoor: 60°F",
             ],
         )
         self.assertEqual(
             [cell.strip() for cell in lines[3].split("|")],
             [
-                "12", "Long camera name, upstairs", "N/A", "-45 dBm (weak)",
-                "3.46 volts (bad)", "outdoor: 60°F",
+                "12",
+                "Long camera name, upstairs",
+                "N/A",
+                "-45 dBm (weak)",
+                "3.46 volts (bad)",
+                "outdoor: 60°F",
             ],
         )
         positions = [
@@ -134,12 +142,8 @@ class SelectDataTableTest(unittest.TestCase):
                 for zone in self.zones:
                     self.assertEqual(zone.get_wifi_strength.call_count, int(wifi))
                     self.assertEqual(zone.get_wifi_status.call_count, int(wifi))
-                    self.assertEqual(
-                        zone.get_battery_voltage.call_count, int(battery)
-                    )
-                    self.assertEqual(
-                        zone.get_battery_status.call_count, int(battery)
-                    )
+                    self.assertEqual(zone.get_battery_voltage.call_count, int(battery))
+                    self.assertEqual(zone.get_battery_status.call_count, int(battery))
 
     def test_unavailable_weather(self) -> None:
         """Omit the weather column when outdoor data is unavailable."""
@@ -1327,17 +1331,23 @@ class Test(utc.UnitTest):
         self.Zone.connection_time_sec = 86400  # 1440 minutes (24 hours)
 
         # Capture log output
-        with patch('sys.stdout', new=io.StringIO()) as fake_stdout:
+        with patch("sys.stdout", new=io.StringIO()) as fake_stdout:
             self.Zone.display_runtime_settings()
             output = fake_stdout.getvalue()
 
         # Verify poll_time format: "X.X minutes (Y seconds)"
-        self.assertIn("10.0 minutes (600 seconds)", output,
-                      "poll_time should be formatted as 'X.X minutes (Y seconds)'")
+        self.assertIn(
+            "10.0 minutes (600 seconds)",
+            output,
+            "poll_time should be formatted as 'X.X minutes (Y seconds)'",
+        )
 
         # Verify connection_time format: "X minutes (Y seconds)" (no decimals)
-        self.assertIn("1440 minutes (86400 seconds)", output,
-                      "connection_time should be formatted as 'X minutes (Y seconds)'")
+        self.assertIn(
+            "1440 minutes (86400 seconds)",
+            output,
+            "connection_time should be formatted as 'X minutes (Y seconds)'",
+        )
 
     def test_display_session_settings(self):
         """
@@ -1602,10 +1612,10 @@ class Test(utc.UnitTest):
             # = 4500 seconds
             # 4500 / 86400 = 0.052... days ≈ 0.1 days (with rounding)
             # Verify the output contains "days" format
-            self.assertIn("max_loop_time=", output,
-                          "Output should contain max_loop_time message")
-            self.assertIn("days", output,
-                          "max_loop_time should be displayed in days")
+            self.assertIn(
+                "max_loop_time=", output, "Output should contain max_loop_time message"
+            )
+            self.assertIn("days", output, "max_loop_time should be displayed in days")
 
         finally:
             self.Zone.get_current_mode = original_get_current_mode

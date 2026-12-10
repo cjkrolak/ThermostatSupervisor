@@ -203,7 +203,8 @@ class TestYamlLintWorkflow(utc.UnitTest):
             self.assertRegex(
                 content,
                 rf"- name: {re.escape(step_name)}\n"
-                r"(?:[ ]{8,}.*\n)*?[ ]{8,}if: steps\.lint\.outcome == 'success'",
+                r"(?:[ ]{8,}.*\n)*?[ ]{8,}if: (?:>-\n[ ]{10,})?"
+                r"steps\.lint\.outcome == 'success'",
                 f"github-unit-tests step '{step_name}' should be gated with "
                 "if: steps.lint.outcome == 'success'",
             )

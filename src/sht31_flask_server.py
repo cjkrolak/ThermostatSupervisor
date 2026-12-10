@@ -610,7 +610,8 @@ class Sensors:
         if env.is_windows_environment():
             return {
                 "i2c_detect": {
-                    "bus_" + str(bus): {
+                    "bus_"
+                    + str(bus): {
                         "i2c_detect": {
                             "error": "i2c detection is not supported on Windows"
                         }
@@ -624,7 +625,7 @@ class Sensors:
         # read in raw data
         parsed_device_dict = {"i2c_detect": {}}
         bus_dict = {}
-        lines = scan_result.split('\n')
+        lines = scan_result.split("\n")
 
         for line in lines[:9]:  # limit to first 9 lines as original code
             self._parse_i2c_scan_line(line, bus_dict)
@@ -813,9 +814,7 @@ class Sensors:
 
         return recommendations
 
-    def _process_iwlist_regexp_match(
-        self, result, cells: list
-    ) -> None:
+    def _process_iwlist_regexp_match(self, result, cells: list) -> None:
         """
         Update the last cell entry with data from a regex match.
 
@@ -868,9 +867,7 @@ class Sensors:
                 r"^Quality=(?P<signal_quality>\d+)/(?P<signal_total>\d+)"
                 r"\s+Signal level=(?P<signal_level_dBm>.+) d.+$"
             ),
-            re.compile(
-                r"^Signal level=(?P<signal_quality>\d+)/(?P<signal_total>\d+)"
-            ),
+            re.compile(r"^Signal level=(?P<signal_quality>\d+)/(?P<signal_total>\d+)"),
         ]
 
         # Detect encryption type
@@ -961,9 +958,7 @@ class Sensors:
             # call iwconfig terminal command
             if env.is_windows_environment():
                 scan_cmd = "netsh"
-                scan_result = self.shell_cmd(
-                    [scan_cmd, "wlan", "show", "interfaces"]
-                )
+                scan_result = self.shell_cmd([scan_cmd, "wlan", "show", "interfaces"])
             else:  # assume Linux
                 scan_cmd = "iwconfig"
                 scan_result = self.shell_cmd([scan_cmd])
@@ -1280,7 +1275,7 @@ if __name__ == "__main__":
 
     # verify environment (skip check if SKIP_RASPBERRY_PI_CHECK is set)
     env.get_python_version()
-    if os.environ.get('SKIP_RASPBERRY_PI_CHECK') != '1':
+    if os.environ.get("SKIP_RASPBERRY_PI_CHECK") != "1":
         if not env.is_raspberrypi_environment(True):
             raise EnvironmentError(
                 "ERROR: SHT31 Flask server only supported on Raspberry PI environment"

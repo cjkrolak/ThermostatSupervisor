@@ -136,10 +136,13 @@ class ThermostatClass(tc.ThermostatCommon):
         # In unit test mode, placeholder patterns should use fallback
         # In production, placeholders are preserved as-is
         if util.unit_test_mode:
-            return (value == "***" or
-                    value.strip() == "***" or
-                    # Handle potential encoding issues or invisible characters
-                    "".join(value.split()) == "***")
+            return (
+                value == "***"
+                or value.strip() == "***"
+                or
+                # Handle potential encoding issues or invisible characters
+                "".join(value.split()) == "***"
+            )
 
         return False
 
@@ -162,9 +165,11 @@ class ThermostatClass(tc.ThermostatCommon):
         # or placeholder values. Valid IP addresses are preserved.
         # The special unit test zone (99) is handled separately in
         # environment.py and uses get_local_ip()
-        if (util.unit_test_mode and
-                env_key != sht31_config.UNIT_TEST_ENV_KEY and
-                self._should_use_fallback(value)):
+        if (
+            util.unit_test_mode
+            and env_key != sht31_config.UNIT_TEST_ENV_KEY
+            and self._should_use_fallback(value)
+        ):
             util.log_msg(
                 f"Unit test mode: using localhost fallback for "
                 f"missing or placeholder env var '{env_key}' "
@@ -206,11 +211,10 @@ class ThermostatClass(tc.ThermostatCommon):
         # Force reload of sht31_flask_server to ensure Flask is imported
         # This handles Python 3.13's module caching behavior
         if SHT31_FLASK_SERVER_MODULE in sys.modules:
-            sht31_fs = importlib.reload(
-                sys.modules[SHT31_FLASK_SERVER_MODULE]
-            )
+            sht31_fs = importlib.reload(sys.modules[SHT31_FLASK_SERVER_MODULE])
         else:
             from src import sht31_flask_server as sht31_fs
+
             # Explicitly register the module in sys.modules for Python 3.13
             # The 'from X import Y' syntax doesn't always register the module
             sys.modules[SHT31_FLASK_SERVER_MODULE] = sht31_fs

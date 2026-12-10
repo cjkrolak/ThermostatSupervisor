@@ -20,31 +20,28 @@ class TestSHT31ImportIsolation(utc.UnitTest):
         # Remove sht31 module if already loaded
         # Use list() to create a snapshot to avoid RuntimeError in Python 3.13+
         modules_to_remove = [
-            key for key in list(sys.modules.keys())
-            if 'sht31' in key or 'flask' in key.lower()
+            key
+            for key in list(sys.modules.keys())
+            if "sht31" in key or "flask" in key.lower()
         ]
         for module in modules_to_remove:
             del sys.modules[module]
 
         # Verify Flask is not in sys.modules before import
-        self.assertModuleNotIn('flask')
-        self.assertModuleNotIn('flask_restful')
-        self.assertModuleNotIn('flask_limiter')
+        self.assertModuleNotIn("flask")
+        self.assertModuleNotIn("flask_restful")
+        self.assertModuleNotIn("flask_limiter")
 
         # Import sht31 module
         from src import sht31  # noqa: F401
 
         # Verify Flask dependencies are still not loaded
+        self.assertModuleNotIn("flask", "Flask should not be loaded on sht31 import")
         self.assertModuleNotIn(
-            'flask', "Flask should not be loaded on sht31 import"
+            "flask_restful", "flask_restful should not be loaded on sht31 import"
         )
         self.assertModuleNotIn(
-            'flask_restful',
-            "flask_restful should not be loaded on sht31 import"
-        )
-        self.assertModuleNotIn(
-            'flask_limiter',
-            "flask_limiter should not be loaded on sht31 import"
+            "flask_limiter", "flask_limiter should not be loaded on sht31 import"
         )
 
     def test_flask_not_loaded_for_regular_zone(self):
@@ -52,8 +49,9 @@ class TestSHT31ImportIsolation(utc.UnitTest):
         # Remove modules to get a clean state
         # Use list() to create a snapshot to avoid RuntimeError in Python 3.13+
         modules_to_remove = [
-            key for key in list(sys.modules.keys())
-            if 'sht31_flask_server' in key or 'flask' in key.lower()
+            key
+            for key in list(sys.modules.keys())
+            if "sht31_flask_server" in key or "flask" in key.lower()
         ]
         for module in modules_to_remove:
             del sys.modules[module]
@@ -63,9 +61,7 @@ class TestSHT31ImportIsolation(utc.UnitTest):
 
         # Mock to avoid actual network calls
         with patch.object(
-            sht31.ThermostatClass,
-            'get_target_zone_id',
-            return_value='127.0.0.1'
+            sht31.ThermostatClass, "get_target_zone_id", return_value="127.0.0.1"
         ):
             # Create a regular zone (not zone 99)
             tstat = sht31.ThermostatClass(1, verbose=False)
@@ -76,16 +72,14 @@ class TestSHT31ImportIsolation(utc.UnitTest):
 
             # Verify Flask dependencies are still not loaded
             self.assertModuleNotIn(
-                'flask',
-                "Flask should not be loaded for regular zone instantiation"
+                "flask", "Flask should not be loaded for regular zone instantiation"
             )
             self.assertModuleNotIn(
-                'flask_restful',
-                "flask_restful should not be loaded for regular zone"
+                "flask_restful", "flask_restful should not be loaded for regular zone"
             )
             self.assertModuleNotIn(
                 sht31.SHT31_FLASK_SERVER_MODULE,
-                "sht31_flask_server should not be loaded for regular zone"
+                "sht31_flask_server should not be loaded for regular zone",
             )
 
     def test_flask_loaded_only_for_unit_test_zone(self):
@@ -93,8 +87,9 @@ class TestSHT31ImportIsolation(utc.UnitTest):
         # Remove modules to get a clean state
         # Use list() to create a snapshot to avoid RuntimeError in Python 3.13+
         modules_to_remove = [
-            key for key in list(sys.modules.keys())
-            if 'sht31_flask_server' in key or 'flask' in key.lower()
+            key
+            for key in list(sys.modules.keys())
+            if "sht31_flask_server" in key or "flask" in key.lower()
         ]
         for module in modules_to_remove:
             del sys.modules[module]
@@ -107,13 +102,11 @@ class TestSHT31ImportIsolation(utc.UnitTest):
         util.unit_test_mode = True
 
         # Verify Flask is not loaded yet
-        self.assertModuleNotIn('flask')
+        self.assertModuleNotIn("flask")
 
         # Mock to avoid actual network calls
         with patch.object(
-            sht31.ThermostatClass,
-            'get_target_zone_id',
-            return_value='127.0.0.1'
+            sht31.ThermostatClass, "get_target_zone_id", return_value="127.0.0.1"
         ):
             # Create unit test zone (zone 99) which should load Flask
             tstat = sht31.ThermostatClass(99, verbose=False)
@@ -123,12 +116,10 @@ class TestSHT31ImportIsolation(utc.UnitTest):
             self.assertEqual(tstat.zone_name, 99)
 
             # Verify Flask dependencies ARE now loaded (because of zone 99)
-            self.assertModuleIn(
-                'flask', "Flask should be loaded for unit test zone 99"
-            )
+            self.assertModuleIn("flask", "Flask should be loaded for unit test zone 99")
             self.assertModuleIn(
                 sht31.SHT31_FLASK_SERVER_MODULE,
-                "sht31_flask_server should be loaded for unit test zone 99"
+                "sht31_flask_server should be loaded for unit test zone 99",
             )
 
 

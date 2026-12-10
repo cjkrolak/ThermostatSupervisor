@@ -174,9 +174,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
             ):
                 for seed in test_seeds:
                     # Mock Flask request args with specific seed and measurements=1
-                    with patch(
-                        "src.sht31_flask_server.request"
-                    ) as mock_request:
+                    with patch("src.sht31_flask_server.request") as mock_request:
                         # Create a proper mock that returns values based on the key
                         def mock_args_get(
                             key, default=None, type=None, current_seed=seed
@@ -235,9 +233,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
                         )
 
                 # Test reproducibility - same seed should give same results
-                with patch(
-                    "src.sht31_flask_server.request"
-                ) as mock_request:
+                with patch("src.sht31_flask_server.request") as mock_request:
 
                     def mock_args_get_repeat(key, default=None, type=None):
                         values = {
@@ -269,9 +265,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
     def test_i2c_read_logic_levels(self):
         """Test i2c logic levels reading method."""
         # Mock the pi_library_exception to None (successful GPIO import)
-        with patch(
-            "src.sht31_flask_server.pi_library_exception", None
-        ):
+        with patch("src.sht31_flask_server.pi_library_exception", None):
             # Mock the GPIO module
             with patch("src.sht31_flask_server.GPIO") as mock_gpio:
                 # Mock GPIO setup and input calls
@@ -319,9 +313,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
     def test_i2c_bus_health_check(self):
         """Test comprehensive i2c bus health check method."""
         # Mock the pi_library_exception to None (successful GPIO import)
-        with patch(
-            "src.sht31_flask_server.pi_library_exception", None
-        ):
+        with patch("src.sht31_flask_server.pi_library_exception", None):
             # Mock the GPIO module
             with patch("src.sht31_flask_server.GPIO") as mock_gpio:
                 # Mock GPIO calls for healthy bus (both pins high)
@@ -363,9 +355,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
     def test_i2c_bus_health_check_stuck_low(self):
         """Test i2c bus health check for stuck low condition."""
         # Mock the pi_library_exception to None (successful GPIO import)
-        with patch(
-            "src.sht31_flask_server.pi_library_exception", None
-        ):
+        with patch("src.sht31_flask_server.pi_library_exception", None):
             # Mock the GPIO module
             with patch("src.sht31_flask_server.GPIO") as mock_gpio:
                 # Mock GPIO calls for stuck bus (both pins low)
@@ -412,9 +402,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
     def test_set_sht31_address(self):
         """Test setting SHT31 address configuration."""
         # Mock GPIO when library is available
-        with patch(
-            "src.sht31_flask_server.pi_library_exception", None
-        ):
+        with patch("src.sht31_flask_server.pi_library_exception", None):
             with patch("src.sht31_flask_server.GPIO") as mock_gpio:
                 mock_gpio.BCM = "BCM"
                 mock_gpio.OUT = "OUT"
@@ -497,9 +485,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
 
     def test_get_iwconfig_wifi_strength_windows(self):
         """Test WiFi strength detection on Windows."""
-        with patch(
-            "src.environment.is_windows_environment", return_value=True
-        ):
+        with patch("src.environment.is_windows_environment", return_value=True):
             with patch.object(self.sensors, "shell_cmd") as mock_shell:
                 mock_shell.return_value = "Signal: 75%"
 
@@ -528,9 +514,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
 
     def test_get_iwlist_wifi_strength_windows_error(self):
         """Test that iwlist method raises error on Windows."""
-        with patch(
-            "src.environment.is_windows_environment", return_value=True
-        ):
+        with patch("src.environment.is_windows_environment", return_value=True):
             with self.assertRaises(EnvironmentError):
                 self.sensors.get_iwlist_wifi_strength()
 
@@ -560,9 +544,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
         expected_data = [0x4A, 0xEA, 0xFC, 0x4A, 0x9B, 0x35]
         mock_bus.read_i2c_block_data.return_value = expected_data
 
-        with patch(
-            "src.utilities.execute_with_extended_retries"
-        ) as mock_retry:
+        with patch("src.utilities.execute_with_extended_retries") as mock_retry:
             mock_retry.return_value = expected_data
 
             result = self.sensors.read_i2c_data(mock_bus, 0x44, 0x00, 6)
@@ -576,9 +558,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
         # Return fewer bytes than expected
         mock_bus.read_i2c_block_data.return_value = [0x4A, 0xEA]
 
-        with patch(
-            "src.utilities.execute_with_extended_retries"
-        ) as mock_retry:
+        with patch("src.utilities.execute_with_extended_retries") as mock_retry:
             mock_retry.side_effect = ValueError("Length mismatch")
 
             with self.assertRaises(ValueError):
@@ -864,16 +844,9 @@ class TestSht31FlaskEndpoints(utc.UnitTest):
             self.assertIsInstance(endpoint, sht31_fs.PrintIPBanBlockList)
 
             # Mock the ip_ban object and flask functions
-            with patch(
-                "src.flask_generic."
-                "print_ipban_block_list_with_timestamp"
-            ):
-                with patch(
-                    "src.sht31_flask_server.ip_ban"
-                ) as mock_ip_ban:
-                    with patch(
-                        "src.sht31_flask_server.jsonify"
-                    ) as mock_jsonify:
+            with patch("src.flask_generic." "print_ipban_block_list_with_timestamp"):
+                with patch("src.sht31_flask_server.ip_ban") as mock_ip_ban:
+                    with patch("src.sht31_flask_server.jsonify") as mock_jsonify:
                         mock_ip_ban.get_block_list.return_value = {"test": "data"}
                         mock_jsonify.return_value = {"test": "data"}
 
@@ -888,12 +861,8 @@ class TestSht31FlaskEndpoints(utc.UnitTest):
 
             # Mock the ip_ban object and flask functions
             with patch("src.flask_generic.clear_ipban_block_list"):
-                with patch(
-                    "src.sht31_flask_server.ip_ban"
-                ) as mock_ip_ban:
-                    with patch(
-                        "src.sht31_flask_server.jsonify"
-                    ) as mock_jsonify:
+                with patch("src.sht31_flask_server.ip_ban") as mock_ip_ban:
+                    with patch("src.sht31_flask_server.jsonify") as mock_jsonify:
                         mock_ip_ban.get_block_list.return_value = {"cleared": "data"}
                         mock_jsonify.return_value = {"cleared": "data"}
 

@@ -5,6 +5,7 @@ Unit test for nest safety temperature functionality.
 This test validates the get_safety_temperature() method implementation
 without requiring actual nest hardware connection.
 """
+
 import unittest
 from unittest.mock import Mock
 

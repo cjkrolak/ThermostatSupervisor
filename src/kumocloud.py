@@ -403,15 +403,13 @@ class ThermostatClass(tc.ThermostatCommon):
             kumocloud_config.supported_configs["zones"] = discovered_zones
 
     def _rebuild_metadata_dict(
-        self,
-        zone_name_to_index,
-        living_room_index,
-        kitchen_index,
-        basement_index
+        self, zone_name_to_index, living_room_index, kitchen_index, basement_index
     ):
         """Rebuild metadata dict with discovered assignments."""
-        if all(idx is not None for idx in
-               (living_room_index, kitchen_index, basement_index)):
+        if all(
+            idx is not None
+            for idx in (living_room_index, kitchen_index, basement_index)
+        ):
             # Clear existing metadata and rebuild with correct indices
             kumocloud_config.metadata.clear()
 
@@ -451,8 +449,9 @@ class ThermostatClass(tc.ThermostatCommon):
             zone_name_to_index = self._build_zone_name_mapping(zones)
 
             # Find zone indices by patterns
-            living_room_index, kitchen_index, basement_index = \
+            living_room_index, kitchen_index, basement_index = (
                 self._find_zone_indices_by_patterns(zone_name_to_index)
+            )
 
             # Update config with discovered indices
             self._update_config_with_indices(
@@ -461,10 +460,7 @@ class ThermostatClass(tc.ThermostatCommon):
 
             # Update metadata dict with discovered assignments
             self._rebuild_metadata_dict(
-                zone_name_to_index,
-                living_room_index,
-                kitchen_index,
-                basement_index
+                zone_name_to_index, living_room_index, kitchen_index, basement_index
             )
 
         except Exception as e:
@@ -666,23 +662,28 @@ class ThermostatClass(tc.ThermostatCommon):
             },
             "inputs": {
                 "acoilSettings": {
-                    "humidistat": 1 if device.get("hasHumiditySensor",
-                                                  util.BOGUS_BOOL) else 0,
+                    "humidistat": (
+                        1 if device.get("hasHumiditySensor", util.BOGUS_BOOL) else 0
+                    ),
                 }
             },
             "rssi": {"rssi": device.get("rssi", util.BOGUS_INT)},
             "status_display": {
                 "reportedCondition": {
-                    "defrost": 1
-                    if device.get("displayConfig", {}).get(
-                        "defrost", util.BOGUS_BOOL
-                    )
-                    else 0,
-                    "standby": 1
-                    if device.get("displayConfig", {}).get(
-                        "standby", util.BOGUS_BOOL
-                    )
-                    else 0,
+                    "defrost": (
+                        1
+                        if device.get("displayConfig", {}).get(
+                            "defrost", util.BOGUS_BOOL
+                        )
+                        else 0
+                    ),
+                    "standby": (
+                        1
+                        if device.get("displayConfig", {}).get(
+                            "standby", util.BOGUS_BOOL
+                        )
+                        else 0
+                    ),
                 }
             },
         }
@@ -691,9 +692,7 @@ class ThermostatClass(tc.ThermostatCommon):
         if "reportedCondition" not in legacy_device:
             legacy_device["reportedCondition"] = {}
 
-        fan_speed = legacy_device["reportedCondition"].get(
-            "fan_speed", util.BOGUS_INT
-        )
+        fan_speed = legacy_device["reportedCondition"].get("fan_speed", util.BOGUS_INT)
         legacy_device["reportedCondition"]["more"] = {
             # Explicitly handle missing/invalid fan_speed values represented
             # by util.BOGUS_INT, so we do not incorrectly report them as "on".
@@ -893,9 +892,7 @@ class ThermostatClass(tc.ThermostatCommon):
         """
         for idx, serial_number in enumerate(serial_num_lst):
             if idx in kumocloud_config.metadata:
-                kumocloud_config.metadata[idx]["serial_number"] = (
-                    serial_number
-                )
+                kumocloud_config.metadata[idx]["serial_number"] = serial_number
 
     def _log_serial_match_warning(self, message):
         """Log serial matching warnings only in verbose mode."""
@@ -957,8 +954,7 @@ class ThermostatClass(tc.ThermostatCommon):
 
             kumocloud_config.metadata[idx]["serial_number"] = serial_number
             self._log_serial_match_warning(
-                f"zone index={idx}, name={zone_name}, "
-                f"serial_number={serial_number}"
+                f"zone index={idx}, name={zone_name}, " f"serial_number={serial_number}"
             )
 
     def _populate_metadata(self, serial_num_lst):
@@ -981,9 +977,7 @@ class ThermostatClass(tc.ThermostatCommon):
             if not serial_to_zone_name:
                 self._assign_serials_sequentially(serial_num_lst)
                 return
-            self._assign_serials_by_zone_name(
-                serial_num_lst, serial_to_zone_name
-            )
+            self._assign_serials_by_zone_name(serial_num_lst, serial_to_zone_name)
 
         except requests.exceptions.RequestException as exc:
             self._log_serial_match_warning(
@@ -993,8 +987,7 @@ class ThermostatClass(tc.ThermostatCommon):
             self._assign_serials_sequentially(serial_num_lst)
         except (KeyError, TypeError, AttributeError) as exc:
             self._log_serial_match_warning(
-                "Warning: Unexpected data structure during serial "
-                f"matching: {exc}"
+                "Warning: Unexpected data structure during serial " f"matching: {exc}"
             )
             self._log_serial_match_warning(SEQUENTIAL_ASSIGNMENT_FALLBACK_MSG)
             self._assign_serials_sequentially(serial_num_lst)
@@ -1037,9 +1030,7 @@ class ThermostatClass(tc.ThermostatCommon):
         # This ensures we use the correct serial for this zone_index
         # regardless of the order in serial_num_lst
         try:
-            self.serial_number = kumocloud_config.metadata[zone_index][
-                "serial_number"
-            ]
+            self.serial_number = kumocloud_config.metadata[zone_index]["serial_number"]
             if self.serial_number is None:
                 # Fallback to index-based lookup if metadata not populated
                 self.serial_number = serial_num_lst[zone_index]
@@ -1051,9 +1042,7 @@ class ThermostatClass(tc.ThermostatCommon):
                 f"serial_num_lst: {serial_num_lst})"
             ) from exc
 
-        return self.get_raw_json()[2]["children"][0]["zoneTable"][
-            self.serial_number
-        ]
+        return self.get_raw_json()[2]["children"][0]["zoneTable"][self.serial_number]
 
     def _process_raw_data(self, raw_json, parameter, zone):
         """
@@ -1191,24 +1180,32 @@ class ThermostatZone(tc.ThermostatCommonZone):
         self.last_fetch_time = time.time() - 2 * self.fetch_interval_sec
 
         # switch config for this thermostat
-        self.system_switch_position[
-            tc.ThermostatCommonZone.HEAT_MODE
-        ] = [1, "heat"]  # "Heat" 0 0001
-        self.system_switch_position[
-            tc.ThermostatCommonZone.OFF_MODE
-        ] = [16, "off"]  # "Off"  1 0000
-        self.system_switch_position[
-            tc.ThermostatCommonZone.FAN_MODE
-        ] = [7, "vent"]  # "Fan"   0 0111
-        self.system_switch_position[
-            tc.ThermostatCommonZone.DRY_MODE
-        ] = [2, "dry"]  # dry     0 0010
-        self.system_switch_position[
-            tc.ThermostatCommonZone.COOL_MODE
-        ] = [3, "cool"]  # cool   0 0011
-        self.system_switch_position[
-            tc.ThermostatCommonZone.AUTO_MODE
-        ] = [5, "auto", "autoHeat", "autoCool"]  # auto modes  0 0101
+        self.system_switch_position[tc.ThermostatCommonZone.HEAT_MODE] = [
+            1,
+            "heat",
+        ]  # "Heat" 0 0001
+        self.system_switch_position[tc.ThermostatCommonZone.OFF_MODE] = [
+            16,
+            "off",
+        ]  # "Off"  1 0000
+        self.system_switch_position[tc.ThermostatCommonZone.FAN_MODE] = [
+            7,
+            "vent",
+        ]  # "Fan"   0 0111
+        self.system_switch_position[tc.ThermostatCommonZone.DRY_MODE] = [
+            2,
+            "dry",
+        ]  # dry     0 0010
+        self.system_switch_position[tc.ThermostatCommonZone.COOL_MODE] = [
+            3,
+            "cool",
+        ]  # cool   0 0011
+        self.system_switch_position[tc.ThermostatCommonZone.AUTO_MODE] = [
+            5,
+            "auto",
+            "autoHeat",
+            "autoCool",
+        ]  # auto modes  0 0101
 
         # zone info
         self.verbose = verbose

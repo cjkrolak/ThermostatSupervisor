@@ -58,12 +58,12 @@ CN = localhost
 """
     # Create a temporary file with restricted permissions
     # that won't be automatically deleted
-    fd, temp_path = tempfile.mkstemp(suffix='.cnf', text=True)
+    fd, temp_path = tempfile.mkstemp(suffix=".cnf", text=True)
     try:
         # Set restrictive permissions on the file
         os.chmod(temp_path, 0o600)
         # Write config content to the file
-        with os.fdopen(fd, 'w') as config_file:
+        with os.fdopen(fd, "w") as config_file:
             config_file.write(config_content.lstrip())
         return temp_path
     except Exception:
@@ -88,8 +88,7 @@ def _cleanup_temp_config(config_file_path: Optional[str]) -> None:
                 config_path_obj.unlink()
             except (FileNotFoundError, PermissionError) as e:
                 util.log_msg(
-                    f"Failed to cleanup temp config file: {e}",
-                    mode=util.DEBUG_LOG
+                    f"Failed to cleanup temp config file: {e}", mode=util.DEBUG_LOG
                 )
 
 
@@ -173,8 +172,7 @@ def generate_self_signed_certificate(
         config_file_path = _create_windows_openssl_config()
         openssl_cmd.extend(["-config", config_file_path])
         util.log_msg(
-            f"Using temporary OpenSSL config: {config_file_path}",
-            mode=util.DEBUG_LOG
+            f"Using temporary OpenSSL config: {config_file_path}", mode=util.DEBUG_LOG
         )
         # Verify config file exists before proceeding
         if not pathlib.Path(config_file_path).exists():
@@ -188,7 +186,7 @@ def generate_self_signed_certificate(
         timeout = _get_openssl_timeout()
         util.log_msg(
             f"Running OpenSSL with timeout={timeout}s on {platform.machine()}",
-            mode=util.DEBUG_LOG
+            mode=util.DEBUG_LOG,
         )
 
         # Run OpenSSL command
@@ -210,8 +208,7 @@ def generate_self_signed_certificate(
 
     except subprocess.CalledProcessError as e:
         error_msg = (
-            f"OpenSSL command failed: {e.stderr}\n"
-            f"Command: {' '.join(openssl_cmd)}"
+            f"OpenSSL command failed: {e.stderr}\n" f"Command: {' '.join(openssl_cmd)}"
         )
         util.log_msg(error_msg, mode=util.STDERR_LOG)
         raise RuntimeError(error_msg) from e
@@ -223,8 +220,7 @@ def generate_self_signed_certificate(
 
     except FileNotFoundError as e:
         error_msg = (
-            "OpenSSL not found. Please install OpenSSL to generate SSL "
-            "certificates"
+            "OpenSSL not found. Please install OpenSSL to generate SSL " "certificates"
         )
         util.log_msg(error_msg, mode=util.STDERR_LOG)
         raise RuntimeError(error_msg) from e
@@ -279,17 +275,17 @@ def validate_ssl_certificate(cert_path: pathlib.Path) -> bool:
     if not cert_path.exists():
         util.log_msg(
             f"Certificate validation failed: file does not exist: {cert_path}",
-            mode=util.DEBUG_LOG
+            mode=util.DEBUG_LOG,
         )
         return False
 
     # Check if certificate file has content
     try:
-        cert_content = cert_path.read_text(encoding='utf-8')
+        cert_content = cert_path.read_text(encoding="utf-8")
         if not cert_content:
             util.log_msg(
                 f"Certificate validation failed: file is empty: {cert_path}",
-                mode=util.DEBUG_LOG
+                mode=util.DEBUG_LOG,
             )
             return False
         # Check if certificate has proper PEM markers
@@ -299,14 +295,14 @@ def validate_ssl_certificate(cert_path: pathlib.Path) -> bool:
             util.log_msg(
                 f"Certificate validation failed: missing PEM markers "
                 f"(BEGIN: {has_begin}, END: {has_end}): {cert_path}",
-                mode=util.DEBUG_LOG
+                mode=util.DEBUG_LOG,
             )
             return False
     except (OSError, UnicodeDecodeError) as e:
         util.log_msg(
             f"Certificate validation failed: cannot read file: {cert_path}\n"
             f"Error: {e}",
-            mode=util.DEBUG_LOG
+            mode=util.DEBUG_LOG,
         )
         return False
 
@@ -324,8 +320,7 @@ def validate_ssl_certificate(cert_path: pathlib.Path) -> bool:
             timeout=10,
         )
         util.log_msg(
-            f"Certificate validation successful: {cert_path}",
-            mode=util.DEBUG_LOG
+            f"Certificate validation successful: {cert_path}", mode=util.DEBUG_LOG
         )
         return True
 
@@ -336,7 +331,7 @@ def validate_ssl_certificate(cert_path: pathlib.Path) -> bool:
             f"Return code: {e.returncode}\n"
             f"Stdout: {e.stdout}\n"
             f"Stderr: {e.stderr}",
-            mode=util.DEBUG_LOG
+            mode=util.DEBUG_LOG,
         )
         return False
 
@@ -344,14 +339,14 @@ def validate_ssl_certificate(cert_path: pathlib.Path) -> bool:
         util.log_msg(
             f"Certificate validation timed out: {cert_path}\n"
             f"Command: {' '.join(openssl_cmd)}",  # type: ignore[possibly-unbound]
-            mode=util.DEBUG_LOG
+            mode=util.DEBUG_LOG,
         )
         return False
 
     except FileNotFoundError:
         util.log_msg(
             f"Certificate validation failed (OpenSSL not found): {cert_path}",
-            mode=util.DEBUG_LOG
+            mode=util.DEBUG_LOG,
         )
         return False
 
@@ -422,9 +417,7 @@ def download_ssl_certificate(hostname: str, port: int = 443) -> pathlib.Path:
         # Set proper permissions
         cert_path.chmod(0o644)
 
-        util.log_msg(
-            f"SSL certificate downloaded to {cert_path}", mode=util.STDOUT_LOG
-        )
+        util.log_msg(f"SSL certificate downloaded to {cert_path}", mode=util.STDOUT_LOG)
         return cert_path
 
     except subprocess.TimeoutExpired:
@@ -432,9 +425,7 @@ def download_ssl_certificate(hostname: str, port: int = 443) -> pathlib.Path:
         util.log_msg(error_msg, mode=util.STDERR_LOG)
         raise RuntimeError(error_msg)
     except Exception as e:
-        error_msg = (
-            f"Failed to download SSL certificate from {hostname}:{port}: {e}"
-        )
+        error_msg = f"Failed to download SSL certificate from {hostname}:{port}: {e}"
         util.log_msg(error_msg, mode=util.STDERR_LOG)
         raise RuntimeError(error_msg) from e
 

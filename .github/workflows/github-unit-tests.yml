@@ -24,13 +24,16 @@ jobs:
     steps:
       - name: Check if GitHub unit tests should run
         id: check
+        env:
+          USE_GITHUB_TESTS: ${{ vars.USE_GITHUB_UNIT_TESTS }}
         run: |
           # Check if repository variable USE_GITHUB_UNIT_TESTS is 'true'
-          # Use bash parameter expansion to default to 'false' if unset/empty
-          USE_GITHUB_TESTS="${{ vars.USE_GITHUB_UNIT_TESTS }}"
-          USE_GITHUB_TESTS="${USE_GITHUB_TESTS:-false}"
+          if [[ "${USE_GITHUB_TESTS}" != "true" &&
+                "${USE_GITHUB_TESTS}" != "false" ]]; then
+            echo "::error::Set USE_GITHUB_UNIT_TESTS to true or false"
+            exit 1
+          fi
           echo "Repository variable USE_GITHUB_UNIT_TESTS: '${USE_GITHUB_TESTS}'"
-          echo "Raw value from vars context: '${{ vars.USE_GITHUB_UNIT_TESTS }}'"
           if [[ "${USE_GITHUB_TESTS}" == "true" ]]; then
             echo "should-run=true" >> $GITHUB_OUTPUT
             echo "✅ GitHub unit tests are ENABLED"
@@ -97,7 +100,10 @@ jobs:
             htmlcov/
           retention-days: 30
       - name: Upload coverage to GitHub
-        if: steps.lint.outcome == 'success'
+        if: >-
+          steps.lint.outcome == 'success' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
         env:
           THERMOSTATSUPERVISOR_PR: ${{ secrets.THERMOSTATSUPERVISOR_PR }}
         run: |
@@ -176,7 +182,10 @@ jobs:
             exit 1
           fi
       - name: Trigger SonarQube workflow
-        if: steps.lint.outcome == 'success'
+        if: >-
+          steps.lint.outcome == 'success' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
         env:
           THERMOSTATSUPERVISOR_PR: ${{ secrets.THERMOSTATSUPERVISOR_PR }}
         run: |-

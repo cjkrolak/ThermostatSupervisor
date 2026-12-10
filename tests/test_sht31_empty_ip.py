@@ -30,9 +30,7 @@ class TestSHT31EmptyIP(utc.UnitTest):
         super().tearDown()
 
     @patch.object(sht31.ThermostatClass, "spawn_flask_server")
-    def test_empty_ip_address_raises_error_in_non_unit_test_mode(
-        self, mock_spawn
-    ):
+    def test_empty_ip_address_raises_error_in_non_unit_test_mode(self, mock_spawn):
         """
         Test that empty IP addresses raise ValueError in non-unit test mode.
 
@@ -40,7 +38,7 @@ class TestSHT31EmptyIP(utc.UnitTest):
         """
         mock_spawn.return_value = None
 
-        with patch.object(util, 'unit_test_mode', False):
+        with patch.object(util, "unit_test_mode", False):
             with tempfile.TemporaryDirectory() as temp_dir:
                 try:
                     os.chdir(temp_dir)
@@ -63,9 +61,7 @@ class TestSHT31EmptyIP(utc.UnitTest):
                     os.chdir(self.original_cwd)
 
     @patch.object(sht31.ThermostatClass, "spawn_flask_server")
-    def test_empty_ip_address_uses_fallback_in_unit_test_mode(
-        self, mock_spawn
-    ):
+    def test_empty_ip_address_uses_fallback_in_unit_test_mode(self, mock_spawn):
         """
         Test that empty IP addresses use localhost fallback in unit test mode.
 
@@ -73,7 +69,7 @@ class TestSHT31EmptyIP(utc.UnitTest):
         """
         mock_spawn.return_value = None
 
-        with patch.object(util, 'unit_test_mode', True):
+        with patch.object(util, "unit_test_mode", True):
             with tempfile.TemporaryDirectory() as temp_dir:
                 try:
                     os.chdir(temp_dir)
@@ -111,13 +107,13 @@ class TestSHT31EmptyIP(utc.UnitTest):
                     f.write("SHT31_REMOTE_IP_ADDRESS_1=192.168.1.100\n")
 
                 # Test in non-unit test mode
-                with patch.object(util, 'unit_test_mode', False):
+                with patch.object(util, "unit_test_mode", False):
                     tstat = sht31.ThermostatClass(1, verbose=False)
                     self.assertEqual(tstat.ip_address, "192.168.1.100")
                     self.assertIn("http://192.168.1.100:5000", tstat.url)
 
                 # Test in unit test mode
-                with patch.object(util, 'unit_test_mode', True):
+                with patch.object(util, "unit_test_mode", True):
                     tstat = sht31.ThermostatClass(1, verbose=False)
                     self.assertEqual(tstat.ip_address, "192.168.1.100")
                     self.assertIn("http://192.168.1.100:5000", tstat.url)
@@ -135,11 +131,11 @@ class TestSHT31EmptyIP(utc.UnitTest):
         """
         mock_spawn.return_value = None
 
-        with patch.object(util, 'unit_test_mode', False):
+        with patch.object(util, "unit_test_mode", False):
             # Clear the env var from OS environment if it exists
             # to simulate missing environment variable scenario. The
             # patch.dict decorator above restores os.environ afterward.
-            os.environ.pop('SHT31_REMOTE_IP_ADDRESS_1', None)
+            os.environ.pop("SHT31_REMOTE_IP_ADDRESS_1", None)
 
             with tempfile.TemporaryDirectory() as temp_dir:
                 try:

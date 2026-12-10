@@ -116,9 +116,7 @@ class SupervisorLogHandler(logging.Handler):
             self.handleError(record)
 
 
-class KumoCloudV3Compatible(
-    pykumo.KumoCloudV3  # type: ignore[name-defined]
-):
+class KumoCloudV3Compatible(pykumo.KumoCloudV3):  # type: ignore[name-defined]
     """KumoCloud v3 client using the same requests as kumocloud.py.
 
     kumocloud.py authenticates successfully against the KumoCloud v3 API while
@@ -248,9 +246,7 @@ class ThermostatClass(
         self.v3_devices_discovered = 0
         self.v3_local_credentials_returned = 0
         # kumocloud account init sets the self._url
-        pykumo.KumoCloudAccount.__init__(  # type: ignore[attr-defined]
-            self, *self.args
-        )
+        pykumo.KumoCloudAccount.__init__(self, *self.args)  # type: ignore[attr-defined]
         tc.ThermostatCommon.__init__(self)
 
         # integrate pykumo logger with supervisor logging system
@@ -427,9 +423,7 @@ class ThermostatClass(
                 # suppress INFO-level chatter from pykumo while still
                 # surfacing warnings and errors.
                 app_debug = getattr(util.log_msg, "debug", False)
-                pykumo_log_level = (
-                    logging.DEBUG if app_debug else logging.WARNING
-                )
+                pykumo_log_level = logging.DEBUG if app_debug else logging.WARNING
                 pykumo_logger.setLevel(pykumo_log_level)
 
                 # Prevent propagation to avoid duplicate messages
@@ -541,9 +535,7 @@ class ThermostatClass(
             None
         """
         cache = {
-            serial: {
-                field: device.get(field, "") for field in CREDENTIAL_CACHE_FIELDS
-            }
+            serial: {field: device.get(field, "") for field in CREDENTIAL_CACHE_FIELDS}
             for serial, device in devices.items()
             if device.get("password") and device.get("cryptoSerial")
         }
@@ -811,8 +803,7 @@ class ThermostatClass(
         self._units = units
         # store the v2-like cache structure pykumo expects for later reuse.
         zone_table = {
-            serial: dict(device, serial=serial)
-            for serial, device in devices.items()
+            serial: dict(device, serial=serial) for serial, device in devices.items()
         }
         self._kumo_dict = [{}, {}, {"children": [{"zoneTable": zone_table}]}]
         self._need_fetch = False
@@ -1160,8 +1151,7 @@ class ThermostatClass(
         """Extract zone table dictionary from nested raw metadata."""
         if raw_data is None:
             raise KeyError(
-                "Raw JSON data is None - likely authentication "
-                "or connection issue"
+                "Raw JSON data is None - likely authentication " "or connection issue"
             )
         if len(raw_data) <= 2:
             raise KeyError(
@@ -1297,13 +1287,9 @@ class ThermostatClass(
                 self.device_id.get_status()  # type: ignore[attr-defined]
             )
             # pylint: disable=protected-access
-            meta_data["sensors"] = (
-                self.device_id._sensors  # type: ignore[attr-defined]
-            )
+            meta_data["sensors"] = self.device_id._sensors  # type: ignore[attr-defined]
             # pylint: disable=protected-access
-            meta_data["profile"] = (
-                self.device_id._profile  # type: ignore[attr-defined]
-            )
+            meta_data["profile"] = self.device_id._profile  # type: ignore[attr-defined]
             if parameter is None:
                 return meta_data
             else:
@@ -1747,9 +1733,7 @@ class ThermostatZone(tc.ThermostatCommonZone):
             # object to avoid recreating PyKumo objects (and the associated
             # "Use default timeouts" / "Applied local address" log noise) on
             # every 60-second poll cycle.
-            if self.device_id is not None and hasattr(
-                self.device_id, "update_status"
-            ):
+            if self.device_id is not None and hasattr(self.device_id, "update_status"):
                 self.device_id.update_status()
 
 

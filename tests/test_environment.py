@@ -546,8 +546,7 @@ KEY4=value4=with=equals
         try:
             # Create a test module file
             with open(test_module_path, "w", encoding="utf-8") as f:
-                f.write(
-                    '''"""Test module for import reuse."""
+                f.write('''"""Test module for import reuse."""
 __version__ = "1.0.0"
 import_count = 0
 
@@ -555,8 +554,7 @@ def get_import_count():
     global import_count
     import_count += 1
     return import_count
-'''
-                )
+''')
 
             # First import should print warning
             mod1 = env.dynamic_module_import("test_reuse_module", path=test_dir)
@@ -675,9 +673,7 @@ def get_import_count():
             # Test with verbose=True
             with unittest.mock.patch("builtins.print") as mock_print:
                 # type: ignore on next line for protected member access
-                getattr(env, "_add_package_to_path")(
-                    test_pkg, verbose=True
-                )
+                getattr(env, "_add_package_to_path")(test_pkg, verbose=True)
 
                 # Should print twice - the adding message and the sys.path
                 self.assertEqual(mock_print.call_count, 2)

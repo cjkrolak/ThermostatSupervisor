@@ -131,8 +131,7 @@ class Test(utc.UnitTest):
                     with mock.patch.dict(
                         os.environ, modified_environ, clear=True
                     ), mock.patch(
-                        "src.environment._read_supervisor_env_file",
-                        return_value={}
+                        "src.environment._read_supervisor_env_file", return_value={}
                     ):
                         return_status, return_status_msg = eml.send_email_alert(
                             to_address=to_address,
@@ -174,10 +173,8 @@ class Test(utc.UnitTest):
 
             # mock the exception case
             # Capture loop variables as default args to avoid late binding
-            side_effect = (
-                lambda *_, exc=exception, args=exception_args, **__: (
-                    utc.mock_exception(exc, args)
-                )
+            side_effect = lambda *_, exc=exception, args=exception_args, **__: (
+                utc.mock_exception(exc, args)
             )
 
             # Mock SMTP_SSL and setup to reach the sendmail logic

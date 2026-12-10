@@ -17,7 +17,6 @@ from src import thermostat_api as api
 from src import utilities as util
 from src import weather
 
-
 DEGREE_SIGN = "\N{DEGREE SIGN}"
 
 connection_ok = True  # global flag for connection OK.
@@ -1018,9 +1017,7 @@ class ThermostatCommonZone:
         # do not switch directly between hot and cold modes
         if (
             self.current_mode in self.heat_modes and target_mode in self.cool_modes
-        ) or (
-            self.current_mode in self.cool_modes and target_mode in self.heat_modes
-        ):
+        ) or (self.current_mode in self.cool_modes and target_mode in self.heat_modes):
             util.log_msg(
                 f"WARNING: target mode={target_mode}, switching from "
                 f"{self.current_mode} to OFF_MODE to prevent damage to HVAC",
@@ -1503,9 +1500,7 @@ class ThermostatCommonZone:
         max_measurements = api.uip.get_user_inputs(
             api.uip.zone_name, api.input_flds.measurements
         )
-        max_loop_time_sec, loop_start_time = self._init_loop_timing(
-            max_measurements
-        )
+        max_loop_time_sec, loop_start_time = self._init_loop_timing(max_measurements)
 
         # poll thermostat settings
         while not api.uip.max_measurement_count_exceeded(measurement):
@@ -1752,9 +1747,7 @@ def print_select_data_from_all_zones(
         weather_display = None
         if has_weather_data:
             weather_display = (
-                weather.format_weather_display(zone_weather)
-                if zone_weather
-                else "N/A"
+                weather.format_weather_display(zone_weather) if zone_weather else "N/A"
             )
         rows.append(
             _build_zone_select_data_row(
@@ -1812,11 +1805,7 @@ def _get_zone_zip_code(thermostat_type: str, zone: int | str) -> str | None:
     """Return a zone's zip code, falling back to its thermostat default."""
     thermostat_config = api.SUPPORTED_THERMOSTATS.get(thermostat_type, {})
     config_module = next(
-        (
-            module
-            for module in api.config_modules
-            if module.ALIAS == thermostat_type
-        ),
+        (module for module in api.config_modules if module.ALIAS == thermostat_type),
         None,
     )
     zone_metadata = getattr(config_module, "metadata", {}).get(zone, {})

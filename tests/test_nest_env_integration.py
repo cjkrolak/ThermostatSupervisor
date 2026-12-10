@@ -5,6 +5,7 @@ Integration test for nest environment variable automation functionality.
 This test validates that the full initialization process works correctly
 with environment variable token cache automation.
 """
+
 import json
 import os
 import tempfile

@@ -34,6 +34,7 @@ jobs:
       - name: Build package
         run: python -m build
       - name: Publish package
+        if: github.event_name == 'release'
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
         with:
           user: __token__

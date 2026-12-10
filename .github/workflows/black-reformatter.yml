@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          token: ${{ secrets.THERMOSTATSUPERVISOR_PR }}
+          token: ${{ secrets.THERMOSTATSUPERVISOR_PR || github.token }}
           fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -22,18 +22,29 @@ jobs:
           python-version: 3.x
       - name: Install black with Jupyter support
         run: pip install "black[jupyter]"
+      - name: Check formatting on fork pull requests
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name != github.repository
+        run: black --check --diff --color .
       - name: Check Python files with black
+        if: >-
+          github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository
         run: |
-          black --check --diff --color .
-          BLACK_EXIT_CODE=$?
-          if [ $BLACK_EXIT_CODE -ne 0 ]; then
-            echo "formatted=true" >> $GITHUB_ENV
-          else
+          if black --check --diff --color .; then
             echo "formatted=false" >> $GITHUB_ENV
+          else
+            BLACK_EXIT_CODE=$?
+            if [ "$BLACK_EXIT_CODE" -ne 1 ]; then
+              exit "$BLACK_EXIT_CODE"
+            fi
+            echo "formatted=true" >> $GITHUB_ENV
           fi
-          exit $BLACK_EXIT_CODE
-        continue-on-error: true
       - name: Check Jupyter notebooks with black
+        if: >-
+          github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository
         run: |
           if find . -name "*.ipynb" -type f | head -1 | grep -q .; then
             echo "Found Jupyter notebooks, checking formatting..."
@@ -43,12 +54,18 @@ jobs:
           fi
         continue-on-error: true
       - name: Format Python files and Jupyter notebooks
-        if: env.formatted == 'true'
+        if: >-
+          env.formatted == 'true' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
         run: |
           black .
           black --include="\.ipynb$" .
       - name: Commit changes for non-develop branches
-        if: env.formatted == 'true' && github.ref != 'refs/heads/develop'
+        if: >-
+          env.formatted == 'true' && github.ref != 'refs/heads/develop' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
@@ -60,7 +77,10 @@ jobs:
             git push origin HEAD:${{ github.head_ref || github.ref_name }}
           fi
       - name: Create pull request for develop branch
-        if: env.formatted == 'true' && github.ref == 'refs/heads/develop'
+        if: >-
+          env.formatted == 'true' && github.ref == 'refs/heads/develop' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
         run: |
           BRANCH_NAME="black-format-${{ github.run_number }}"
           git checkout -b $BRANCH_NAME
