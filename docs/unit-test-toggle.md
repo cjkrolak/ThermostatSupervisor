@@ -34,14 +34,23 @@ When this variable is set to `true`, the GitHub Actions workflow will run unit t
 When this variable is set to `true`, the ADO trigger workflow will start the
 Azure DevOps pipeline.
 
-### Disable Unit Tests (Default)
+### Disable a Unit Test Workflow
 
-- Either don't set the `USE_GITHUB_UNIT_TESTS` or `USE_ADO_UNIT_TESTS`
-  variables, or
-- Set both variables to any value other than `true`
+Set its variable to `false`. Both variables must be explicitly set to
+`true` or `false`; an unset, empty, or invalid value fails the toggle check
+instead of silently disabling tests.
 
-When both variables are disabled or not set, no unit tests will run
-automatically.
+When both variables are `false`, no unit tests will run automatically.
+
+Fork pull requests can run GitHub unit tests without repository secrets.
+Coverage artifacts are uploaded, but the secret-backed gist and SonarQube
+dispatch are skipped. The gist API requires a personal access token; the
+repository's GitHub Actions token cannot create gists.
+
+Azure DevOps requires its own `AZURE_DEVOPS_PAT`, which GitHub does not expose
+to fork or Dependabot pull requests. If Azure tests are enabled and this
+secret is unavailable, the trigger fails rather than reporting a successful
+test run. A maintainer must arrange a trusted validation run.
 
 ## Unit Test Workflows
 
@@ -119,7 +128,8 @@ To verify which testing method is active:
    - If `USE_GITHUB_UNIT_TESTS=true`: GitHub Actions workflow will run
    - If `USE_ADO_UNIT_TESTS=true`: ADO trigger workflow will start the
      Azure Pipeline
-   - If both are not `true`: No unit tests will run automatically
+   - If both are `false`: No unit tests will run automatically
+   - If either value is missing or invalid: That toggle check fails
 
 Only one workflow should execute unit tests for any given PR.
 

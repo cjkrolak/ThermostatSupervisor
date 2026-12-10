@@ -17,7 +17,9 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
-          ref: ${{ github.head_ref }}
+          ref: >-
+            ${{ github.event.pull_request.head.repo.full_name == github.repository &&
+                github.head_ref || github.event.pull_request.head.sha }}
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -27,12 +29,21 @@ jobs:
           git fetch origin main:main
       - name: Check and increment version
         id: version_check
+        if: github.event.pull_request.head.repo.full_name == github.repository
         run: |
           python .github/scripts/version_increment.py \
             --init-file src/__init__.py \
             --commit
+      - name: Check version on fork pull requests
+        if: github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          python .github/scripts/version_increment.py \
+            --init-file src/__init__.py \
+            --dry-run
       - name: Push version increment
-        if: success()
+        if: >-
+          success() &&
+          github.event.pull_request.head.repo.full_name == github.repository
         run: |-
           # Check if there are any changes to push
           if git diff --quiet HEAD~1 HEAD; then
