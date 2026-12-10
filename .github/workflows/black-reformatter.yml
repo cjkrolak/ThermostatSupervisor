@@ -11,10 +11,12 @@ jobs:
   linter_name:
     name: runner / black
     runs-on: ubuntu-latest
+    env:
+      AUTO_FORMAT: ${{ secrets.THERMOSTATSUPERVISOR_PR != '' }}
     steps:
       - uses: actions/checkout@v7
         with:
-          token: ${{ secrets.THERMOSTATSUPERVISOR_PR }}
+          token: ${{ secrets.THERMOSTATSUPERVISOR_PR || github.token }}
           fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -24,15 +26,15 @@ jobs:
         run: pip install "black[jupyter]"
       - name: Check Python files with black
         run: |
-          black --check --diff --color .
-          BLACK_EXIT_CODE=$?
+          BLACK_EXIT_CODE=0
+          black --check --diff --color . || BLACK_EXIT_CODE=$?
           if [ $BLACK_EXIT_CODE -ne 0 ]; then
             echo "formatted=true" >> $GITHUB_ENV
           else
             echo "formatted=false" >> $GITHUB_ENV
           fi
           exit $BLACK_EXIT_CODE
-        continue-on-error: true
+        continue-on-error: ${{ env.AUTO_FORMAT == 'true' }}
       - name: Check Jupyter notebooks with black
         run: |
           if find . -name "*.ipynb" -type f | head -1 | grep -q .; then
@@ -41,14 +43,18 @@ jobs:
           else
             echo "No Jupyter notebooks found, skipping..."
           fi
-        continue-on-error: true
+        continue-on-error: ${{ env.AUTO_FORMAT == 'true' }}
       - name: Format Python files and Jupyter notebooks
-        if: env.formatted == 'true'
+        if: env.formatted == 'true' && env.AUTO_FORMAT == 'true'
         run: |
           black .
           black --include="\.ipynb$" .
       - name: Commit changes for non-develop branches
-        if: env.formatted == 'true' && github.ref != 'refs/heads/develop'
+        if: >-
+          env.formatted == 'true' && env.AUTO_FORMAT == 'true' &&
+          github.ref != 'refs/heads/develop'
+        env:
+          TARGET_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
@@ -57,10 +63,12 @@ jobs:
             echo "No changes to commit"
           else
             git commit -m ":art: Format Python code with psf/black"
-            git push origin HEAD:${{ github.head_ref || github.ref_name }}
+            git push origin "HEAD:$TARGET_BRANCH"
           fi
       - name: Create pull request for develop branch
-        if: env.formatted == 'true' && github.ref == 'refs/heads/develop'
+        if: >-
+          env.formatted == 'true' && env.AUTO_FORMAT == 'true' &&
+          github.ref == 'refs/heads/develop'
         run: |
           BRANCH_NAME="black-format-${{ github.run_number }}"
           git checkout -b $BRANCH_NAME
