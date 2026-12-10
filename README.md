@@ -63,8 +63,8 @@ docker run --rm -it --privileged --env-file 'envfile' 'username'/src:'tag' src.'
    application logs, including integrated pyhtcc logs in `honeywell_log.txt`.
 2. Retry and error summaries show the absolute path to `data/stdout_capture.txt`,
    which contains the full sanitized messages and tracebacks captured in
-   dual-stream mode. The capture file is rotated after 24 hours; application logs
-   are rotated when they exceed 1 MiB.
+   dual-stream mode. On the next write after more than 24 hours without updates,
+   the capture file is rotated; application logs rotate when they exceed 1 MiB.
 
 ## required environment variables:<br/>
 Environment variables required depend on the thermostat being used.<br/>
