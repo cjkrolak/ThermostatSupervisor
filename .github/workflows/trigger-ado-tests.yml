@@ -26,13 +26,16 @@ jobs:
     steps:
       - name: Check if ADO tests should run
         id: check
+        env:
+          USE_ADO_TESTS: ${{ vars.USE_ADO_UNIT_TESTS }}
         run: |
           # Check if repository variable USE_ADO_UNIT_TESTS is 'true'
-          # Use bash parameter expansion to default to 'false' if unset/empty
-          USE_ADO_TESTS="${{ vars.USE_ADO_UNIT_TESTS }}"
-          USE_ADO_TESTS="${USE_ADO_TESTS:-false}"
+          if [[ "${USE_ADO_TESTS}" != "true" &&
+                "${USE_ADO_TESTS}" != "false" ]]; then
+            echo "::error::Set USE_ADO_UNIT_TESTS to true or false"
+            exit 1
+          fi
           echo "Repository variable USE_ADO_UNIT_TESTS: '${USE_ADO_TESTS}'"
-          echo "Raw value from vars context: '${{ vars.USE_ADO_UNIT_TESTS }}'"
           if [[ "${USE_ADO_TESTS}" == "true" ]]; then
             echo "should-run=true" >> $GITHUB_OUTPUT
             echo "✅ ADO unit tests are ENABLED"
@@ -60,29 +63,9 @@ jobs:
           echo "🚀 Triggering Azure DevOps pipeline..."
           # Validate AZURE_DEVOPS_PAT is present
           if [ -z "${AZURE_DEVOPS_PAT}" ]; then
-            echo "⚠️ WARNING: AZURE_DEVOPS_PAT secret is not available"
-            echo ""
-            echo "This is expected for:"
-            echo "  • Dependabot pull requests"
-            echo "  • Pull requests from forks"
-            echo ""
-            echo "Azure DevOps pipeline will NOT be triggered."
-            echo "This is a GitHub Actions security feature to protect"
-            echo "secrets and is not an error."
-            echo ""
-            echo "If you need to trigger the ADO pipeline, please:"
-            echo "  1. Merge this PR first, or"
-            echo "  2. Push changes to a branch (not from Dependabot/fork)"
-            echo ""
-            echo "For repository maintainers only:"
-            echo "If the secret is genuinely missing, set it up at:"
-            echo "GitHub Settings > Secrets and variables > Actions"
-            echo "  • Secret name: AZURE_DEVOPS_PAT"
-            echo "  • Get token from: Azure DevOps > User Settings >"
-            echo "    Personal Access Tokens"
-            echo "  • Required scope: Build (Read & Execute)"
-            echo ""
-            exit 0
+            echo "::error::ADO tests enabled, but AZURE_DEVOPS_PAT is unavailable"
+            echo "Fork and Dependabot pull requests cannot access this secret."
+            exit 1
           fi
           echo "✅ AZURE_DEVOPS_PAT is configured"
           # Get PR information
