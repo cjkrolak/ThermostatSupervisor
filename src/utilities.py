@@ -219,9 +219,9 @@ def _write_dual_stream(msg: str, mode: int, filter_debug_msg: bool) -> None:
     """
     if (mode & DUAL_STREAM_LOG) and not filter_debug_msg:
         # Capture full message to stdout capture file
-        manage_stdout_capture_file(msg)
+        capture_succeeded = manage_stdout_capture_file(msg)
         # Print only summary/reduced message to console for certain verbose cases
-        if _is_verbose_retry_message(msg):
+        if capture_succeeded and _is_verbose_retry_message(msg):
             summary_msg = _create_summary_message(msg)
             print(summary_msg)
         else:
@@ -321,7 +321,7 @@ def _is_verbose_retry_message(msg):
     return any(indicator in msg for indicator in verbose_indicators)
 
 
-def _create_summary_message(msg):
+def _create_summary_message(msg: str) -> str:
     """
     Create a summary message for verbose retry errors.
 
@@ -330,14 +330,15 @@ def _create_summary_message(msg):
     returns:
         (str): summarized message for console output
     """
+    log_path = os.path.abspath(get_full_file_path(STDOUT_CAPTURE_FILE))
     if "WARNING: exception on trial" in msg:
         parts = msg.split()
         trial_num = _extract_token_after(parts, "trial", offset=1)
         trial_info = f" (trial {trial_num})" if trial_num else ""
-        return f"[Retry] Connection error{trial_info} - details in log file"
+        return f"[Retry] Connection error{trial_info} - details in log file: {log_path}"
 
     if "Traceback" in msg:
-        return "[Error] Exception occurred - full traceback in log file"
+        return f"[Error] Exception occurred - full traceback in log file: {log_path}"
 
     if "pyhtcc.pyhtcc.UnauthorizedError" in msg:
         return "[Auth] Authorization error - retrying..."
@@ -351,10 +352,13 @@ def _create_summary_message(msg):
         return f"[Retry] Waiting {delay_time}s before next attempt..."
 
     if "ERROR: exhausted" in msg and "retries" in msg:
-        return "[Error] All retry attempts failed - check log for details"
+        return f"[Error] All retry attempts failed - details in log file: {log_path}"
 
     if "<html" in msg or "<!DOCTYPE html" in msg:
-        return "[Response] HTML error response received - details in log file"
+        return (
+            "[Response] HTML error response received - "
+            f"details in log file: {log_path}"
+        )
 
     return _first_line_summary(msg)
 
@@ -367,10 +371,14 @@ def _extract_token_after(parts, marker, offset=1):
     return ""
 
 
-def _summarize_retry_progress(summary_text):
+def _summarize_retry_progress(summary_text: str) -> str:
     """Summarize execute_with_extended_retries progress lines."""
+    log_path = os.path.abspath(get_full_file_path(STDOUT_CAPTURE_FILE))
     if "starting" in summary_text:
-        return "[Retry] Starting retry sequence - progress tracked in log file"
+        return (
+            "[Retry] Starting retry sequence - "
+            f"progress tracked in log file: {log_path}"
+        )
     if "trial" in summary_text:
         parts = summary_text.split()
         trial_num = _extract_token_after(parts, "trial", offset=1)
@@ -378,9 +386,9 @@ def _summarize_retry_progress(summary_text):
         if trial_num and trial_total:
             return (
                 "[Retry] Progress "
-                f"{trial_num} of {trial_total} - details in log file"
+                f"{trial_num} of {trial_total} - details in log file: {log_path}"
             )
-    return "[Retry] Operation in progress - details in log file"
+    return f"[Retry] Operation in progress - details in log file: {log_path}"
 
 
 def _first_line_summary(summary_text):

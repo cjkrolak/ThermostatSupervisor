@@ -10,6 +10,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 # local imports
 from src import environment as env
@@ -31,6 +32,48 @@ class FileAndLoggingTests(utc.UnitTest):
         with redirect_stdout(stdout_buffer), redirect_stderr(stderr_buffer):
             callback()
         return stdout_buffer.getvalue(), stderr_buffer.getvalue()
+
+    def test_retry_summaries_point_to_full_capture(self) -> None:
+        """Summaries identify the file containing each full retry message."""
+        messages = [
+            "execute_with_extended_retries: starting operation",
+            "execute_with_extended_retries: trial 1 of 5",
+            "execute_with_extended_retries: trial 1",
+            "execute_with_extended_retries: other progress",
+            "WARNING: exception on trial 1",
+            "Traceback (most recent call last):\nexception details",
+            "ERROR: exhausted 5 retries during operation",
+            "<html>error details</html>",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(util, "FILE_PATH", directory):
+                capture_path = os.path.abspath(
+                    util.get_full_file_path(util.STDOUT_CAPTURE_FILE)
+                )
+                for message in messages:
+                    with self.subTest(message=message):
+                        stdout, _ = self._capture_streams(
+                            lambda message=message: util.log_msg(
+                                message, util.DUAL_STREAM_LOG
+                            )
+                        )
+                        self.assertIn(capture_path, stdout)
+                        with open(capture_path, encoding="utf-8") as capture:
+                            self.assertIn(message, capture.read())
+
+    def test_failed_capture_prints_full_message(self) -> None:
+        """A failed capture prints details rather than a misleading file reference."""
+        message = "Traceback (most recent call last):\nexception details"
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(util, "FILE_PATH", directory):
+                with patch.object(
+                    util, "manage_stdout_capture_file", return_value=False
+                ):
+                    stdout, _ = self._capture_streams(
+                        lambda: util.log_msg(message, util.DUAL_STREAM_LOG)
+                    )
+        self.assertIn(message, stdout)
+        self.assertNotIn("full traceback in log file", stdout)
 
     def test_log_msg_create_folder(self):
         """
