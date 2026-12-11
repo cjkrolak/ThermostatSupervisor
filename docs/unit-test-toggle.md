@@ -138,15 +138,14 @@ Configure each endpoint before enabling its tests:
   two-factor authentication is enabled.
 - Nest requires the credential and token variables listed above.
 
-For local runs, add the setting and the endpoint's credentials or address to
-the project-root `supervisor-env.txt`, or export them as environment variables.
-For example:
+For local runs, add the `ENABLE_*_TESTS` setting to the project-root
+`supervisor-env.txt`, or export it as an environment variable. Honeywell,
+KumoCloud, Kumo Local, and Nest read credentials and tokens from the process
+environment, not from `supervisor-env.txt`.
 
-```ini
-ENABLE_HONEYWELL_TESTS=true
-TCC_USERNAME=your_tcc_username
-TCC_PASSWORD=your_tcc_password
-```
+For example, run `export ENABLE_HONEYWELL_TESTS=true`,
+`export TCC_USERNAME=your_tcc_username`, and
+`export TCC_PASSWORD=your_tcc_password` before running the Honeywell tests.
 
 Then run the matching integration module, for example:
 
