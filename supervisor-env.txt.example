@@ -16,15 +16,19 @@ FLASK_LIMITER_STORAGE_URI=memory://
 # Honeywell thermostat credentials (if using):
 # TCC_USERNAME=your_tcc_username
 # TCC_PASSWORD=your_tcc_password
+# ENABLE_HONEYWELL_TESTS=true
 
 # KumoCloud credentials (if using):
 # KUMO_USERNAME=your_kumo_username
 # KUMO_PASSWORD=your_kumo_password
+# ENABLE_KUMOCLOUD_TESTS=true
+# ENABLE_KUMOLOCAL_TESTS=true
 
 # Blink camera credentials (if using):
 # BLINK_USERNAME=your_blink_username
 # BLINK_PASSWORD=your_blink_password
 # BLINK_2FA=123456
+# ENABLE_BLINK_TESTS=true
 
 # Nest API credentials (if using):
 # GCLOUD_CLIENT_ID=your_google_client_id
@@ -33,10 +37,21 @@ FLASK_LIMITER_STORAGE_URI=memory://
 # NEST_ACCESS_TOKEN=your_nest_access_token
 # NEST_REFRESH_TOKEN=your_nest_refresh_token
 # NEST_TOKEN_EXPIRES_IN=3600
+# ENABLE_NEST_TESTS=true
 
 # SHT31 sensor IP addresses (if using):
 # SHT31_REMOTE_IP_ADDRESS_0=192.168.1.100
 # SHT31_REMOTE_IP_ADDRESS_1=192.168.1.101
+# ENABLE_SHT31_TESTS=true
+
+# 3M50 thermostat integration tests:
+# ENABLE_MMM_TESTS=true
+
+# Physical integration tests are disabled unless explicitly enabled.
+# Set the switches above in this file or as environment variables (including
+# GitHub repository variables or Azure pipeline variables). This file takes
+# precedence over environment variables. Emulator tests remain enabled.
+# Physical tests may change device settings; use only devices you control.
 
 # OpenWeatherMap API Key
 # OPENWEATHER_API_KEY=your_api_key_here

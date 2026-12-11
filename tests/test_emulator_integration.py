@@ -201,6 +201,18 @@ class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
         self.setUpIntTest()
 
 
+class SuperviseDefaultArgumentsIntegrationTest(SuperviseIntegrationTest):
+    """Test supervision with the default emulator arguments."""
+
+    def setUpIntTest(self) -> None:
+        """Use the default emulator configuration for supervision."""
+        self.setup_common()
+        self.print_test_name()
+        self.unit_test_argv = utc.unit_test_emulator
+        self.mod = emulator
+        self.mod_config = emulator_config
+
+
 class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest):
     """
     Test performance of emulator.py.

@@ -98,7 +98,6 @@ class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest
         self.poll_interval_sec = 1  # delay between repeatability measurements
 
 
-@unittest.skipIf(not utc.ENABLE_BLINK_TESTS, "blink tests are disabled")
 class BlinkSpamMitigationTest(utc.UnitTest):
     """
     Test blink spam mitigation functionality.
