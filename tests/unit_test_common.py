@@ -34,6 +34,15 @@ def physical_tests_enabled(variable: str) -> bool:
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
+HONEYWELL_INTEGRATION_TESTS_DISABLED = "Honeywell integration tests are disabled"
+KUMOCLOUD_INTEGRATION_TESTS_DISABLED = "KumoCloud integration tests are disabled"
+KUMOLOCAL_INTEGRATION_TESTS_DISABLED = "Kumo Local integration tests are disabled"
+MMM_INTEGRATION_TESTS_DISABLED = "3M50 integration tests are disabled"
+SHT31_INTEGRATION_TESTS_DISABLED = "SHT31 integration tests are disabled"
+BLINK_INTEGRATION_TESTS_DISABLED = "Blink integration tests are disabled"
+NEST_INTEGRATION_TESTS_DISABLED = "Nest integration tests are disabled"
+
+
 # enable modes
 ENABLE_FUNCTIONAL_INTEGRATION_TESTS = True  # enable func int tests
 ENABLE_PERFORMANCE_INTEGRATION_TESTS = False  # enable performance int tests

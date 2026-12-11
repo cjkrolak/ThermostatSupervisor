@@ -39,7 +39,10 @@ class IntegrationTest(utc.IntegrationTest):
         self.mod_config = mmm_config
 
 
-@unittest.skipIf(not utc.ENABLE_MMM_TESTS, "mmm tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_MMM_TESTS,
+    utc.MMM_INTEGRATION_TESTS_DISABLED,
+)
 class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
     """
     Test functional performance of mmm.py.
@@ -104,7 +107,10 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
         print(f"Zone.get_zone_name({self.Thermostat.zone_name}) returned {result}")
 
 
-@unittest.skipIf(not utc.ENABLE_MMM_TESTS, "mmm tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_MMM_TESTS,
+    utc.MMM_INTEGRATION_TESTS_DISABLED,
+)
 class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
     """
     Test supervise functionality of mmm.py.
@@ -115,7 +121,10 @@ class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
         self.setUpIntTest()
 
 
-@unittest.skipIf(not utc.ENABLE_MMM_TESTS, "mmm tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_MMM_TESTS,
+    utc.MMM_INTEGRATION_TESTS_DISABLED,
+)
 class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest):
     """
     Test performance of mmm.py.

@@ -17,7 +17,7 @@ from tests import unit_test_common as utc
 
 @unittest.skipIf(
     not utc.ENABLE_HONEYWELL_TESTS,
-    "Honeywell tests are disabled",
+    utc.HONEYWELL_INTEGRATION_TESTS_DISABLED,
 )
 class IntegrationTest(utc.IntegrationTest):
     """
@@ -54,7 +54,7 @@ class IntegrationTest(utc.IntegrationTest):
 
 @unittest.skipIf(
     not utc.ENABLE_HONEYWELL_TESTS,
-    "Honeywell tests are disabled",
+    utc.HONEYWELL_INTEGRATION_TESTS_DISABLED,
 )
 class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
     """
@@ -72,7 +72,7 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
 
 @unittest.skipIf(
     not utc.ENABLE_HONEYWELL_TESTS,
-    "Honeywell tests are disabled",
+    utc.HONEYWELL_INTEGRATION_TESTS_DISABLED,
 )
 class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest):
     """

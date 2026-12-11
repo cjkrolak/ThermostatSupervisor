@@ -13,7 +13,10 @@ from src import utilities as util
 from tests import unit_test_common as utc
 
 
-@unittest.skipIf(not utc.ENABLE_BLINK_TESTS, "Blink camera tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_BLINK_TESTS,
+    utc.BLINK_INTEGRATION_TESTS_DISABLED,
+)
 class IntegrationTest(utc.IntegrationTest):
     """
     Test functions in blink.py.
@@ -51,7 +54,10 @@ class IntegrationTest(utc.IntegrationTest):
         self.mod_config = blink_config
 
 
-@unittest.skipIf(not utc.ENABLE_BLINK_TESTS, "Blink camera tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_BLINK_TESTS,
+    utc.BLINK_INTEGRATION_TESTS_DISABLED,
+)
 class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
     """
     Test functional performance of blink.py.
@@ -65,7 +71,10 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
         self.metadata_type = int  # type of raw value in metadata dict.
 
 
-@unittest.skipIf(not utc.ENABLE_BLINK_TESTS, "blink tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_BLINK_TESTS,
+    utc.BLINK_INTEGRATION_TESTS_DISABLED,
+)
 class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
     """
     Test supervise functionality of blink.py.
@@ -76,7 +85,10 @@ class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
         self.setUpIntTest()
 
 
-@unittest.skipIf(not utc.ENABLE_BLINK_TESTS, "blink tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_BLINK_TESTS,
+    utc.BLINK_INTEGRATION_TESTS_DISABLED,
+)
 class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest):
     """
     Test performance of blink.py.

@@ -24,7 +24,10 @@ from src import utilities as util
 from tests import unit_test_common as utc
 
 
-@unittest.skipIf(not utc.ENABLE_SHT31_TESTS, "sht31 tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_SHT31_TESTS,
+    utc.SHT31_INTEGRATION_TESTS_DISABLED,
+)
 @unittest.skipIf(
     env.is_azure_environment(), "this test not supported on Azure Pipelines"
 )
@@ -177,7 +180,10 @@ class IntegrationTest(utc.UnitTest):
         del Thermostat
 
 
-@unittest.skipIf(not utc.ENABLE_SHT31_TESTS, "sht31 tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_SHT31_TESTS,
+    utc.SHT31_INTEGRATION_TESTS_DISABLED,
+)
 @unittest.skipIf(
     not utc.ENABLE_FLASK_INTEGRATION_TESTS, "flask integration tests are disabled"
 )
