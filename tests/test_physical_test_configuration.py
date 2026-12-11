@@ -12,7 +12,6 @@ from unittest.mock import patch
 from src import environment as env
 from tests import unit_test_common as utc
 
-
 FLAGS = (
     "ENABLE_HONEYWELL_TESTS",
     "ENABLE_KUMOCLOUD_TESTS",
