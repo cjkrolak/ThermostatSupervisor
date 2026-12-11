@@ -745,11 +745,9 @@ class MiscTests(utc.UnitTest):
         """
         test_cases = [
             # [host_name, ip_address, expected_result]
-            [
-                "testwifi.here",
-                None,
-                not env.is_azure_environment(),
-            ],  # Google wifi router
+            # "testwifi.here" (Google wifi router) is excluded: some DNS
+            # resolvers (e.g. Azure DevOps) resolve unknown hosts to a
+            # parking IP, so the result is not site-agnostic.
             ["bogus_host", "192.168.86.145", False],  # bogus host
             ["bogus_host", None, False],  # bogus host without IP
             # ["dns.google", "8.8.8.8", True],  # should pass everywhere
