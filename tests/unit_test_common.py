@@ -27,22 +27,26 @@ from src import thermostat_common as tc
 from src import environment as env
 from src import utilities as util
 
+
+def physical_tests_enabled(variable: str) -> bool:
+    """Enable physical tests only for explicit truthy configuration values."""
+    value = env.get_env_variable(variable, default="false")["value"]
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
 # enable modes
 ENABLE_FUNCTIONAL_INTEGRATION_TESTS = True  # enable func int tests
 ENABLE_PERFORMANCE_INTEGRATION_TESTS = False  # enable performance int tests
 ENABLE_SUPERVISE_INTEGRATION_TESTS = True  # enable supervise int tests
 ENABLE_FLASK_INTEGRATION_TESTS = True  # enable flask int tests
-ENABLE_SITE1_TESTS = True  # site1 tests enabled
-ENABLE_SITE2_TESTS = True  # site2 tests enabled
-ENABLE_HONEYWELL_TESTS = ENABLE_SITE1_TESTS  # noqa: PLR0133
-ENABLE_KUMOLOCAL_TESTS = False  # noqa: PLR0133
-ENABLE_KUMOCLOUD_TESTS = ENABLE_SITE2_TESTS  # noqa: PLR0133
-ENABLE_MMM_TESTS = False  # noqa: PLR0133
+ENABLE_HONEYWELL_TESTS = physical_tests_enabled("ENABLE_HONEYWELL_TESTS")
+ENABLE_KUMOLOCAL_TESTS = physical_tests_enabled("ENABLE_KUMOLOCAL_TESTS")
+ENABLE_KUMOCLOUD_TESTS = physical_tests_enabled("ENABLE_KUMOCLOUD_TESTS")
+ENABLE_MMM_TESTS = physical_tests_enabled("ENABLE_MMM_TESTS")
 ENABLE_SHT31_UNIT_TESTS = True  # unit tests use mocks, no hardware required
-ENABLE_SHT31_TESTS = False  # noqa: PLR0133  # integration tests require hardware
-ENABLE_BLINK_TESTS = False  # Blink cameras, TODO #638
-# nest thermostats
-ENABLE_NEST_TESTS = False  # Nest thermostats, TODO #638
+ENABLE_SHT31_TESTS = physical_tests_enabled("ENABLE_SHT31_TESTS")
+ENABLE_BLINK_TESTS = physical_tests_enabled("ENABLE_BLINK_TESTS")
+ENABLE_NEST_TESTS = physical_tests_enabled("ENABLE_NEST_TESTS")
 
 # generic argv list for unit testing
 unit_test_emulator = emulator_config.argv

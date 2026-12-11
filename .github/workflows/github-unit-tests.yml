@@ -87,6 +87,19 @@ jobs:
           BLINK_USERNAME: ${{ secrets.BLINK_USERNAME }}
           BLINK_PASSWORD: ${{ secrets.BLINK_PASSWORD }}
           BLINK_2FA: ${{ secrets.BLINK_2FA }}
+          GCLOUD_CLIENT_ID: ${{ secrets.GCLOUD_CLIENT_ID }}
+          GCLOUD_CLIENT_SECRET: ${{ secrets.GCLOUD_CLIENT_SECRET }}
+          DAC_PROJECT_ID: ${{ secrets.DAC_PROJECT_ID }}
+          NEST_ACCESS_TOKEN: ${{ secrets.NEST_ACCESS_TOKEN }}
+          NEST_REFRESH_TOKEN: ${{ secrets.NEST_REFRESH_TOKEN }}
+          NEST_TOKEN_EXPIRES_IN: ${{ secrets.NEST_TOKEN_EXPIRES_IN }}
+          ENABLE_HONEYWELL_TESTS: ${{ vars.ENABLE_HONEYWELL_TESTS }}
+          ENABLE_KUMOCLOUD_TESTS: ${{ vars.ENABLE_KUMOCLOUD_TESTS }}
+          ENABLE_KUMOLOCAL_TESTS: ${{ vars.ENABLE_KUMOLOCAL_TESTS }}
+          ENABLE_MMM_TESTS: ${{ vars.ENABLE_MMM_TESTS }}
+          ENABLE_SHT31_TESTS: ${{ vars.ENABLE_SHT31_TESTS }}
+          ENABLE_BLINK_TESTS: ${{ vars.ENABLE_BLINK_TESTS }}
+          ENABLE_NEST_TESTS: ${{ vars.ENABLE_NEST_TESTS }}
         run: |
           # Run unit tests with coverage (matches Azure pipeline approach)
           python -m tests.unit_test_coverage
