@@ -47,22 +47,38 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
     def test_integration_skip_messages_are_standardized(self) -> None:
         """Physical integration classes use endpoint-specific skip messages."""
         cases = (
-            ("honeywell", "FunctionalIntegrationTest",
-             utc.HONEYWELL_INTEGRATION_TESTS_DISABLED),
-            ("kumocloud", "FunctionalIntegrationTest",
-             utc.KUMOCLOUD_INTEGRATION_TESTS_DISABLED),
-            ("kumolocal", "FunctionalIntegrationTest",
-             utc.KUMOLOCAL_INTEGRATION_TESTS_DISABLED),
-            ("mmm", "FunctionalIntegrationTest",
-             utc.MMM_INTEGRATION_TESTS_DISABLED),
-            ("sht31", "FunctionalIntegrationTest",
-             utc.SHT31_INTEGRATION_TESTS_DISABLED),
-            ("sht31_flask_server", "IntegrationTest",
-             utc.SHT31_INTEGRATION_TESTS_DISABLED),
-            ("blink", "FunctionalIntegrationTest",
-             utc.BLINK_INTEGRATION_TESTS_DISABLED),
-            ("nest", "FunctionalIntegrationTest",
-             utc.NEST_INTEGRATION_TESTS_DISABLED),
+            (
+                "honeywell",
+                "FunctionalIntegrationTest",
+                utc.HONEYWELL_INTEGRATION_TESTS_DISABLED,
+            ),
+            (
+                "kumocloud",
+                "FunctionalIntegrationTest",
+                utc.KUMOCLOUD_INTEGRATION_TESTS_DISABLED,
+            ),
+            (
+                "kumolocal",
+                "FunctionalIntegrationTest",
+                utc.KUMOLOCAL_INTEGRATION_TESTS_DISABLED,
+            ),
+            ("mmm", "FunctionalIntegrationTest", utc.MMM_INTEGRATION_TESTS_DISABLED),
+            (
+                "sht31",
+                "FunctionalIntegrationTest",
+                utc.SHT31_INTEGRATION_TESTS_DISABLED,
+            ),
+            (
+                "sht31_flask_server",
+                "IntegrationTest",
+                utc.SHT31_INTEGRATION_TESTS_DISABLED,
+            ),
+            (
+                "blink",
+                "FunctionalIntegrationTest",
+                utc.BLINK_INTEGRATION_TESTS_DISABLED,
+            ),
+            ("nest", "FunctionalIntegrationTest", utc.NEST_INTEGRATION_TESTS_DISABLED),
         )
         for module_name, class_name, expected_message in cases:
             with self.subTest(module=module_name):
@@ -70,9 +86,7 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
                     f"tests.test_{module_name}_integration"
                 )
                 test_class = getattr(module, class_name)
-                self.assertEqual(
-                    test_class.__unittest_skip_why__, expected_message
-                )
+                self.assertEqual(test_class.__unittest_skip_why__, expected_message)
 
     def test_file_precedence_and_environment_fallback(self) -> None:
         """Credential file settings take precedence over environment settings."""
