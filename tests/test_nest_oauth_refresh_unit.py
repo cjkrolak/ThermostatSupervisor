@@ -14,10 +14,10 @@ import unittest
 from unittest.mock import Mock, patch
 
 # third party imports
+import nest as nest_lib  # python-google-nest
 import oauthlib.oauth2.rfc6749.errors
 import requests
 from requests_oauthlib import OAuth2Session
-import nest as nest_lib  # python-google-nest
 
 # local imports
 from src import nest
@@ -235,7 +235,7 @@ class TestNestOAuthRefresh(utc.UnitTest):
         # Verify devices were returned from retry
         self.assertEqual(result, mock_devices)
 
-    def _make_refresh_response(self, status_code, body):
+    def _make_refresh_response(self, status_code: int, body: str) -> Mock:
         """
         Build a mock token refresh response.
 
@@ -252,7 +252,7 @@ class TestNestOAuthRefresh(utc.UnitTest):
         response.json.side_effect = lambda: json.loads(body)
         return response
 
-    def _make_minimal_thermostat(self, tstat_obj):
+    def _make_minimal_thermostat(self, tstat_obj: object) -> nest.ThermostatClass:
         """
         Create a minimal thermostat instance without network access.
 
@@ -270,7 +270,9 @@ class TestNestOAuthRefresh(utc.UnitTest):
         return thermostat
 
     @patch("src.nest.requests.post")
-    def test_get_device_data_reauthorizes_when_refresh_token_rejected(self, mock_post):
+    def test_get_device_data_reauthorizes_when_refresh_token_rejected(
+        self, mock_post: Mock
+    ) -> None:
         """
         Test re-authorization when the refresh token is expired or revoked.
 
@@ -299,7 +301,9 @@ class TestNestOAuthRefresh(utc.UnitTest):
         self.assertEqual(nest.ThermostatClass._shared_devices_cache, mock_devices)
 
     @patch("src.nest.requests.post")
-    def test_get_device_data_refresh_failure_not_reauthorized(self, mock_post):
+    def test_get_device_data_refresh_failure_not_reauthorized(
+        self, mock_post: Mock
+    ) -> None:
         """
         Test that other token refresh failures are raised unchanged.
 
@@ -333,7 +337,9 @@ class TestNestOAuthRefresh(utc.UnitTest):
                 self.assertEqual(mock_tstat_obj.get_devices.call_count, 1)
 
     @patch("src.nest.requests.post")
-    def test_rejected_refresh_token_prompts_with_nest_library(self, mock_post):
+    def test_rejected_refresh_token_prompts_with_nest_library(
+        self, mock_post: Mock
+    ) -> None:
         """
         Test the re-authorization prompt with a real python-google-nest client.
 
@@ -360,13 +366,13 @@ class TestNestOAuthRefresh(utc.UnitTest):
         api_response = Mock(status_code=200)
         api_response.json.return_value = {"devices": []}
 
-        def fake_request(session, *_args, **_kwargs):
+        def fake_request(session: OAuth2Session, *_args, **_kwargs) -> Mock:
             """Mimic oauthlib: an expired access token cannot be used."""
             if session.token.get("expires_at", 0) < time.time():
                 raise oauthlib.oauth2.rfc6749.errors.TokenExpiredError()
             return api_response
 
-        def fake_fetch_token(session, *_args, **_kwargs):
+        def fake_fetch_token(session: OAuth2Session, *_args, **_kwargs) -> dict:
             """Mimic fetch_token(): store and return the new token."""
             session.token = new_token
             return new_token
