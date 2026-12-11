@@ -1315,7 +1315,7 @@ class CumulativeTimeTrackingResult(unittest.TextTestResult):
     class.
     """
 
-    def __init__(self, stream, descriptions, verbosity):
+    def __init__(self, stream: Any, descriptions: bool, verbosity: int) -> None:
         """Initialize the cumulative time tracking result."""
         super().__init__(stream, descriptions, verbosity)
         self.suite_start_time = time.time()
@@ -1326,57 +1326,63 @@ class CumulativeTimeTrackingResult(unittest.TextTestResult):
         self.tests_passed = 0
         self.tests_failed = 0
         self.failed_tests = []
+        self.active_test = None
         self.central_tz = ZoneInfo("US/Central")
 
-    def startTest(self, test):
+    def startTest(self, test: Any) -> None:
         """Called when a test is about to run."""
         super().startTest(test)
+        self.active_test = test
         self.test_start_time = time.time()
 
-    def addSuccess(self, test):
+    def stopTest(self, test: Any) -> None:
+        """Report metrics once the whole test, including subtests, has finished."""
+        super().stopTest(test)
+        self.tests_completed += 1
+        self._record_test_completion(test)
+        self._print_cumulative_metrics(test)
+        self.active_test = None
+        self.test_start_time = None
+
+    def addSuccess(self, test: Any) -> None:
         """Called when a test passes."""
         super().addSuccess(test)
-        self.tests_completed += 1
         self.tests_passed += 1
-        self._record_test_completion(test)
-        self._print_cumulative_metrics(test)
 
-    def addError(self, test, err):
+    def addError(self, test: Any, err: Any) -> None:
         """Called when a test has an error."""
         super().addError(test, err)
-        self.tests_completed += 1
-        self.tests_failed += 1
-        # Extract error message from err tuple
-        error_msg = (
-            str(err[1])
-            if err and len(err) > 1 and err[1] is not None
-            else "Error occurred"
-        )
-        self.failed_tests.append({"name": str(test), "error": f"ERROR: {error_msg}"})
-        self._record_test_completion(test)
-        self._print_cumulative_metrics(test)
+        self._record_failure(test, err, "ERROR")
+        self._report_fixture_outcome(test)
 
-    def addFailure(self, test, err):
+    def addFailure(self, test: Any, err: Any) -> None:
         """Called when a test fails."""
         super().addFailure(test, err)
-        self.tests_completed += 1
-        self.tests_failed += 1
-        # Extract failure message from err tuple
-        error_msg = (
-            str(err[1])
-            if err and len(err) > 1 and err[1] is not None
-            else "Test failed"
-        )
-        self.failed_tests.append({"name": str(test), "error": f"FAIL: {error_msg}"})
-        self._record_test_completion(test)
-        self._print_cumulative_metrics(test)
+        self._record_failure(test, err, "FAIL")
+        self._report_fixture_outcome(test)
 
-    def addSkip(self, test, reason):
+    def addSubTest(self, test: Any, subtest: Any, err: Any) -> None:
+        """Record each failing subtest without counting it as a completed test."""
+        super().addSubTest(test, subtest, err)
+        if err is not None:
+            label = "FAIL" if issubclass(err[0], test.failureException) else "ERROR"
+            self._record_failure(subtest, err, label)
+
+    def _record_failure(self, test: Any, err: Any, label: str) -> None:
+        """Record one failure or error, including its test or subtest identity."""
+        self.tests_failed += 1
+        error_msg = str(err[1]) if err and err[1] is not None else "Test failed"
+        self.failed_tests.append({"name": str(test), "error": f"{label}: {error_msg}"})
+
+    def addSkip(self, test: Any, reason: str) -> None:
         """Called when a test is skipped."""
         super().addSkip(test, reason)
-        self.tests_completed += 1
-        self._record_test_completion(test)
-        self._print_cumulative_metrics(test)
+        self._report_fixture_outcome(test)
+
+    def _report_fixture_outcome(self, test: Any) -> None:
+        """Report class or module fixture outcomes that have no test lifecycle."""
+        if self.active_test is None:
+            self._print_cumulative_metrics(test)
 
     def _record_test_completion(self, test):
         """Record completion of a test for tracking."""
