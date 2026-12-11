@@ -8,6 +8,7 @@ reporting it in the select data table, without connecting to the blink server.
 
 # built-in imports
 import unittest
+from typing import Optional
 from unittest.mock import MagicMock, patch
 
 # local imports
@@ -31,7 +32,9 @@ def _make_camera(attributes: dict) -> MagicMock:
 class BlinkThermostatSignalsTest(utc.UnitTest):
     """Test blink.ThermostatClass.get_signals()."""
 
-    def _make_thermostat(self, homescreen=None, cameras=None):
+    def _make_thermostat(
+        self, homescreen: Optional[dict] = None, cameras: Optional[dict] = None
+    ) -> blink.ThermostatClass:
         """
         Create a ThermostatClass without authenticating to the blink server.
 
@@ -49,7 +52,7 @@ class BlinkThermostatSignalsTest(utc.UnitTest):
         thermostat.blink.cameras = cameras if cameras is not None else {}
         return thermostat
 
-    def test_signals_from_homescreen(self):
+    def test_signals_from_homescreen(self) -> None:
         """Verify all four signal values are read from the homescreen dict."""
         homescreen = {
             "cameras": [
@@ -67,7 +70,7 @@ class BlinkThermostatSignalsTest(utc.UnitTest):
             {"lfr": 5, "wifi": 4, "temp": 41, "battery": 3},
         )
 
-    def test_signals_for_mini_and_doorbell_devices(self):
+    def test_signals_for_mini_and_doorbell_devices(self) -> None:
         """Verify devices in the owls and doorbells lists are found."""
         for device_key in ("owls", "doorbells"):
             with self.subTest(device_key=device_key):
@@ -91,7 +94,7 @@ class BlinkThermostatSignalsTest(utc.UnitTest):
                     {"lfr": 2, "wifi": 3, "temp": 70, "battery": 2},
                 )
 
-    def test_signals_fall_back_to_camera_attributes(self):
+    def test_signals_fall_back_to_camera_attributes(self) -> None:
         """
         Verify camera attributes are used when the homescreen lacks the device.
 
@@ -115,7 +118,7 @@ class BlinkThermostatSignalsTest(utc.UnitTest):
             {"lfr": 4, "wifi": None, "temp": 38, "battery": 1},
         )
 
-    def test_partial_homescreen_signals_are_completed(self):
+    def test_partial_homescreen_signals_are_completed(self) -> None:
         """Verify values missing from the homescreen dict use attributes."""
         homescreen = {"cameras": [{"name": ZONE_0_NAME, "signals": {"wifi": 5}}]}
         camera = _make_camera(
@@ -134,7 +137,7 @@ class BlinkThermostatSignalsTest(utc.UnitTest):
             {"lfr": 3, "wifi": 5, "temp": 55, "battery": 3},
         )
 
-    def test_no_signal_data_available(self):
+    def test_no_signal_data_available(self) -> None:
         """Verify missing or malformed data returns None for every value."""
         expected = dict.fromkeys(tc.SIGNAL_KEYS)
         test_cases = [
@@ -150,7 +153,7 @@ class BlinkThermostatSignalsTest(utc.UnitTest):
                 thermostat = self._make_thermostat(homescreen=homescreen)
                 self.assertEqual(thermostat.get_signals(), expected)
 
-    def test_signals_for_requested_zone(self):
+    def test_signals_for_requested_zone(self) -> None:
         """Verify the zone argument selects the device by its zone name."""
         homescreen = {
             "cameras": [
@@ -168,7 +171,7 @@ class BlinkThermostatSignalsTest(utc.UnitTest):
 class BlinkZoneSignalsTest(utc.UnitTest):
     """Test blink.ThermostatZone.get_signals()."""
 
-    def test_zone_get_signals_delegates_to_thermostat(self):
+    def test_zone_get_signals_delegates_to_thermostat(self) -> None:
         """Verify the zone returns the signal data for its own zone number."""
         mock_thermostat = MagicMock()
         mock_thermostat.zone_number = 1
@@ -182,7 +185,7 @@ class BlinkZoneSignalsTest(utc.UnitTest):
         self.assertEqual(zone.get_signals(), signals)
         mock_thermostat.get_signals.assert_called_once_with(zone=1)
 
-    def test_common_zone_has_no_signals(self):
+    def test_common_zone_has_no_signals(self) -> None:
         """Verify thermostat types without signal data return an empty dict."""
         self.assertEqual(tc.ThermostatCommonZone.get_signals(MagicMock()), {})
 
@@ -190,14 +193,14 @@ class BlinkZoneSignalsTest(utc.UnitTest):
 class SignalsDisplayTest(utc.UnitTest):
     """Test thermostat_common.get_signals_display()."""
 
-    def test_full_signals_display(self):
+    def test_full_signals_display(self) -> None:
         """Verify all signal values are displayed with their scales."""
         self.assertEqual(
             tc.get_signals_display({"lfr": 5, "wifi": 4, "temp": 41, "battery": 3}),
             f"LFR 5/5, Wi-Fi 4/5, temp 41 {tc.DEGREE_SIGN}F, battery 3/3 (ok)",
         )
 
-    def test_battery_level_labels(self):
+    def test_battery_level_labels(self) -> None:
         """Verify each battery health level is labeled per the blink API."""
         test_cases = [
             (3, "3/3 (ok)"),
@@ -214,7 +217,7 @@ class SignalsDisplayTest(utc.UnitTest):
                     f"battery level {level} displayed as '{display}'",
                 )
 
-    def test_partial_signals_display(self):
+    def test_partial_signals_display(self) -> None:
         """Verify missing values are shown as N/A without hiding the others."""
         self.assertEqual(
             tc.get_signals_display(
@@ -223,7 +226,7 @@ class SignalsDisplayTest(utc.UnitTest):
             f"LFR 3/5, Wi-Fi N/A, temp 70.5 {tc.DEGREE_SIGN}F, battery N/A",
         )
 
-    def test_no_signals_display(self):
+    def test_no_signals_display(self) -> None:
         """Verify N/A is displayed when there is no usable signal data."""
         test_cases = [
             None,
@@ -239,7 +242,7 @@ class SignalsDisplayTest(utc.UnitTest):
 class SelectDataSignalsTest(utc.UnitTest):
     """Test the signals column of print_select_data_from_all_zones()."""
 
-    def _print_table(self, zone_obj, **kwargs):
+    def _print_table(self, zone_obj: MagicMock, **kwargs: bool) -> list:
         """
         Print the select data table for one mocked zone.
 
@@ -285,7 +288,7 @@ class SelectDataSignalsTest(utc.UnitTest):
         }
         return zone_obj
 
-    def test_signals_column_between_battery_and_weather(self):
+    def test_signals_column_between_battery_and_weather(self) -> None:
         """Verify the Signals column is shown after Battery, before weather."""
         zone_obj = self._make_zone()
 
@@ -313,7 +316,7 @@ class SelectDataSignalsTest(utc.UnitTest):
         )
         self.assertEqual(row[6], "30 F")
 
-    def test_signals_column_disabled_by_default(self):
+    def test_signals_column_disabled_by_default(self) -> None:
         """Verify signal data is not queried unless requested."""
         zone_obj = self._make_zone()
 
