@@ -9,7 +9,7 @@ import pprint
 import sys
 import time
 import traceback
-from typing import Optional
+from typing import Optional, Union
 
 # third-party imports
 from aiohttp import ClientSession, TraceConfig
@@ -1513,7 +1513,9 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             # Single attempt without retry
             return _get_metadata_internal()
 
-    def get_signals(self, zone=None) -> dict[str, Optional[float]]:
+    def get_signals(
+        self, zone: Optional[Union[int, str]] = None
+    ) -> dict[str, Optional[float]]:
         """
         Return the camera "signals" data for a zone.
 
@@ -1528,7 +1530,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         the blink server.
 
         inputs:
-            zone(int): zone number, defaults to this thermostat's zone.
+            zone(int, str): zone number, defaults to this thermostat's zone.
         returns:
             (dict): signal values keyed by tc.SIGNAL_KEYS, None if a value
                     is not available.
