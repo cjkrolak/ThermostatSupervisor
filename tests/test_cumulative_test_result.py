@@ -116,9 +116,9 @@ class CumulativeTestResultTest(unittest.TestCase):
         with redirect_stdout(output), patch.object(
             utc._thread_locals, "use_runner_metrics", create=True
         ):
-            result = utc.CumulativeTimeTestRunner(
-                stream=StringIO(), failfast=True
-            ).run(suite)
+            result = utc.CumulativeTimeTestRunner(stream=StringIO(), failfast=True).run(
+                suite
+            )
 
         self.assertEqual(result.tests_completed, 1)
         self.assertEqual(result.tests_failed, 1)
