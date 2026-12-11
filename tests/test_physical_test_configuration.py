@@ -1,7 +1,6 @@
 """Tests for physical integration test opt-in configuration."""
 
 import json
-import importlib
 import os
 from pathlib import Path
 import subprocess
@@ -45,48 +44,81 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
                 self.assertEqual(utc.physical_tests_enabled(FLAGS[0]), expected)
 
     def test_integration_skip_messages_are_standardized(self) -> None:
-        """Physical integration classes use endpoint-specific skip messages."""
+        """Check disabled-device reasons independently of the caller's settings."""
         cases = (
             (
                 "honeywell",
                 "FunctionalIntegrationTest",
-                utc.HONEYWELL_INTEGRATION_TESTS_DISABLED,
+                "Honeywell integration tests are disabled",
             ),
             (
                 "kumocloud",
                 "FunctionalIntegrationTest",
-                utc.KUMOCLOUD_INTEGRATION_TESTS_DISABLED,
+                "KumoCloud integration tests are disabled",
             ),
             (
                 "kumolocal",
                 "FunctionalIntegrationTest",
-                utc.KUMOLOCAL_INTEGRATION_TESTS_DISABLED,
+                "Kumo Local integration tests are disabled",
             ),
-            ("mmm", "FunctionalIntegrationTest", utc.MMM_INTEGRATION_TESTS_DISABLED),
+            ("mmm", "FunctionalIntegrationTest", "3M50 integration tests are disabled"),
             (
                 "sht31",
                 "FunctionalIntegrationTest",
-                utc.SHT31_INTEGRATION_TESTS_DISABLED,
+                "SHT31 integration tests are disabled",
             ),
             (
                 "sht31_flask_server",
                 "IntegrationTest",
-                utc.SHT31_INTEGRATION_TESTS_DISABLED,
+                "SHT31 integration tests are disabled",
+            ),
+            (
+                "sht31_flask_server",
+                "TestSht31FlaskClientAzure",
+                "SHT31 integration tests are disabled",
             ),
             (
                 "blink",
                 "FunctionalIntegrationTest",
-                utc.BLINK_INTEGRATION_TESTS_DISABLED,
+                "Blink integration tests are disabled",
             ),
-            ("nest", "FunctionalIntegrationTest", utc.NEST_INTEGRATION_TESTS_DISABLED),
+            (
+                "nest",
+                "FunctionalIntegrationTest",
+                "Nest integration tests are disabled",
+            ),
         )
-        for module_name, class_name, expected_message in cases:
-            with self.subTest(module=module_name):
-                module = importlib.import_module(
-                    f"tests.test_{module_name}_integration"
-                )
-                test_class = getattr(module, class_name)
-                self.assertEqual(test_class.__unittest_skip_why__, expected_message)
+        code = (
+            "import importlib, json, sys; from unittest.mock import patch; "
+            "from tests import unit_test_common as utc; "
+            f"patch.multiple(utc, **dict.fromkeys({FLAGS!r}, False)).start(); "
+            "patch('src.environment.is_azure_environment', "
+            "return_value=sys.argv[1] == 'azure').start(); "
+            f"cases = {cases!r}; "
+            "classes = [getattr(importlib.import_module("
+            "'tests.test_' + name + '_integration'), cls) "
+            "for name, cls, _ in cases]; "
+            "print(json.dumps([getattr(c, '__unittest_skip_why__', None) "
+            "for c in classes]))"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            child_env = os.environ.copy()
+            child_env.update(dict.fromkeys(FLAGS, "true"))
+            child_env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
+            with open(os.path.join(directory, "supervisor-env.txt"), "w"):
+                pass
+            for platform in ("local", "azure"):
+                with self.subTest(platform=platform):
+                    result = subprocess.run(
+                        [sys.executable, "-c", code, platform],
+                        cwd=directory,
+                        env=child_env,
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                    )
+                    reasons = json.loads(result.stdout.strip().splitlines()[-1])
+                    self.assertEqual(reasons, [case[2] for case in cases])
 
     def test_file_precedence_and_environment_fallback(self) -> None:
         """Credential file settings take precedence over environment settings."""
