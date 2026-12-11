@@ -39,7 +39,10 @@ class IntegrationTest(utc.IntegrationTest):
         self.mod_config = nest_config
 
 
-@unittest.skipIf(not utc.ENABLE_NEST_TESTS, "nest tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_NEST_TESTS,
+    utc.NEST_INTEGRATION_TESTS_DISABLED,
+)
 class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
     """
     Test functional performance of nest.py.
@@ -54,7 +57,10 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
         self.metadata_type = str
 
 
-@unittest.skipIf(not utc.ENABLE_NEST_TESTS, "nest tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_NEST_TESTS,
+    utc.NEST_INTEGRATION_TESTS_DISABLED,
+)
 class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
     """
     Test supervise functionality of nest.py.
@@ -65,7 +71,10 @@ class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
         self.setUpIntTest()
 
 
-@unittest.skipIf(not utc.ENABLE_NEST_TESTS, "nest tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_NEST_TESTS,
+    utc.NEST_INTEGRATION_TESTS_DISABLED,
+)
 class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest):
     """
     Test performance of nest.py.

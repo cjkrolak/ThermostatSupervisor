@@ -27,22 +27,35 @@ from src import thermostat_common as tc
 from src import environment as env
 from src import utilities as util
 
+
+def physical_tests_enabled(variable: str) -> bool:
+    """Enable physical tests only for explicit truthy configuration values."""
+    value = env.get_env_variable(variable, default="false")["value"]
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+HONEYWELL_INTEGRATION_TESTS_DISABLED = "Honeywell integration tests are disabled"
+KUMOCLOUD_INTEGRATION_TESTS_DISABLED = "KumoCloud integration tests are disabled"
+KUMOLOCAL_INTEGRATION_TESTS_DISABLED = "Kumo Local integration tests are disabled"
+MMM_INTEGRATION_TESTS_DISABLED = "3M50 integration tests are disabled"
+SHT31_INTEGRATION_TESTS_DISABLED = "SHT31 integration tests are disabled"
+BLINK_INTEGRATION_TESTS_DISABLED = "Blink integration tests are disabled"
+NEST_INTEGRATION_TESTS_DISABLED = "Nest integration tests are disabled"
+
+
 # enable modes
 ENABLE_FUNCTIONAL_INTEGRATION_TESTS = True  # enable func int tests
 ENABLE_PERFORMANCE_INTEGRATION_TESTS = False  # enable performance int tests
 ENABLE_SUPERVISE_INTEGRATION_TESTS = True  # enable supervise int tests
 ENABLE_FLASK_INTEGRATION_TESTS = True  # enable flask int tests
-ENABLE_SITE1_TESTS = True  # site1 tests enabled
-ENABLE_SITE2_TESTS = True  # site2 tests enabled
-ENABLE_HONEYWELL_TESTS = ENABLE_SITE1_TESTS  # noqa: PLR0133
-ENABLE_KUMOLOCAL_TESTS = False  # noqa: PLR0133
-ENABLE_KUMOCLOUD_TESTS = ENABLE_SITE2_TESTS  # noqa: PLR0133
-ENABLE_MMM_TESTS = False  # noqa: PLR0133
+ENABLE_HONEYWELL_TESTS = physical_tests_enabled("ENABLE_HONEYWELL_TESTS")
+ENABLE_KUMOLOCAL_TESTS = physical_tests_enabled("ENABLE_KUMOLOCAL_TESTS")
+ENABLE_KUMOCLOUD_TESTS = physical_tests_enabled("ENABLE_KUMOCLOUD_TESTS")
+ENABLE_MMM_TESTS = physical_tests_enabled("ENABLE_MMM_TESTS")
 ENABLE_SHT31_UNIT_TESTS = True  # unit tests use mocks, no hardware required
-ENABLE_SHT31_TESTS = False  # noqa: PLR0133  # integration tests require hardware
-ENABLE_BLINK_TESTS = False  # Blink cameras, TODO #638
-# nest thermostats
-ENABLE_NEST_TESTS = False  # Nest thermostats, TODO #638
+ENABLE_SHT31_TESTS = physical_tests_enabled("ENABLE_SHT31_TESTS")
+ENABLE_BLINK_TESTS = physical_tests_enabled("ENABLE_BLINK_TESTS")
+ENABLE_NEST_TESTS = physical_tests_enabled("ENABLE_NEST_TESTS")
 
 # generic argv list for unit testing
 unit_test_emulator = emulator_config.argv

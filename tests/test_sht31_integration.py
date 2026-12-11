@@ -14,7 +14,10 @@ from src import utilities as util
 from tests import unit_test_common as utc
 
 
-@unittest.skipIf(not utc.ENABLE_SHT31_TESTS, "sht31 tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_SHT31_TESTS,
+    utc.SHT31_INTEGRATION_TESTS_DISABLED,
+)
 class IntegrationTest(utc.IntegrationTest):
     """
     Test functions in sht31.py.
@@ -59,7 +62,10 @@ class IntegrationTest(utc.IntegrationTest):
         self.mod_config = sht31_config
 
 
-@unittest.skipIf(not utc.ENABLE_SHT31_TESTS, "sht31 tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_SHT31_TESTS,
+    utc.SHT31_INTEGRATION_TESTS_DISABLED,
+)
 class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
     """
     Test functional performance of sht31.py.
@@ -73,7 +79,10 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
         self.metadata_type = float
 
 
-@unittest.skipIf(not utc.ENABLE_SHT31_TESTS, "sht31 tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_SHT31_TESTS,
+    utc.SHT31_INTEGRATION_TESTS_DISABLED,
+)
 class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
     """
     Test supervise functionality of sht31.py.
@@ -84,7 +93,10 @@ class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
         self.setUpIntTest()
 
 
-@unittest.skipIf(not utc.ENABLE_SHT31_TESTS, "sht31 tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_SHT31_TESTS,
+    utc.SHT31_INTEGRATION_TESTS_DISABLED,
+)
 class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest):
     """
     Test performance of sht31.py.
