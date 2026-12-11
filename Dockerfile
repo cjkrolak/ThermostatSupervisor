@@ -1,5 +1,5 @@
 # set python image with digest for security
-FROM python:3.16.0a2-slim
+FROM python:3.15.3-slim
 
 # Security labels
 LABEL security.non-root="true" \
@@ -16,6 +16,7 @@ RUN apt-get update && apt-get install -y ca-certificates
 RUN apt-get install -y \
     tzdata \
     gcc \
+    libffi-dev \
     python3-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
@@ -32,10 +33,10 @@ RUN pip list
 # CVE-2025-8194 mitigation: Temporary SSL workaround for build environment
 # Production deployments should use proper SSL certificate validation
 COPY requirements.txt requirements.txt
-RUN pip install -r requirements.txt --trusted-host pypi.org --trusted-host pypi.python.org --trusted-host files.pythonhosted.org || true
+RUN pip install -r requirements.txt --trusted-host pypi.org --trusted-host pypi.python.org --trusted-host files.pythonhosted.org
 
 # remove build tools to minimize image size and attack surface
-RUN apt-get remove -y gcc python3-dev && apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+RUN apt-get remove -y gcc libffi-dev python3-dev && apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # create non-root user for security
 RUN groupadd -r thermostat && useradd -r -g thermostat -d /usr/src/app -s /sbin/nologin -c "Thermostat user" thermostat

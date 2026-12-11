@@ -2,7 +2,7 @@
 # This version addresses Docker security vulnerabilities
 
 # Use specific Python version for reproducibility
-FROM python:3.16.0a2-slim@sha256:62de2628c6fb67671f1c6753e2227b2d65f0eef87bb59f14e09257acd44390c6
+FROM python:3.15.3-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 
 # Security: Add labels for tracking
 LABEL maintainer="ThermostatSupervisor" \
@@ -27,6 +27,7 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends \
     tzdata \
     gcc \
+    libffi-dev \
     python3-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
@@ -46,11 +47,10 @@ COPY requirements.txt requirements.txt
 
 # Security: Install Python packages with proper SSL handling
 # CVE-2025-8194 mitigation: Handle SSL certificate validation properly
-RUN pip install -r requirements.txt --trusted-host pypi.org --trusted-host pypi.python.org --trusted-host files.pythonhosted.org || \
-    echo "Note: Package installation may require SSL certificate fixes in production"
+RUN pip install -r requirements.txt --trusted-host pypi.org --trusted-host pypi.python.org --trusted-host files.pythonhosted.org
 
 # Security: Remove build tools to minimize attack surface
-RUN apt-get remove -y gcc python3-dev && \
+RUN apt-get remove -y gcc libffi-dev python3-dev && \
     apt-get autoremove -y && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
