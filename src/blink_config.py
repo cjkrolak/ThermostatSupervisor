@@ -16,6 +16,16 @@ API_WIFI_STRENGTH = "wifi_strength"
 API_BATTERY_VOLTAGE = "battery_voltage"
 API_BATTERY_STATUS = "battery"
 
+# camera "signals" data: the homescreen response reports a "signals" dict per
+# device with lfr (sync module signal, 1-5), wifi (1-5), temp (°F) and battery
+# (0-3) values.  blinkpy maps all but wifi onto the camera attributes below,
+# which are used when the homescreen data is unavailable.
+API_SIGNALS = "signals"
+HOMESCREEN_DEVICE_KEYS = ("cameras", "owls", "doorbells")
+API_SYNC_SIGNAL_STRENGTH = "sync_signal_strength"  # signals lfr
+API_BATTERY_LEVEL = "battery_level"  # signals battery
+API_TEMPF_RAW = "temperature"  # signals temp
+
 
 # all environment variables specific to this thermostat type
 env_variables = {
