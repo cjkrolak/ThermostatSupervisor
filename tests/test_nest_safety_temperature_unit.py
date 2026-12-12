@@ -6,8 +6,11 @@ This test validates the get_safety_temperature() method implementation
 without requiring actual nest hardware connection.
 """
 
+# built-in imports
 import unittest
 from unittest.mock import Mock
+
+# third-party imports
 
 # local imports
 from src import nest_config

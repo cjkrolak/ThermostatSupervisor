@@ -1,6 +1,7 @@
 """Environment variable handling."""
 
 # built-in libraries
+# built-in imports
 import importlib.util
 import io
 import os
@@ -9,18 +10,20 @@ import socket
 import sys
 import traceback
 
+# third-party imports
 # third party libraries
 import psutil
 
 # local imports
-from src import utilities as util
-
 # thermostat config files
-from src import honeywell_config
-from src import kumolocal_config
-from src import mmm_config
-from src import nest_config
-from src import sht31_config
+from src import (
+    honeywell_config,
+    kumolocal_config,
+    mmm_config,
+    nest_config,
+    sht31_config,
+)
+from src import utilities as util
 
 MIN_PYTHON_MAJOR_VERSION = 3  # minimum python major version required
 MIN_PYTHON_MINOR_VERSION = 7  # minimum python minor version required

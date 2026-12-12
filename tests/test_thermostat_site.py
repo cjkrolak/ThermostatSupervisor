@@ -8,6 +8,8 @@ import threading
 import unittest
 from unittest.mock import patch
 
+# third-party imports
+
 # local imports
 from src import site_config
 from src import thermostat_site as ts

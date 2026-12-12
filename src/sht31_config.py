@@ -3,6 +3,8 @@ SHT31 config file.
 """
 
 # built-in imports
+
+# third-party imports
 import munch
 
 # local imports

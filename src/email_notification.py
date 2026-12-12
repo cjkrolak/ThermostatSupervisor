@@ -8,12 +8,16 @@ dependencies:
 """
 
 # built-in libraries
-from email.mime.text import MIMEText
+# built-in imports
 import smtplib
 import socket
 import sys
 import traceback
+from email.mime.text import MIMEText
 
+# third-party imports
+
+# local imports
 # local libraries
 from src import environment as env
 from src import utilities as util

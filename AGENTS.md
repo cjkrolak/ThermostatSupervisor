@@ -38,6 +38,11 @@ This project is a **Thermostat Supervisor** application that:
 
 ### Code Style and Formatting
 - Follow the <a href="https://peps.python.org/pep-0008/">PEP 8</a> style guide for Python.
+- Group Python imports into these three sections, in this order:
+  `# built-in imports`, `# third-party imports`, and `# local imports`.
+  Keep all three section headers in every Python file, including empty
+  sections, and sort imports alphabetically within each section. Keep
+  `__future__` imports before these sections.
 - Maintain proper indentation (use 4 spaces for each level of indentation).
 - **Ensure lines do not exceed 88 characters** (as configured in setup.cfg for 
   black compatibility).
@@ -215,6 +220,17 @@ This project is a **Thermostat Supervisor** application that:
 - Strive to maintain or improve overall project coverage with each change.
 
 ### Unit Test Requirements and Failure Handling
+- Place Python unittest modules in `tests/` with names beginning `test_`.
+- Define test cases as `unittest.TestCase` subclasses with `test_` methods.
+- End each Python test module with this exact guard so it can also run as
+  `python -m tests.test_name`:
+  ```python
+  if __name__ == "__main__":
+      util.log_msg.debug = True  # type: ignore[attr-defined]
+      unittest.main(verbosity=2)
+  ```
+  Import `src.utilities` as `util` in each test module.
+  Test helpers and the Playwright suite are not Python unittest modules.
 - **MANDATORY**: All unit tests MUST pass before committing code changes.
 - **ALWAYS run unit tests** using `python -m unittest <test_module>` or `python -m tests.unit_test_coverage` to verify functionality.
 - **AUTOMATIC FAILURE ANALYSIS**: When unit tests fail, automatically analyze and fix test failures:

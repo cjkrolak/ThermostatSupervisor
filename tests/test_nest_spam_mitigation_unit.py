@@ -9,9 +9,10 @@ to prevent triggering Nest's rate limiting.
 import unittest
 from unittest.mock import MagicMock, patch
 
+# third-party imports
+
 # local imports
-from src import nest
-from src import nest_config
+from src import nest, nest_config
 from src import utilities as util
 from tests import unit_test_common as utc
 

@@ -7,10 +7,13 @@ support.
 """
 
 # built-ins
-from datetime import datetime
+# built-in imports
 import threading
 import time
+from datetime import datetime
 from typing import Dict, Optional
+
+# third-party imports
 
 # local imports
 from src import site_config

@@ -1,10 +1,15 @@
 """Test module to verify duplicate STDOUT message fixes."""
 
+# built-in imports
 import os
-import sys
 import shutil
+import sys
 import unittest
 from io import StringIO
+
+# third-party imports
+
+# local imports
 
 # Add the project to path if needed  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

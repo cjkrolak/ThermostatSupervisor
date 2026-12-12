@@ -17,7 +17,7 @@ import os
 import threading
 import time
 
-# third party imports
+# third-party imports
 import requests
 
 # local imports

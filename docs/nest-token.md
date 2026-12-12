@@ -155,5 +155,9 @@ export NEST_TOKEN_EXPIRES_IN=3600
 - If you are repeatedly prompted to authorize:
   - Confirm `token_cache.json` exists where you start the process.
   - Confirm the OAuth client redirect URI matches the callback URL you paste.
-  - If the refresh token was revoked, delete `token_cache.json` and rerun
-    Option A.
+- If the refresh token has expired or was revoked (the token refresh fails
+  with `invalid_grant`), the Nest module prints the authorization URL and
+  prompts for the callback URL, the same as Option A step 3. Run it from an
+  interactive terminal (for example `python -m src.nest nest 0`) to complete
+  the prompt; the new token is saved to `token_cache.json`. Deleting
+  `token_cache.json` and rerunning Option A also works.

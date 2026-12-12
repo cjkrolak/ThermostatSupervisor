@@ -8,10 +8,15 @@ This helps satisfy code quality scanners that enforce
 alphabetical property ordering.
 """
 
+# built-in imports
 import re
 import sys
 from pathlib import Path
 from typing import List, Tuple
+
+# third-party imports
+
+# local imports
 
 
 def parse_css_rule(rule_text: str) -> Tuple[str, List[str], str]:

@@ -5,9 +5,14 @@ Tests the sort_css_properties module to ensure it correctly
 sorts CSS properties in alphabetical order.
 """
 
-import unittest
-import sys
+# built-in imports
 import os
+import sys
+import unittest
+
+# third-party imports
+
+# local imports
 
 # Add parent directory to path to import the module
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

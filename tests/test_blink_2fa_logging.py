@@ -5,9 +5,11 @@ Unit test module for blink.py 2FA logging functionality and auth flow.
 # built-in imports
 import ast
 import asyncio
+import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
-import unittest
+
+# third-party imports
 
 # local imports
 from src import utilities as util

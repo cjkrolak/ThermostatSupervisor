@@ -7,21 +7,23 @@ API ref: https://developers.google.com/nest/device-access/traits
 """
 
 # built-in libraries
+# built-in imports
 import json
 import os
 import pprint
 import time
 import traceback
 
+# third-party imports
 # thrid party libaries
 import oauthlib.oauth2.rfc6749.errors
 import requests
 
 # local imports
+from src import environment as env
 from src import nest_config
 from src import thermostat_api as api
 from src import thermostat_common as tc
-from src import environment as env
 from src import utilities as util
 
 # python-nest package import
@@ -231,7 +233,8 @@ class ThermostatClass(tc.ThermostatCommon):
 
         Called when an InvalidGrantError indicates the access token has
         expired.  Refreshes the token, reloads it into memory, then retries
-        the API call once.
+        the API call once.  If the refresh token itself is rejected
+        (expired or revoked), falls back to interactive re-authorization.
 
         inputs:
             None
@@ -239,10 +242,65 @@ class ThermostatClass(tc.ThermostatCommon):
             (list): list of device objects from the retried API call
         """
         print("access token has expired, attempting to refresh the " "access token...")
-        self.refresh_oauth_token()
+        try:
+            self.refresh_oauth_token()
+        except requests.exceptions.RequestException as error:
+            # an expired or revoked refresh token cannot be refreshed,
+            # only a new authorization can recover from it.
+            if not self._is_refresh_token_rejected(error):
+                raise
+            return self._get_devices_with_reauthorization()
         # After successful refresh, reload token and retry
         self._reload_token_from_cache()
         print("Retrying get_devices() with refreshed token...")
+        return self.thermostat_obj.get_devices()
+
+    @staticmethod
+    def _is_refresh_token_rejected(
+        error: requests.exceptions.RequestException,
+    ) -> bool:
+        """
+        Check if a failed token refresh means the refresh token is unusable.
+
+        Google answers a refresh request with HTTP 400 and error
+        'invalid_grant' when the refresh token has expired or been revoked.
+        Other failures (network errors, server errors) are not treated as a
+        rejected refresh token.
+
+        inputs:
+            error(RequestException): exception raised by refresh_oauth_token()
+        returns:
+            (bool): True if the OAuth server rejected the refresh token
+        """
+        response = getattr(error, "response", None)
+        if response is None or response.status_code != 400:
+            return False
+        try:
+            return response.json().get("error") == "invalid_grant"
+        except (ValueError, AttributeError):
+            return False
+
+    def _get_devices_with_reauthorization(self) -> list:
+        """
+        Re-authorize the OAuth token interactively and retry get_devices().
+
+        python-google-nest only starts its re-authorization flow (which calls
+        reautherize_callback to prompt for the authorization URL) when it has
+        no OAuth client.  A rejected refresh token raises InvalidGrantError
+        instead, so the client is cleared here to run the same flow as a
+        first-time authorization.  The library saves the new token to the
+        token cache file.
+
+        inputs:
+            None
+        returns:
+            (list): list of device objects from the retried API call
+        """
+        print(
+            "refresh token has expired or been revoked, "
+            "re-authorization is required..."
+        )
+        self.thermostat_obj._client = None  # pylint: disable=protected-access
         return self.thermostat_obj.get_devices()
 
     def _get_devices_rate_limited_retry(self) -> list:
@@ -398,7 +456,7 @@ class ThermostatClass(tc.ThermostatCommon):
             print(f"ERROR: {r.status_code}")
             print(f"ERROR: {r.text}")
             raise requests.exceptions.RequestException(
-                f"Failed to refresh token: {r.status_code}"
+                f"Failed to refresh token: {r.status_code}", response=r
             )
 
     def get_zone_name(self):

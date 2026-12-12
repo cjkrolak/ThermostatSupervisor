@@ -17,8 +17,8 @@ import pyhtcc
 import urllib3.exceptions
 
 # local imports
-from src import honeywell
 import src.thermostat_common as tc
+from src import honeywell
 from src import utilities as util
 from tests import unit_test_common as utc
 

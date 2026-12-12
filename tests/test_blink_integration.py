@@ -4,11 +4,12 @@ Integration test module for blink.py.
 
 # built-in imports
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
+
+# third-party imports
 
 # local imports
-from src import blink
-from src import blink_config
+from src import blink, blink_config
 from src import utilities as util
 from tests import unit_test_common as utc
 

@@ -1,10 +1,15 @@
 """Regression tests for cumulative unittest result reporting."""
 
+# built-in imports
+import unittest
 from contextlib import redirect_stdout
 from io import StringIO
-import unittest
 from unittest.mock import patch
 
+# third-party imports
+
+# local imports
+from src import utilities as util
 from tests import unit_test_common as utc
 
 
@@ -128,4 +133,5 @@ class CumulativeTestResultTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    util.log_msg.debug = True  # type: ignore[attr-defined]
+    unittest.main(verbosity=2)

@@ -2,11 +2,14 @@
 Unit tests for weather module.
 """
 
+# built-in imports
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
+# third-party imports
 import requests
 
+# local imports
 from src import utilities as util
 from src import weather
 from tests import unit_test_common as utc

@@ -3,6 +3,7 @@ Common Thermostat Class
 """
 
 # built-ins
+# built-in imports
 import datetime
 import operator
 import pprint
@@ -10,6 +11,8 @@ import statistics
 import time
 import traceback
 from typing import Any, List, Optional, Sequence, Tuple, Type, Union
+
+# third-party imports
 
 # local imports
 from src import email_notification as eml
