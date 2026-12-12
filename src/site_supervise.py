@@ -4,6 +4,7 @@ Site Supervisor - Monitor multiple thermostats at a single site.
 This module provides command-line interface for site-level thermostat
 supervision with concurrent monitoring of multiple thermostats.
 """
+
 # built-ins
 # built-in imports
 import argparse

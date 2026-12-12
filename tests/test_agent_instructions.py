@@ -19,9 +19,9 @@ IMPORT_SECTION_HEADERS = (
     "# local imports",
 )
 
-TEST_MAIN_BLOCK = '''if __name__ == "__main__":
+TEST_MAIN_BLOCK = """if __name__ == "__main__":
     util.log_msg.debug = True  # type: ignore[attr-defined]
-    unittest.main(verbosity=2)'''
+    unittest.main(verbosity=2)"""
 
 
 class TestAgentInstructions(unittest.TestCase):
@@ -58,9 +58,7 @@ class TestAgentInstructions(unittest.TestCase):
             with self.subTest(module=str(relative_path)):
                 section_comments = [
                     token.string
-                    for token in tokenize.generate_tokens(
-                        io.StringIO(source).readline
-                    )
+                    for token in tokenize.generate_tokens(io.StringIO(source).readline)
                     if token.type == tokenize.COMMENT
                     and token.string in IMPORT_SECTION_HEADERS
                 ]

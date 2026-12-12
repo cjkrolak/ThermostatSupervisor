@@ -20,7 +20,6 @@ from src import thermostat_api as api
 from src import thermostat_common as tc
 from src import utilities as util
 
-
 # Blink library
 BLINK_DEBUG = False  # debug uses local blink repo instead of pkg
 BLINKPY_BLINKPY_MODULE = "blinkpy.blinkpy"  # module path constant

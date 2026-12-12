@@ -1,4 +1,5 @@
 """Common utility functions and globals."""
+
 # built-in libraries
 # built-in imports
 import argparse

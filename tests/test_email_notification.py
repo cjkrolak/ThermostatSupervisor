@@ -1,6 +1,7 @@
 """
 Unit tes module for email_notification.py.
 """
+
 # built-in libraries
 # built-in imports
 import os

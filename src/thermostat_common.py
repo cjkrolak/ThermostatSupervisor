@@ -1,6 +1,7 @@
 """
 Common Thermostat Class
 """
+
 # built-ins
 # built-in imports
 import datetime
