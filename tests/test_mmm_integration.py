@@ -7,9 +7,10 @@ This test requires connection to mmm thermostat.
 # built-in imports
 import unittest
 
+# third-party imports
+
 # local imports
-from src import mmm
-from src import mmm_config
+from src import mmm, mmm_config
 from src import utilities as util
 from tests import unit_test_common as utc
 

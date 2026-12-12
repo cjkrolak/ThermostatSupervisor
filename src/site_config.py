@@ -5,6 +5,13 @@ This module defines site configurations that can supervise multiple
 thermostats simultaneously with independent settings for each.
 """
 
+# built-in imports
+
+# third-party imports
+
+# local imports
+
+
 ALIAS = "site"
 
 # all environment variables specific to site operations

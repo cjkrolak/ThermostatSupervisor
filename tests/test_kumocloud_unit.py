@@ -8,26 +8,25 @@ to ensure serial numbers are correctly matched to zones by name.
 # built-in imports
 import copy
 import unittest
+from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
 # third-party imports
 import requests
 
 # local imports
+from src import utilities as util
+
 try:
     from src import kumocloud
     from src import kumocloud_config
     from src import thermostat_common as tc
-    from src import utilities as util
 
     kumocloud_import_error = None
 except ImportError as ex:
-    from typing import Any
-
     kumocloud: Any = None
     kumocloud_config: Any = None
     tc: Any = None
-    util: Any = None
     kumocloud_import_error = ex
 
 from tests import unit_test_common as utc
@@ -2559,4 +2558,5 @@ class AuthenticationFailureUnitTest(utc.UnitTest):
 
 
 if __name__ == "__main__":
+    util.log_msg.debug = True  # type: ignore[attr-defined]
     unittest.main(verbosity=2)

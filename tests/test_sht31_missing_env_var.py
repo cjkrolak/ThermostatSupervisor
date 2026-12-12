@@ -5,12 +5,15 @@ This test validates the fix for issue where SHT31 ThermostatClass
 was failing when environment variables are missing in unit test mode.
 """
 
+# built-in imports
 import os
 import unittest
 from unittest.mock import patch
 
-from src import sht31
-from src import sht31_config
+# third-party imports
+
+# local imports
+from src import sht31, sht31_config
 from src import utilities as util
 from tests import unit_test_common as utc
 
@@ -222,4 +225,5 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
 
 
 if __name__ == "__main__":
+    util.log_msg.debug = True  # type: ignore[attr-defined]
     unittest.main(verbosity=2)

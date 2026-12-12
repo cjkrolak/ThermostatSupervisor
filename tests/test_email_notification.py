@@ -1,13 +1,16 @@
 """
 Unit tes module for email_notification.py.
 """
-
 # built-in libraries
+# built-in imports
 import os
 import smtplib
 import unittest
 from unittest import mock
 
+# third-party imports
+
+# local imports
 # local libraries
 from src import email_notification as eml
 from src import environment as env

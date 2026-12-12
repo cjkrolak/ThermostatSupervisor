@@ -1,15 +1,20 @@
 """Tests for physical integration test opt-in configuration."""
 
+# built-in imports
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+# third-party imports
+
+# local imports
 from src import environment as env
+from src import utilities as util
 from tests import unit_test_common as utc
 
 FLAGS = (
@@ -184,4 +189,5 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    util.log_msg.debug = True  # type: ignore[attr-defined]
+    unittest.main(verbosity=2)

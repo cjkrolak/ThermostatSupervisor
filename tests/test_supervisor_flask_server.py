@@ -5,6 +5,8 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+# third-party imports
+
 # local imports
 from src import supervisor_flask_server as sfs
 from src import utilities as util

@@ -6,9 +6,13 @@ feedback when IP addresses are blocked by ipban.
 """
 
 # built-in imports
-import unittest
-from unittest.mock import patch, MagicMock
 import sys
+import unittest
+from unittest.mock import MagicMock, patch
+
+# third-party imports
+
+# local imports
 
 # Mock the RPi.GPIO import before importing sht31
 # This needs to be done before importing sht31 module

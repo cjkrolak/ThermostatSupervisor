@@ -6,11 +6,13 @@ This test verifies that the WSGI applications can be created successfully
 and are properly configured for production use.
 """
 
+# built-in imports
 import unittest
 
+# third-party imports
+
 # local imports
-from src import supervisor_wsgi
-from src import sht31_wsgi
+from src import sht31_wsgi, supervisor_wsgi
 from src import utilities as util
 from tests import unit_test_common as utc
 
@@ -48,6 +50,5 @@ class TestWSGIEntryPoints(utc.UnitTest):
 
 
 if __name__ == "__main__":
-    print("Testing WSGI entry points for production deployment")
     util.log_msg.debug = True  # type: ignore[attr-defined]
     unittest.main(verbosity=2)

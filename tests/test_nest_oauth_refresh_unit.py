@@ -6,13 +6,14 @@ This test validates the OAuth token refresh fix without requiring
 actual nest hardware connection or valid OAuth credentials.
 """
 
+# built-in imports
 import json
 import os
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-# third party imports
+# third-party imports
 import oauthlib.oauth2.rfc6749.errors
 
 # local imports

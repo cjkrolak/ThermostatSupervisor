@@ -1,7 +1,11 @@
 """Unit tests for per-zone thermostat configuration metadata."""
 
+# built-in imports
 import unittest
 
+# third-party imports
+
+# local imports
 from src import (
     blink_config,
     emulator_config,
@@ -12,6 +16,7 @@ from src import (
     nest_config,
     sht31_config,
 )
+from src import utilities as util
 
 
 class TestConfigMetadata(unittest.TestCase):
@@ -67,4 +72,5 @@ class TestConfigMetadata(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    util.log_msg.debug = True  # type: ignore[attr-defined]
     unittest.main(verbosity=2)

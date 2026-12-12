@@ -5,11 +5,15 @@ This test validates the fix for issue where SHT31 ThermostatClass
 was creating invalid URLs when environment variables contain empty values.
 """
 
+# built-in imports
 import os
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+# third-party imports
+
+# local imports
 from src import environment as env
 from src import sht31
 from src import utilities as util
@@ -158,4 +162,5 @@ class TestSHT31EmptyIP(utc.UnitTest):
 
 
 if __name__ == "__main__":
+    util.log_msg.debug = True  # type: ignore[attr-defined]
     unittest.main(verbosity=2)

@@ -1,5 +1,9 @@
 """Package identifier file"""
 
+# built-in imports
+
+# third-party imports
+
 # local imports
 
 # package name

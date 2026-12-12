@@ -1,12 +1,17 @@
 """Regression tests for fork-compatible GitHub Actions workflows."""
 
+# built-in imports
 import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
+# third-party imports
 import yaml
+
+# local imports
+from src import utilities as util
 
 WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 FORK_CHECK = "github.event.pull_request.head.repo.full_name"
@@ -137,4 +142,5 @@ class TestForkWorkflows(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    util.log_msg.debug = True  # type: ignore[attr-defined]
     unittest.main(verbosity=2)

@@ -7,11 +7,16 @@ separate files by tool category to comply with GitHub's requirement that
 each SARIF upload should contain only a single run per category.
 """
 
+# built-in imports
 import json
-import sys
 import os
+import sys
 from pathlib import Path
-from typing import Dict, Any
+from typing import Any, Dict
+
+# third-party imports
+
+# local imports
 
 
 def load_sarif_file(filepath: str) -> Dict[str, Any]:

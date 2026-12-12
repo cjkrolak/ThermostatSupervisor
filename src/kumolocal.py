@@ -7,14 +7,14 @@ import os
 import pprint
 import time
 
-# third party imports
+# third-party imports
 import requests
 
 # local imports
+from src import environment as env
 from src import kumolocal_config
 from src import thermostat_api as api
 from src import thermostat_common as tc
-from src import environment as env
 from src import utilities as util
 
 # pykumo

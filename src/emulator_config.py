@@ -2,6 +2,13 @@
 emulator thermostat config file.
 """
 
+# built-in imports
+
+# third-party imports
+
+# local imports
+
+
 ALIAS = "emulator"
 
 # constants

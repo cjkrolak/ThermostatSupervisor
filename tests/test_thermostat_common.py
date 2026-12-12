@@ -13,6 +13,8 @@ from contextlib import redirect_stdout
 from itertools import product
 from typing import Any, Tuple
 
+# third-party imports
+
 # local imports
 from src import thermostat_api as api
 from src import thermostat_common as tc

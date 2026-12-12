@@ -8,9 +8,10 @@ This test requires connection to emulator thermostat.
 import math
 import unittest
 
+# third-party imports
+
 # local imports
-from src import emulator
-from src import emulator_config
+from src import emulator, emulator_config
 from src import utilities as util
 from tests import unit_test_common as utc
 

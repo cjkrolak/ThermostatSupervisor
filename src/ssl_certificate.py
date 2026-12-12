@@ -12,7 +12,9 @@ import platform
 import subprocess
 import tempfile
 import time
-from typing import Tuple, Optional, List
+from typing import List, Optional, Tuple
+
+# third-party imports
 
 # local imports
 from src import utilities as util
