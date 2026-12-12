@@ -134,3 +134,7 @@ class TestForkWorkflows(unittest.TestCase):
         steps = load_steps("python-publish.yml", "deploy")
         publish = named_step(steps, "Publish package")
         self.assertIn("github.event_name == 'release'", publish["if"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

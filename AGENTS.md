@@ -215,6 +215,11 @@ This project is a **Thermostat Supervisor** application that:
 - Strive to maintain or improve overall project coverage with each change.
 
 ### Unit Test Requirements and Failure Handling
+- Place Python unittest modules in `tests/` with names beginning `test_`.
+- Define test cases as `unittest.TestCase` subclasses with `test_` methods.
+- End each Python test module with an `if __name__ == "__main__":` guard
+  calling `unittest.main()`, so it can also run as `python -m tests.test_name`.
+  Test helpers and the Playwright suite are not Python unittest modules.
 - **MANDATORY**: All unit tests MUST pass before committing code changes.
 - **ALWAYS run unit tests** using `python -m unittest <test_module>` or `python -m tests.unit_test_coverage` to verify functionality.
 - **AUTOMATIC FAILURE ANALYSIS**: When unit tests fail, automatically analyze and fix test failures:

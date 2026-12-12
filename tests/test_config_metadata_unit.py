@@ -64,3 +64,7 @@ class TestConfigMetadata(unittest.TestCase):
             with self.subTest(config=config.ALIAS):
                 self.assertIsInstance(config.default_zone_name, str)
                 self.assertTrue(config.default_zone_name)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
