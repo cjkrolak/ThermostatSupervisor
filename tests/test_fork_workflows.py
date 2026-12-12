@@ -1,10 +1,13 @@
 """Regression tests for fork-compatible GitHub Actions workflows."""
 
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
@@ -23,11 +26,46 @@ def named_step(steps: list, name: str) -> dict:
     return next(step for step in steps if step.get("name") == name)
 
 
+def find_bash() -> str | None:
+    """Find a working Bash, including Git for Windows when WSL is unavailable."""
+    candidates = [shutil.which("bash")]
+    if sys.platform == "win32":
+        git = shutil.which("git")
+        if git:
+            candidates.append(str(Path(git).parent.parent / "bin" / "bash.exe"))
+        for variable in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+            if os.environ.get(variable):
+                candidates.append(
+                    str(Path(os.environ[variable]) / "Git" / "bin" / "bash.exe")
+                )
+    for candidate in filter(None, candidates):
+        try:
+            result = subprocess.run(
+                [candidate, "-c", 'printf "%s" "$BASH_VERSION"'],
+                capture_output=True,
+                check=False,
+                timeout=10,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if result.returncode == 0 and result.stdout:
+            return candidate
+    return None
+
+
 class TestForkWorkflows(unittest.TestCase):
     """Exercise toggle scripts and verify privileged steps are fork-gated."""
 
+    def require_bash(self) -> str:
+        """Skip shell execution tests when no working Bash is available."""
+        bash = find_bash()
+        if bash is None:
+            self.skipTest("A working Bash is required to exercise workflow scripts")
+        return bash
+
     def test_toggle_scripts_require_explicit_configuration(self) -> None:
         """Only explicit true and false values enable or disable tests."""
+        bash = self.require_bash()
         cases = [
             ("github-unit-tests.yml", "check-toggle", "USE_GITHUB_TESTS"),
             ("trigger-ado-tests.yml", "check-ado-toggle", "USE_ADO_TESTS"),
@@ -42,16 +80,20 @@ class TestForkWorkflows(unittest.TestCase):
             ]
             for value, expected in values:
                 with self.subTest(workflow=filename, value=value):
-                    with tempfile.NamedTemporaryFile() as output:
+                    with tempfile.TemporaryDirectory(
+                        prefix="workflow test "
+                    ) as directory:
                         env = os.environ | {
                             variable: value,
-                            "GITHUB_OUTPUT": output.name,
+                            "GITHUB_OUTPUT": "output",
                         }
                         result = subprocess.run(
-                            ["bash", "-e", "-c", script],
+                            [bash, "-e", "-c", script],
+                            cwd=directory,
                             env=env,
                             capture_output=True,
                             text=True,
+                            encoding="utf-8",
                             check=False,
                         )
                         if expected is None:
@@ -60,18 +102,23 @@ class TestForkWorkflows(unittest.TestCase):
                         else:
                             self.assertEqual(result.returncode, 0, result.stderr)
                             self.assertIn(
-                                f"should-run={expected}", Path(output.name).read_text()
+                                f"should-run={expected}",
+                                (Path(directory) / "output").read_text(
+                                    encoding="utf-8"
+                                ),
                             )
 
     def test_missing_azure_pat_fails(self) -> None:
         """Enabled Azure tests cannot silently succeed without their PAT."""
+        bash = self.require_bash()
         steps = load_steps("trigger-ado-tests.yml", "trigger-ado-pipeline")
         script = named_step(steps, "Trigger ADO Pipeline")["run"]
         result = subprocess.run(
-            ["bash", "-e", "-c", script],
+            [bash, "-e", "-c", script],
             env=os.environ | {"AZURE_DEVOPS_PAT": ""},
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=False,
         )
         self.assertNotEqual(result.returncode, 0)
@@ -99,24 +146,77 @@ class TestForkWorkflows(unittest.TestCase):
 
     def test_black_check_distinguishes_changes_from_errors(self) -> None:
         """Only Black's formatting status enables auto-formatting."""
+        bash = self.require_bash()
         steps = load_steps("black-reformatter.yml", "linter_name")
         script = named_step(steps, "Check Python files with black")["run"]
         for status, expected in [(0, "false"), (1, "true"), (123, None)]:
-            with self.subTest(status=status), tempfile.NamedTemporaryFile() as output:
-                env = os.environ | {"GITHUB_ENV": output.name}
+            with (
+                self.subTest(status=status),
+                tempfile.TemporaryDirectory(prefix="workflow test ") as directory,
+            ):
+                env = os.environ | {"GITHUB_ENV": "output"}
                 result = subprocess.run(
-                    ["bash", "-e", "-c", f"black() {{ return {status}; }}\n{script}"],
+                    [bash, "-e", "-c", f"black() {{ return {status}; }}\n{script}"],
+                    cwd=directory,
                     env=env,
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
                     check=False,
                 )
                 if expected is None:
                     self.assertEqual(result.returncode, status)
                 else:
                     self.assertEqual(result.returncode, 0)
-                    content = Path(output.name).read_text()
+                    content = (Path(directory) / "output").read_text(encoding="utf-8")
                     self.assertIn(f"formatted={expected}", content)
+
+    def test_find_bash_falls_back_when_path_bash_is_broken(self) -> None:
+        """Try Git Bash when the PATH Bash launcher fails."""
+        broken = subprocess.CompletedProcess([], 1, "", "WSL unavailable")
+        working = subprocess.CompletedProcess([], 0, "5.2", "")
+        with (
+            patch.object(sys, "platform", "win32"),
+            patch.dict(os.environ, {}, clear=True),
+            patch("shutil.which", side_effect=["wsl-bash", "/Git/cmd/git.exe"]),
+            patch("subprocess.run", side_effect=[broken, working]) as run,
+        ):
+            self.assertEqual(find_bash(), str(Path("/Git/bin/bash.exe")))
+        self.assertEqual(run.call_count, 2)
+
+    def test_find_bash_checks_git_install_directory(self) -> None:
+        """Find Git Bash outside PATH after an unresponsive launcher."""
+        working = subprocess.CompletedProcess([], 0, b"5.2", b"")
+        with (
+            patch.object(sys, "platform", "win32"),
+            patch.dict(os.environ, {"ProgramFiles": "/apps"}, clear=True),
+            patch("shutil.which", side_effect=["wsl-bash", None]),
+            patch(
+                "subprocess.run",
+                side_effect=[subprocess.TimeoutExpired("wsl-bash", 10), working],
+            ),
+        ):
+            self.assertEqual(find_bash(), str(Path("/apps/Git/bin/bash.exe")))
+
+    def test_find_bash_reports_missing_or_unusable_shell(self) -> None:
+        """A missing or non-starting shell is reported as unavailable."""
+        with (
+            patch.object(sys, "platform", "linux"),
+            patch("shutil.which", return_value=None),
+        ):
+            self.assertIsNone(find_bash())
+        with (
+            patch.object(sys, "platform", "linux"),
+            patch("shutil.which", return_value="bash"),
+            patch("subprocess.run", side_effect=OSError),
+        ):
+            self.assertIsNone(find_bash())
+
+    def test_require_bash_skips_when_unavailable(self) -> None:
+        """Only shell-dependent tests are skipped without a working Bash."""
+        with patch(f"{__name__}.find_bash", return_value=None):
+            with self.assertRaises(unittest.SkipTest):
+                self.require_bash()
 
     def test_secret_dependent_steps_skip_forks(self) -> None:
         """Coverage artifacts remain available when gist uploads are skipped."""
