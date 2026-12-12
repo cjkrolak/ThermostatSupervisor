@@ -47,9 +47,20 @@ class TestAgentInstructions(unittest.TestCase):
 
     def test_python_files_have_all_import_sections(self) -> None:
         """Every Python file keeps the three import section headers."""
+        ignored_dirs = {
+            ".git",
+            ".tox",
+            ".venv",
+            "_build",
+            "build",
+            "dist",
+            "env",
+            "node_modules",
+            "venv",
+        }
         for path in sorted(REPO_ROOT.rglob("*.py")):
             relative_path = path.relative_to(REPO_ROOT)
-            if ".git" in relative_path.parts:
+            if ignored_dirs.intersection(relative_path.parts):
                 continue
             if relative_path.parts[:2] == (".github", "agents"):
                 continue
