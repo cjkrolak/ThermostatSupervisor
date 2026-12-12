@@ -6,10 +6,15 @@ This script starts the SHT31 Flask server with mocked hardware for CI testing.
 It spawns the server in unit test mode which generates fabricated sensor data.
 """
 
-import sys
+# built-in imports
 import os
+import sys
 import time
 import traceback
+
+# third-party imports
+
+# local imports
 
 # Add repository root to Python path
 repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

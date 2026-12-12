@@ -1,15 +1,17 @@
 """
 Sample setup.py file
 """
-
 # built-in libraries
+# built-in imports
 import codecs
 import os
 
+# third-party imports
 # third party libraries
 from setuptools import setup
 
 # local imports
+
 
 here = os.path.abspath(os.path.dirname(__file__))
 

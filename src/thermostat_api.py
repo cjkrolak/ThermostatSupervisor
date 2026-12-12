@@ -4,23 +4,25 @@ Thermostat API.
 This file should be updated for any new thermostats supported and
 any changes to thermostat configs.
 """
-
 # built ins
+# built-in imports
 import sys
 
+# third-party imports
 import munch
 
 # local imports
-from src import blink_config
-from src import emulator_config
-from src import honeywell_config
-from src import kumocloud_config
-from src import kumolocal_config
-from src import mmm_config
-from src import nest_config
-from src import sht31_config
-from src import site_config
+from src import blink_config, emulator_config
 from src import environment as env
+from src import (
+    honeywell_config,
+    kumocloud_config,
+    kumolocal_config,
+    mmm_config,
+    nest_config,
+    sht31_config,
+    site_config,
+)
 from src import utilities as util
 
 # thermostat types

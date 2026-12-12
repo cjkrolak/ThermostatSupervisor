@@ -8,13 +8,13 @@ to simulate hardware interactions.
 # built-in imports
 import os
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
-# third party imports
+# third-party imports
 
 # local imports
-from src import sht31_flask_server as sht31_fs
 from src import sht31_config
+from src import sht31_flask_server as sht31_fs
 from src import utilities as util
 from src.sht31_flask_server import app
 from tests import unit_test_common as utc

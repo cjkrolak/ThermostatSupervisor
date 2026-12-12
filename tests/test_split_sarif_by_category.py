@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for the SARIF split helper script."""
 
+# built-in imports
 import importlib.util
 import json
 import os
@@ -12,6 +13,9 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
+# third-party imports
+
+# local imports
 from src import utilities as util
 from tests import unit_test_common as utc
 

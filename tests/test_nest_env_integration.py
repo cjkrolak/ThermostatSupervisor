@@ -6,11 +6,14 @@ This test validates that the full initialization process works correctly
 with environment variable token cache automation.
 """
 
+# built-in imports
 import json
 import os
 import tempfile
 import unittest
 from unittest.mock import patch
+
+# third-party imports
 
 # local imports
 from src import nest

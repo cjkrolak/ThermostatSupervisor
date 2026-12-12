@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+# third-party imports
+
 # local imports
 from src import site_supervise as ss
 from src import utilities as util

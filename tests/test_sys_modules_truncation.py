@@ -5,8 +5,13 @@ This test validates that the helper methods truncate sys.modules
 output when assertions fail, preventing log overflow.
 """
 
+# built-in imports
 import unittest
 
+# third-party imports
+
+# local imports
+from src import utilities as util
 from tests import unit_test_common as utc
 
 
@@ -73,4 +78,5 @@ class TestSysModulesTruncation(utc.UnitTest):
 
 
 if __name__ == "__main__":
+    util.log_msg.debug = True  # type: ignore[attr-defined]
     unittest.main(verbosity=2)

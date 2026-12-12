@@ -2,10 +2,14 @@
 Unit tests for the SSL certificate download script.
 """
 
+# built-in imports
 import unittest
 from unittest.mock import patch
 
-from download_ssl_certificates import parse_servers, main
+# third-party imports
+
+# local imports
+from download_ssl_certificates import main, parse_servers
 from src import utilities as util
 
 

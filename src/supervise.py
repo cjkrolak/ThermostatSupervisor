@@ -1,10 +1,12 @@
 """
 Thermostat Supervisor
 """
-
 # built ins
+# built-in imports
 import sys
 import time
+
+# third-party imports
 
 # local imports
 from src import environment as env

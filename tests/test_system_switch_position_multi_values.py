@@ -7,10 +7,14 @@ This test module verifies that system_switch_position can handle:
 - Mode detection with get_key_from_value()
 """
 
+# built-in imports
 import unittest
 from typing import Any
 from unittest.mock import MagicMock
 
+# third-party imports
+
+# local imports
 from src import thermostat_common as tc
 from src import utilities as util
 from tests import unit_test_common as utc

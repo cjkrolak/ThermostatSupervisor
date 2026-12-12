@@ -3,14 +3,15 @@ Unit test module for utilities.py.
 """
 
 # built-in imports
-from contextlib import redirect_stderr
-from contextlib import redirect_stdout
-from io import StringIO
 import os
 import shutil
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from unittest.mock import patch
+
+# third-party imports
 
 # local imports
 from src import environment as env

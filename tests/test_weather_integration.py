@@ -5,14 +5,12 @@ Integration tests for weather functionality with thermostat reporting.
 # built-in imports
 import inspect
 import unittest
-from unittest.mock import MagicMock
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 # third-party imports
 
 # local imports
-from src import blink_config
-from src import emulator_config
+from src import blink_config, emulator_config
 from src import thermostat_api as api
 from src import thermostat_common as tc
 from src import utilities as util

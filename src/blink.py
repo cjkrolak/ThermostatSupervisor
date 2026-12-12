@@ -9,9 +9,9 @@ import pprint
 import sys
 import time
 import traceback
-from aiohttp import ClientSession, TraceConfig
 
-# third party imports
+# third-party imports
+from aiohttp import ClientSession, TraceConfig
 
 # local imports
 from src import blink_config
@@ -19,6 +19,7 @@ from src import environment as env
 from src import thermostat_api as api
 from src import thermostat_common as tc
 from src import utilities as util
+
 
 # Blink library
 BLINK_DEBUG = False  # debug uses local blink repo instead of pkg

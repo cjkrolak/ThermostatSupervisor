@@ -7,7 +7,10 @@ This test requires connection to Kumocloud thermostat using v3 API.
 # built-in imports
 import unittest
 
+# third-party imports
+
 # local imports
+
 # conditionally import kumocloud module to handle missing dependencies
 try:
     from src import kumocloud

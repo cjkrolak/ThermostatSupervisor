@@ -11,28 +11,32 @@ Methods:
         Tests the `print_ipban_block_list_with_timestamp` function to ensure it prints
         the IP ban block list with the correct timestamp.
 """
-
 # built-in modules
+# built-in imports
 import datetime
 import unittest
-from unittest.mock import MagicMock, patch
 import unittest.mock
+from unittest.mock import MagicMock, patch
 
-# third-party modules
+# third-party imports
+
+# local imports
+from src import utilities as util
 
 # local modules
 from src.flask_generic import (
     CustomJSONEncoder,
     clear_ipban_block_list,
     initialize_ipban,
+    print_flask_config,
     print_ipban_block_list,
     print_ipban_block_list_with_timestamp,
-    print_flask_config,
     schedule_ipban_block_list_report,
     set_flask_cookie_config,
 )
-from src import utilities as util
 from tests import unit_test_common as utc
+
+# third-party modules
 
 
 class TestFlaskGeneric(utc.UnitTest):

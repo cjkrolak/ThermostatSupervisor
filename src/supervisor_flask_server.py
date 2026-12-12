@@ -1,16 +1,16 @@
 """
 Flask server for displaying supervisor output on web page.
 """
-
 # built-in libraries
+# built-in imports
 import html
 import os
 import secrets
-from subprocess import Popen, PIPE, STDOUT, DEVNULL
 import sys
 import webbrowser
+from subprocess import DEVNULL, PIPE, STDOUT, Popen
 
-# third party imports
+# third-party imports
 from flask import Flask, Response
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -18,8 +18,8 @@ from flask_wtf.csrf import CSRFProtect
 
 # local imports
 from src import environment as env
-from src import ssl_certificate
 from src import flask_generic as flg
+from src import ssl_certificate
 from src import supervise as sup
 from src import thermostat_api as api
 from src import utilities as util

@@ -6,6 +6,10 @@ This script shows how to use the ThermostatSite class to monitor
 multiple thermostats at a single site simultaneously.
 """
 
+# built-in imports
+
+# third-party imports
+
 # local imports
 from src import thermostat_site as ts
 from src import utilities as util

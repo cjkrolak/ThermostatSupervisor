@@ -5,11 +5,15 @@ This test file focuses on edge cases and error paths that are not
 covered by existing integration and functional tests.
 """
 
+# built-in imports
 import json
 import unittest
 from unittest.mock import Mock, patch
+
+# third-party imports
 import requests
 
+# local imports
 from src import sht31
 from src import utilities as util
 from tests import unit_test_common as utc

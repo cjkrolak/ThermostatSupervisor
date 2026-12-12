@@ -14,6 +14,8 @@ import sys
 import time
 import traceback
 
+# third-party imports
+
 # raspberry pi libraries
 try:
     from RPi import GPIO  # noqa F405 raspberry pi GPIO library
@@ -32,7 +34,6 @@ except (ImportError, RuntimeError) as ex:
     # Create a placeholder GPIO for testing
     GPIO = None
 
-# third party imports
 from flask import Flask, jsonify, request
 from flask_limiter import Limiter  # noqa F405
 from flask_limiter.util import get_remote_address  # noqa F405

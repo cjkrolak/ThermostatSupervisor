@@ -2,29 +2,30 @@
 Common functions used in multiple unit tests.
 """
 
+# built-in imports
 import argparse
-from datetime import datetime
-from io import TextIOWrapper
 import os
 import pprint
 import sys
 import threading
 import time
-from typing import Any
 import unittest
+from datetime import datetime
+from io import TextIOWrapper
+from typing import Any
 from unittest.mock import patch
-
-# third party imports
 from zoneinfo import ZoneInfo
+
+# third-party imports
 from str2bool import str2bool
 
 # local imports
 from src import emulator_config
+from src import environment as env
 from src import honeywell_config
 from src import supervise as sup
 from src import thermostat_api as api
 from src import thermostat_common as tc
-from src import environment as env
 from src import utilities as util
 
 

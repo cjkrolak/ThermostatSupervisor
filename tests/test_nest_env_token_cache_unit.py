@@ -7,12 +7,15 @@ token_cache.json from environment variables to eliminate manual authorization
 prompts in automated environments.
 """
 
+# built-in imports
 import json
 import os
 import tempfile
 import time
 import unittest
 from unittest.mock import patch
+
+# third-party imports
 
 # local imports
 from src import nest
