@@ -4,6 +4,7 @@ Unit test for YAML linting CI workflow validation.
 Tests that yamllint configuration works and catches common YAML issues.
 """
 
+# built-in imports
 import os
 import re
 import shutil
@@ -12,6 +13,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+# third-party imports
+
+# local imports
 from src import utilities as util
 from tests import unit_test_common as utc
 

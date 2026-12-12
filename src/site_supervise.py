@@ -6,9 +6,12 @@ supervision with concurrent monitoring of multiple thermostats.
 """
 
 # built-ins
+# built-in imports
 import argparse
 import os
 import sys
+
+# third-party imports
 
 # local imports
 from src import environment as env

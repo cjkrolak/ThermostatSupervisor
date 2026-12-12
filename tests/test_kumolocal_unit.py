@@ -16,10 +16,11 @@ import tempfile
 import unittest
 from unittest import mock
 
+# third-party imports
+
 # local imports
-from src import kumolocal
-from src import kumo_common_zones
-from src import kumolocal_config
+from src import kumo_common_zones, kumolocal, kumolocal_config
+from src import utilities as util
 from tests import unit_test_common as utc
 
 
@@ -1746,4 +1747,5 @@ class V3AuthenticationUnitTest(utc.UnitTest):
 
 
 if __name__ == "__main__":
+    util.log_msg.debug = True  # type: ignore[attr-defined]
     unittest.main(verbosity=2)

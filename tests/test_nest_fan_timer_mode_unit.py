@@ -7,9 +7,12 @@ The zone methods should treat missing fan timer mode as fan-off rather than
 raising KeyError.
 """
 
+# built-in imports
 import time
 import unittest
 from unittest.mock import MagicMock, patch
+
+# third-party imports
 
 # local imports
 from src import nest

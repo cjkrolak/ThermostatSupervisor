@@ -6,12 +6,17 @@ This script compares the version between main branch and source branch
 and increments the patch version if they are identical.
 """
 
+# built-in imports
 import argparse
 import os
 import re
 import subprocess
 import sys
 from typing import Tuple
+
+# third-party imports
+
+# local imports
 
 
 def get_version_from_file(file_path: str) -> str:

@@ -2,6 +2,13 @@
 Honeywell thermostat config file.
 """
 
+# built-in imports
+
+# third-party imports
+
+# local imports
+
+
 ALIAS = "honeywell"
 
 # constants

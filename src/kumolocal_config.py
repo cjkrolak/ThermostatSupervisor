@@ -2,9 +2,13 @@
 kumolocal config file.
 """
 
+# built-in imports
 import configparser
 import os
 
+# third-party imports
+
+# local imports
 from src import kumo_common_zones
 
 ALIAS = "kumolocal"

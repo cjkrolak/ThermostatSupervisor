@@ -2,11 +2,16 @@
 Unit tests for environment.py package version detection.
 """
 
+# built-in imports
 import unittest
 from unittest.mock import MagicMock, patch
 
+# third-party imports
+
+# local imports
 import src
 from src import environment as env
+from src import utilities as util
 from tests import unit_test_common as utc
 
 
@@ -155,4 +160,5 @@ class TestPackageVersionDetection(utc.UnitTest):
 
 
 if __name__ == "__main__":
+    util.log_msg.debug = True  # type: ignore[attr-defined]
     unittest.main(verbosity=2)

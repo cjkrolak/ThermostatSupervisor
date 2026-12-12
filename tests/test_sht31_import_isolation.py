@@ -5,10 +5,15 @@ This test validates that the refactoring successfully eliminates
 the server-side dependency from the client-side sht31.py module.
 """
 
+# built-in imports
 import sys
 import unittest
 from unittest.mock import patch
 
+# third-party imports
+
+# local imports
+from src import utilities as util
 from tests import unit_test_common as utc
 
 
@@ -124,4 +129,5 @@ class TestSHT31ImportIsolation(utc.UnitTest):
 
 
 if __name__ == "__main__":
+    util.log_msg.debug = True  # type: ignore[attr-defined]
     unittest.main(verbosity=2)

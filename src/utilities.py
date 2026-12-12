@@ -1,6 +1,7 @@
 """Common utility functions and globals."""
 
 # built-in libraries
+# built-in imports
 import argparse
 import configparser
 import datetime
@@ -12,10 +13,12 @@ import sys
 import time
 import traceback
 
+# third-party imports
 # third-party libraries
 import requests
 
 # local imports
+
 
 PACKAGE_NAME = "src"  # should match name in __init__.py
 

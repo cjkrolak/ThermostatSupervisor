@@ -5,8 +5,10 @@ Unit test module for thermostat_api.py.
 # built-in imports
 import os
 import sys
-from types import ModuleType
 import unittest
+from types import ModuleType
+
+# third-party imports
 
 # local imports
 from src import emulator_config

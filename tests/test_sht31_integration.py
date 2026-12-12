@@ -7,9 +7,10 @@ This test requires connection to sht31 thermostat.
 # built-in imports
 import unittest
 
+# third-party imports
+
 # local imports
-from src import sht31
-from src import sht31_config
+from src import sht31, sht31_config
 from src import utilities as util
 from tests import unit_test_common as utc
 

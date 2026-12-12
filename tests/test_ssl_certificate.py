@@ -2,15 +2,19 @@
 Unit tests for SSL certificate management functionality.
 """
 
-import unittest
-import pathlib
-import tempfile
-import shutil
+# built-in imports
 import os
+import pathlib
 import platform
+import shutil
 import subprocess
+import tempfile
+import unittest
 from unittest.mock import patch
 
+# third-party imports
+
+# local imports
 from src import ssl_certificate
 from src import utilities as util
 from tests import unit_test_common as utc

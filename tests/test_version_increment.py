@@ -4,13 +4,17 @@ Unit tests for the version increment script.
 Tests version comparison, increment logic, and file operations.
 """
 
+# built-in imports
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
-from unittest.mock import mock_open, patch, MagicMock
-import sys
+from unittest.mock import MagicMock, mock_open, patch
 
+# third-party imports
+
+# local imports
 from src import utilities as util
 from tests import unit_test_common as utc
 

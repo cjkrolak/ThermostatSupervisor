@@ -1,14 +1,17 @@
 """Generic Flask functionality."""
 
 # built-in libraries
+# built-in imports
 import datetime
 import json
 
+# third-party imports
 # third party libraries
 from flask_apscheduler import APScheduler
 from flask_ipban import IpBan
 
 # local imports
+
 
 # ipban
 ipban_ban_count = 1

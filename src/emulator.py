@@ -1,10 +1,13 @@
 """emulator integration"""
 
+# built-in imports
 import os
 import pickle
 import random
 import time
 import traceback
+
+# third-party imports
 
 # local imports
 from src import emulator_config

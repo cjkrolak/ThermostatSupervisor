@@ -7,21 +7,23 @@ API ref: https://developers.google.com/nest/device-access/traits
 """
 
 # built-in libraries
+# built-in imports
 import json
 import os
 import pprint
 import time
 import traceback
 
+# third-party imports
 # thrid party libaries
 import oauthlib.oauth2.rfc6749.errors
 import requests
 
 # local imports
+from src import environment as env
 from src import nest_config
 from src import thermostat_api as api
 from src import thermostat_common as tc
-from src import environment as env
 from src import utilities as util
 
 # python-nest package import

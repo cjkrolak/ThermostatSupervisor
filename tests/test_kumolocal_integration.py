@@ -7,9 +7,10 @@ This test requires connection to kumolocal thermostat.
 # built-in imports
 import unittest
 
+# third-party imports
+
 # local imports
-from src import kumolocal
-from src import kumolocal_config
+from src import kumolocal, kumolocal_config
 from src import utilities as util
 from tests import unit_test_common as utc
 

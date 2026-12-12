@@ -9,9 +9,9 @@ import pprint
 import sys
 import time
 import traceback
-from aiohttp import ClientSession, TraceConfig
 
-# third party imports
+# third-party imports
+from aiohttp import ClientSession, TraceConfig
 
 # local imports
 from src import blink_config
