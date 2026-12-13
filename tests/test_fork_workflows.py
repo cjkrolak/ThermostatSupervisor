@@ -44,6 +44,7 @@ def find_bash() -> str | None:
                     str(Path(os.environ[variable]) / "Git" / "bin" / "bash.exe")
                 )
     for candidate in filter(None, candidates):
+        candidate = os.path.abspath(candidate)
         try:
             result = subprocess.run(
                 [candidate, "-c", 'printf "%s" "$BASH_VERSION"'],
@@ -186,7 +187,7 @@ class TestForkWorkflows(unittest.TestCase):
             patch("shutil.which", side_effect=["wsl-bash", "/Git/cmd/git.exe"]),
             patch("subprocess.run", side_effect=[broken, working]) as run,
         ):
-            self.assertEqual(find_bash(), str(Path("/Git/bin/bash.exe")))
+            self.assertEqual(find_bash(), os.path.abspath("/Git/bin/bash.exe"))
         self.assertEqual(run.call_count, 2)
 
     def test_find_bash_checks_git_install_directory(self) -> None:
@@ -201,7 +202,28 @@ class TestForkWorkflows(unittest.TestCase):
                 side_effect=[subprocess.TimeoutExpired("wsl-bash", 10), working],
             ),
         ):
-            self.assertEqual(find_bash(), str(Path("/apps/Git/bin/bash.exe")))
+            self.assertEqual(find_bash(), os.path.abspath("/apps/Git/bin/bash.exe"))
+
+    @unittest.skipIf(sys.platform == "win32", "Copying Bash requires Unix")
+    def test_find_bash_with_relative_path_entry(self) -> None:
+        """A shell found through a relative PATH works from another directory."""
+        bash = shutil.which("bash")
+        if bash is None:
+            self.skipTest("Bash is required to exercise relative PATH discovery")
+        with tempfile.TemporaryDirectory(dir=".") as directory:
+            shutil.copy2(bash, Path(directory) / "bash")
+            with patch.dict(os.environ, {"PATH": directory}):
+                found = find_bash()
+            self.assertEqual(found, os.path.abspath(Path(directory) / "bash"))
+            with tempfile.TemporaryDirectory() as other_directory:
+                result = subprocess.run(
+                    [found, "-c", 'printf "%s" "$BASH_VERSION"'],
+                    cwd=other_directory,
+                    capture_output=True,
+                    check=False,
+                )
+            self.assertEqual(result.returncode, 0)
+            self.assertTrue(result.stdout)
 
     def test_find_bash_reports_missing_or_unusable_shell(self) -> None:
         """A missing or non-starting shell is reported as unavailable."""
