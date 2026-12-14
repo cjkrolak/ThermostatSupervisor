@@ -97,7 +97,6 @@ Both workflows support the same environment variables for integration tests:
 - `GMAIL_PASSWORD`
 - `TCC_USERNAME`
 - `TCC_PASSWORD`
-- `SHT31_REMOTE_IP_ADDRESS_1`
 - `KUMO_USERNAME`
 - `KUMO_PASSWORD`
 - `BLINK_USERNAME`
@@ -109,6 +108,9 @@ Both workflows support the same environment variables for integration tests:
 - `NEST_ACCESS_TOKEN`
 - `NEST_REFRESH_TOKEN`
 - `NEST_TOKEN_EXPIRES_IN`
+
+Site-specific device names and network settings are provided through the
+untracked `site.ini` file, not environment variables.
 
 ### Opt in to physical endpoint tests
 
@@ -131,9 +133,9 @@ Configure each endpoint before enabling its tests:
 
 - Honeywell requires `TCC_USERNAME` and `TCC_PASSWORD`.
 - KumoCloud and Kumo Local require `KUMO_USERNAME` and `KUMO_PASSWORD`.
-  Kumo Local device addresses are configured in `kumolocal.ini`.
-- 3M50 devices must be reachable and configured in `src/mmm_config.py`.
-- SHT31 requires the matching `SHT31_REMOTE_IP_ADDRESS_<zone>`.
+  Device names and network addresses are configured in `site.ini`.
+- 3M50 devices must be reachable and configured in `site.ini`.
+- SHT31 device addresses and ports are configured in `site.ini`.
 - Blink requires `BLINK_USERNAME`, `BLINK_PASSWORD`, and `BLINK_2FA` when
   two-factor authentication is enabled.
 - Nest requires the credential and token variables listed above.

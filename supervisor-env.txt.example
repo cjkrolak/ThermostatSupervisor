@@ -39,9 +39,7 @@ FLASK_LIMITER_STORAGE_URI=memory://
 # NEST_TOKEN_EXPIRES_IN=3600
 # ENABLE_NEST_TESTS=true
 
-# SHT31 sensor IP addresses (if using):
-# SHT31_REMOTE_IP_ADDRESS_0=192.168.1.100
-# SHT31_REMOTE_IP_ADDRESS_1=192.168.1.101
+# Configure SHT31 device addresses and ports in site.ini.
 # ENABLE_SHT31_TESTS=true
 
 # 3M50 thermostat integration tests:

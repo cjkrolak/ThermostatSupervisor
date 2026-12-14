@@ -51,7 +51,8 @@ docker run --rm -it --privileged --env-file 'envfile' 'username'/src:'tag' src.'
 * 'module' is the module to run, (e.g. 'supervise', 'honeywell', 'kumocloud', etc.).<br/>
 * 'runtime parameters' are supervise runtime parameters as specified below.<br/>
 
-**Note:** The Docker container is configured to use the timezone specified in the `timezone` file (currently America/Chicago). This ensures that time-based functions display the correct local time instead of UTC.
+**Note:** Configure the container's local time with `[deployment] timezone`
+in `site.ini` as described below.
 
 ## GitHub repository environment variables required for docker image build (settings / secrets):
 * 'DOCKER_USERNAME' is your DockerHub username<br/>
@@ -75,7 +76,7 @@ Environment variables required depend on the thermostat being used.<br/>
   * 'TCC_USERNAME':  username to Honeywell TCC website
   * 'TCC_PASSWORD':  password for TCC_USERNAME
 * SHT31 temp sensor requires the 'SHT31' env vars:
-  * 'SHT31_REMOTE_IP_ADDRESS_'zone'': remote IP address / URL for SHT31 thermal sensor, 'zone' is the zone number.
+  * SHT31 device IP addresses and ports are configured per zone in `site.ini`.
 * Mitsubishi ductless requires the 'KUMOCLOUD' env vars:
   * 'KUMO_USERNAME': username for Kumocloud account
   * 'KUMO_PASSWORD': password for Kumocloud account
@@ -124,6 +125,30 @@ runtime parameters can be specified to override defaults either via single dash 
 command line usage (unnamed):  "*python -m src.supervise \<thermostat type\> \<zone\> \<poll time\> \<connection time\> \<tolerance\> \<target mode\> \<measurements\>*".<br/>
 command line usage (named):  "*python -m src.supervise -t \<thermostat type\> -z \<zone\> -p \<poll time\> -c \<connection time\> -d \<tolerance\> -m \<target mode\> -n \<measurements\>*"
 
+## Site-specific device configuration
+
+Copy `site.ini.example` to `site.ini` and replace its example zone names,
+numbers, ZIP codes, IP addresses, and host names with your own. Keep only the
+sections for thermostat integrations you use. The application reports a
+specific error when the selected integration's section or required settings
+are missing. `site.ini` is ignored by Git; do not commit real site details.
+
+The INI file contains device metadata, not credentials. Continue to provide
+thermostat credentials using `supervisor-env.txt` or environment variables.
+Set `[deployment] timezone` to an IANA timezone; if omitted, the existing
+`TZ` environment or system timezone is used. Set global scheduled-temperature
+warning limits in `[temperature_policy]`; integration sections can override
+them. Per-zone temperature policies override their integration defaults.
+For SHT31 desktop autostart, `[sht31] noip_enabled = true` starts
+`/usr/local/bin/noip2` without sudo; install and configure it separately with
+the permissions it requires. The default is `false`.
+For Docker, mount the file read-only at `/usr/src/app/site.ini`, for example:
+
+```bash
+docker run --mount type=bind,src="$PWD/site.ini",dst=/usr/src/app/site.ini,readonly \
+  thermostat-supervisor
+```
+
 ## site_supervise.py:
 This module provides site-level orchestration for monitoring multiple thermostats simultaneously.<br/>
 Supports concurrent supervision with multi-threading, per-thermostat configuration, and selective thermostat inclusion/exclusion.<br/>
@@ -162,12 +187,12 @@ Default poll time is currently set to 3 minutes, longer poll times experience co
 command line usage:  "*python -m src.honeywell \<thermostat type\> \<zone\>*"
 
 ## mmm50.py:
-Script will connect to 3m50 thermostat on local network, IP address stored in mmm_config.mmm_metadata.<br/>
+Script will connect to 3m50 thermostats using host names or IP addresses in `site.ini`.<br/>
 Default poll time is currently set to 10 minutes.<br/><br/>
 command line usage:  "*python -m src.mmm \<thermostat type\> \<zone\>*"
 
 ## sht31.py:
-Script will connect to sht31 thermometer at URL specified (can be local IP or remote URL).<br/>
+Script will connect to SHT31 devices using IP addresses and ports in `site.ini`.<br/>
 Default poll time is currently set to 1 minute.<br/><br/>
 command line usage:  "*python -m src.sht31 \<thermostat type\> \<zone\>*"
 

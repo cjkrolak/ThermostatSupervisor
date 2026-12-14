@@ -57,7 +57,11 @@ class ThermostatClass(tc.ThermostatCommon):
         self.path = path
 
         # URL and port configuration
-        self.port = str(sht31_config.FLASK_PORT)  # Flask server port on host
+        zone_settings = sht31_config.metadata.get(self.zone_name, {})
+        self.port = str(zone_settings.get("port", sht31_config.FLASK_PORT))
+        protocol = zone_settings.get(
+            "protocol", sht31_config.FLASK_URL_PREFIX.removesuffix("://")
+        ).lower()
         if (
             self.zone_name == sht31_config.UNIT_TEST_ZONE or util.unit_test_mode
         ) and self.path == sht31_config.flask_folder.production:
@@ -69,7 +73,8 @@ class ThermostatClass(tc.ThermostatCommon):
         # Type guard: ensure ip_address is not None before concatenation
         ip_addr = self.ip_address if self.ip_address is not None else "127.0.0.1"
         self.url = (
-            sht31_config.FLASK_URL_PREFIX
+            protocol
+            + "://"
             + ip_addr
             + ":"
             + self.port
@@ -85,7 +90,7 @@ class ThermostatClass(tc.ThermostatCommon):
         if self.zone_name == sht31_config.UNIT_TEST_ZONE:
             self.spawn_flask_server()
 
-    def get_target_zone_id(self, zone=0):
+    def get_target_zone_id(self, zone: int = 0) -> str | None:
         """
         Return the target zone ID (aka IP address for sht31) from the
         zone number provided.
@@ -95,8 +100,14 @@ class ThermostatClass(tc.ThermostatCommon):
         returns:
             (str):  IP address of target zone.
         """
-        env_str = self.get_env_key(zone)
-        ip_address = self.get_ip_address(env_str)
+        if zone == sht31_config.UNIT_TEST_ZONE:
+            return self.get_ip_address(self.get_env_key(zone))
+        zone_metadata = sht31_config.metadata.get(zone, {})
+        ip_address = zone_metadata.get("ip_address") or zone_metadata.get("host_name")
+        if not ip_address:
+            raise ValueError(
+                f"Missing SHT31 IP address or host_name for configured zone {zone}"
+            )
         return ip_address
 
     def get_env_key(self, zone_str):

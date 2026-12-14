@@ -39,6 +39,8 @@ class TestConfigMetadata(unittest.TestCase):
             "serial_number",
             "local_net_available",
             "zip_code",
+            "port",
+            "protocol",
         }
 
         for config in configs:

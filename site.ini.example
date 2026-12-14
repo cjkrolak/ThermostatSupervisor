@@ -1,0 +1,123 @@
+# Copy this file to site.ini and replace the example values.
+# site.ini is ignored by Git; do not commit real site metadata.
+
+[deployment]
+timezone = Etc/UTC
+
+[temperature_policy]
+max_scheduled_heat_allowed = 74
+min_scheduled_cool_allowed = 68
+
+[blink]
+zip_code = 00000
+
+[blink.zone.0]
+zone_name = Example Camera
+zip_code = 01234
+
+[blink.zone.1]
+zone_name = Example Remote Camera
+zip_code = 98765
+
+[honeywell]
+zip_code = 00000
+
+[honeywell.zone.0]
+zone_name = Example Thermostat
+
+[mmm50]
+zip_code = 00000
+
+[mmm50.zone.0]
+zone_name = Example 3M50
+host_name = thermostat.example
+
+[mmm50.zone.1]
+zone_name = Example 3M50 2
+host_name = thermostat-2.example
+
+[kumocloud]
+zip_code = 00000
+max_heat_setpoint = 68
+min_cool_setpoint = 70
+
+[kumocloud.zone.0]
+zone_name = Living Room
+
+[kumocloud.zone.1]
+zone_name = Kitchen
+
+[kumocloud.zone.2]
+zone_name = Basement
+
+[kumolocal]
+zip_code = 00000
+max_heat_setpoint = 68
+min_cool_setpoint = 70
+
+[kumolocal.zone.0]
+zone_name = Living Room
+ip_address = 192.0.2.1
+
+[kumolocal.zone.1]
+zone_name = Kitchen
+ip_address = 192.0.2.2
+
+[kumolocal.zone.2]
+zone_name = Basement
+ip_address = 192.0.2.3
+
+[nest]
+zip_code = 00000
+max_heat_setpoint = 69
+min_cool_setpoint = 70
+safety_heat_temperature = 45
+safety_cool_temperature = 75
+
+[nest.zone.0]
+zone_name = Example Nest 1
+
+[nest.zone.1]
+zone_name = Example Nest 2
+
+[nest.zone.2]
+zone_name = Example Nest 3
+
+[nest.zone.3]
+zone_name = Example Nest 4
+
+[emulator]
+zip_code = 00000
+max_heat_setpoint = 66
+min_cool_setpoint = 78
+
+[emulator.zone.0]
+zone_name = Example Emulator
+
+[emulator.zone.1]
+zone_name = Example Emulator 2
+
+[sht31]
+noip_enabled = false
+i2c_bus = 1
+i2c_address = 0x45
+sda_pin = 2
+scl_pin = 3
+addr_pin = 4
+alert_pin = 17
+server_port = 5000
+server_protocol = http
+
+[sht31.zone.0]
+zone_name = Example Sensor
+ip_address = 192.0.2.2
+host_name = sensor.example
+port = 5000
+protocol = http
+
+[sht31.zone.1]
+zone_name = Example Remote Sensor
+ip_address = 192.0.2.3
+host_name = remote-sensor.example
+port = 5000
+protocol = http

@@ -525,7 +525,9 @@ class ThermostatZone(tc.ThermostatCommonZone):
         returns:
             (int): scheduled heating set point in °F.
         """
-        return float(emulator_config.MAX_HEAT_SETPOINT)  # max heat set point allowed
+        return self.get_temperature_policy(
+            "max_heat_setpoint", emulator_config.MAX_HEAT_SETPOINT
+        )
 
     def get_schedule_cool_sp(self) -> float:
         """
@@ -536,7 +538,9 @@ class ThermostatZone(tc.ThermostatCommonZone):
         returns:
             (float): scheduled cooling set point in °F.
         """
-        return float(emulator_config.MIN_COOL_SETPOINT)  # min cool set point allowed
+        return self.get_temperature_policy(
+            "min_cool_setpoint", emulator_config.MIN_COOL_SETPOINT
+        )
 
     def get_cool_setpoint_raw(self) -> float:
         """
