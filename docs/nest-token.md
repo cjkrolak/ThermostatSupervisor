@@ -47,7 +47,7 @@ Both files contain secrets and must not be committed to git. This repository's
   - `GCLOUD_CLIENT_SECRET`
   - `DAC_PROJECT_ID`
 
-Provide these values in `[credentials]` in `site.ini`, as environment
+Provide these values in `[nest]` in `site.ini`, as environment
 variables, or via the legacy optional `credentials.json` file.
 
 ## Option A: Interactive First-Run Authorization (Recommended)
@@ -57,7 +57,7 @@ This is the simplest way to generate a fresh `token_cache.json`.
 1. Set the required Nest credentials in `site.ini`:
 
    ```ini
-   [credentials]
+   [nest]
    GCLOUD_CLIENT_ID = ...
    GCLOUD_CLIENT_SECRET = ...
    DAC_PROJECT_ID = ...
@@ -88,7 +88,7 @@ token is revoked or the cache file is deleted.
 If you already have valid OAuth tokens (for example from a previous install),
 ThermostatSupervisor can create `token_cache.json` automatically on startup.
 
-1. Provide the tokens in the `[credentials]` section of `site.ini`:
+1. Provide the tokens in the `[nest]` section of `site.ini`:
 
    ```ini
    NEST_ACCESS_TOKEN = <access_token>
@@ -103,7 +103,7 @@ ThermostatSupervisor can create `token_cache.json` automatically on startup.
 
 ### Local development
 
-Store credentials and optional initial tokens in `[credentials]` in `site.ini`.
+Store credentials and optional initial tokens in `[nest]` in `site.ini`.
 The INI takes precedence over the process environment. `credentials.json`
 remains available for existing installations.
 

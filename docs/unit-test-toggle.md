@@ -140,8 +140,9 @@ Configure each endpoint before enabling its tests:
   two-factor authentication is enabled.
 - Nest requires the credential and token variables listed above.
 
-For local runs, add the `ENABLE_*_TESTS` setting and credentials to the
-`[credentials]` section of `site.ini`, or export them as environment variables.
+For local runs, add each `ENABLE_*_TESTS` setting and credentials to its
+matching integration section in `site.ini` (for example, `[honeywell]`), or
+export them as environment variables.
 
 For example, run `export ENABLE_HONEYWELL_TESTS=true`,
 `export TCC_USERNAME=your_tcc_username`, and

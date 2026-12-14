@@ -106,7 +106,7 @@ class TestNestEnvIntegration(utc.UnitTest):
         """Seed the Nest token cache from the shared site INI."""
         path = Path(self.temp_dir) / "site.ini"
         path.write_text(
-            "[credentials]\nNEST_ACCESS_TOKEN = access%token\n"
+            "[nest]\nNEST_ACCESS_TOKEN = access%token\n"
             "NEST_REFRESH_TOKEN = refresh=token\nNEST_TOKEN_EXPIRES_IN = 60\n",
             encoding="utf-8",
         )

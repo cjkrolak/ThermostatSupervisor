@@ -107,8 +107,9 @@ def _get_env_value_and_source(env_key):
     config_path = site_settings.DEFAULT_SITE_SETTINGS_PATH
     if config_path.exists():
         parser = site_settings._read_ini(config_path)
-        if parser.has_option("credentials", env_key):
-            return parser.get("credentials", env_key, raw=True), "site.ini"
+        for section in site_settings.CREDENTIAL_SECTIONS.get(env_key.upper(), ()):
+            if parser.has_option(section, env_key):
+                return parser.get(section, env_key, raw=True), "site.ini"
 
     # Fall back to system environment variables
     return os.environ[env_key], "environment_variable"

@@ -127,7 +127,7 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
         """Credential file settings take precedence over environment settings."""
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "site.ini"
-            path.write_text(f"[credentials]\n{FLAGS[0]}=false\n", encoding="utf-8")
+            path.write_text(f"[honeywell]\n{FLAGS[0]}=false\n", encoding="utf-8")
             with patch.object(
                 env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
             ), patch.dict(

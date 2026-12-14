@@ -12,19 +12,33 @@ from unittest.mock import patch
 # local imports
 from src import environment as env
 from src import honeywell, kumocloud, kumolocal, nest
+from src import site_settings
 from src import utilities as util
 
 
 class SiteCredentialTests(unittest.TestCase):
     """Exercise credential consumers without external network access."""
 
+    def test_integration_settings_allow_credentials(self) -> None:
+        """Credentials coexist with validated zone settings in one section."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text(
+                "[honeywell]\nTCC_USERNAME = tcc-user\n"
+                "[honeywell.zone.0]\nzone_name = Living Room\n",
+                encoding="utf-8",
+            )
+            zones, values, _ = site_settings.load_settings("honeywell", path)
+            self.assertEqual(zones[0]["zone_name"], "Living Room")
+            self.assertEqual(values["tcc_username"], "tcc-user")
+
     def test_thermostat_credentials_from_ini(self) -> None:
         """Honeywell and both Kumo clients receive configured credentials."""
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "site.ini"
             path.write_text(
-                "[credentials]\nTCC_USERNAME = tcc-user\nTCC_PASSWORD = tcc-pass\n"
-                "KUMO_USERNAME = kumo-user\nKUMO_PASSWORD = kumo-pass\n",
+                "[honeywell]\nTCC_USERNAME = tcc-user\nTCC_PASSWORD = tcc-pass\n"
+                "\n[kumocloud]\nKUMO_USERNAME = kumo-user\nKUMO_PASSWORD = kumo-pass\n",
                 encoding="utf-8",
             )
             cases = (
@@ -60,7 +74,7 @@ class SiteCredentialTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "site.ini"
             path.write_text(
-                "[credentials]\nGCLOUD_CLIENT_ID = client\n"
+                "[nest]\nGCLOUD_CLIENT_ID = client\n"
                 "GCLOUD_CLIENT_SECRET = secret\nDAC_PROJECT_ID = project\n",
                 encoding="utf-8",
             )
@@ -88,7 +102,7 @@ class SiteCredentialTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "site.ini"
             path.write_text(
-                "[credentials]\nSECRET_KEY = ini-secret\n", encoding="utf-8"
+                "[flask]\nSECRET_KEY = ini-secret\n", encoding="utf-8"
             )
             with (
                 patch.object(env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path),

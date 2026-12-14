@@ -33,7 +33,7 @@ class EnvironmentTests(utc.UnitTest):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "site.ini"
             path.write_text(
-                "[credentials]\nTCC_PASSWORD = value%with=equals\n",
+                "[honeywell]\nTCC_PASSWORD = value%with=equals\n",
                 encoding="utf-8",
             )
             with (
@@ -51,7 +51,7 @@ class EnvironmentTests(utc.UnitTest):
         """Use environment and default values for missing INI keys."""
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "site.ini"
-            path.write_text("[credentials]\n", encoding="utf-8")
+            path.write_text("[honeywell]\n", encoding="utf-8")
             with (
                 unittest.mock.patch.object(
                     env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
@@ -67,12 +67,27 @@ class EnvironmentTests(utc.UnitTest):
         """Reject malformed INI files instead of silently using other credentials."""
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "site.ini"
-            path.write_text("[credentials\nPASSWORD=bad\n", encoding="utf-8")
+            path.write_text("[honeywell\nPASSWORD=bad\n", encoding="utf-8")
             with unittest.mock.patch.object(
                 env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
             ):
                 with self.assertRaises(ValueError):
                     env.get_config_value("PASSWORD")
+
+    def test_generic_credentials_section_is_not_used(self) -> None:
+        """Credentials are only read from their designated integration section."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text("[credentials]\nTCC_PASSWORD = ignored\n", encoding="utf-8")
+            with (
+                unittest.mock.patch.object(
+                    env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+                ),
+                unittest.mock.patch.dict(
+                    os.environ, {"TCC_PASSWORD": "environment"}, clear=True
+                ),
+            ):
+                self.assertEqual(env.get_config_value("TCC_PASSWORD"), "environment")
 
     def test_is_interactive_environment(self):
         """

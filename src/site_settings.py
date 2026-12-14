@@ -38,6 +38,38 @@ SHT31_KEYS = {
     "server_key",
     "noip_enabled",
 }
+CREDENTIAL_SECTIONS: Dict[str, Tuple[str, ...]] = {
+    "GMAIL_USERNAME": ("email",),
+    "GMAIL_PASSWORD": ("email",),
+    "TCC_USERNAME": ("honeywell",),
+    "TCC_PASSWORD": ("honeywell",),
+    "KUMO_USERNAME": ("kumocloud", "kumolocal"),
+    "KUMO_PASSWORD": ("kumocloud", "kumolocal"),
+    "BLINK_USERNAME": ("blink",),
+    "BLINK_PASSWORD": ("blink",),
+    "BLINK_2FA": ("blink",),
+    "GCLOUD_CLIENT_ID": ("nest",),
+    "GCLOUD_CLIENT_SECRET": ("nest",),
+    "DAC_PROJECT_ID": ("nest",),
+    "NEST_ACCESS_TOKEN": ("nest",),
+    "NEST_REFRESH_TOKEN": ("nest",),
+    "NEST_TOKEN_EXPIRES_IN": ("nest",),
+    "SECRET_KEY": ("flask",),
+    "FLASK_LIMITER_STORAGE_URI": ("flask",),
+    "OPENWEATHER_API_KEY": ("weather",),
+    "ENABLE_HONEYWELL_TESTS": ("honeywell",),
+    "ENABLE_KUMOCLOUD_TESTS": ("kumocloud",),
+    "ENABLE_KUMOLOCAL_TESTS": ("kumolocal",),
+    "ENABLE_MMM_TESTS": ("mmm50",),
+    "ENABLE_SHT31_TESTS": ("sht31",),
+    "ENABLE_BLINK_TESTS": ("blink",),
+    "ENABLE_NEST_TESTS": ("nest",),
+}
+CREDENTIAL_KEYS_BY_SECTION: Dict[str, set[str]] = {}
+for _key, _sections in CREDENTIAL_SECTIONS.items():
+    for _section in _sections:
+        CREDENTIAL_KEYS_BY_SECTION.setdefault(_section, set()).add(_key.lower())
+
 CONTROL_RANGES = {
     "max_heat_setpoint": (50, 85),
     "min_cool_setpoint": (60, 89),
@@ -312,9 +344,9 @@ def load_settings(
     if not parser.has_section(alias):
         raise ValueError(f"{config_path}: missing required section [{alias}]")
 
-    section_allowed = SECTION_KEYS
+    section_allowed = SECTION_KEYS | CREDENTIAL_KEYS_BY_SECTION.get(alias, set())
     if alias == "sht31":
-        section_allowed = SECTION_KEYS | SHT31_KEYS
+        section_allowed |= SHT31_KEYS
     section_values = _section_values(parser, config_path, alias, section_allowed)
     if alias == "sht31":
         _validate_sht31_values(section_values, config_path)

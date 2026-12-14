@@ -21,10 +21,11 @@ current code is provided.
 
 ### Preferred: `site.ini` in the project root
 
-Copy `site.ini.example` to `site.ini` and add these entries:
+Copy `site.ini.example` to `site.ini` and add these entries to its `[blink]`
+section:
 
 ```ini
-[credentials]
+[blink]
 BLINK_USERNAME=your_blink_username
 BLINK_PASSWORD=your_blink_password
 BLINK_2FA=123456
@@ -46,7 +47,7 @@ export BLINK_2FA="123456"
 
 For Blink keys, ThermostatSupervisor resolves values in this order:
 
-1. `[credentials]` in `site.ini`
+1. `[blink]` in `site.ini`
 2. system environment variables (`os.environ`)
 3. default value defined in code
 
@@ -76,7 +77,7 @@ configured 2FA delivery method.
    [Android](https://play.google.com/store/apps/details?id=com.immedia.videocamera))
    by logging out of the app and logging back in.
 
-3. **Update `BLINK_2FA`.**  Place the PIN value in `[credentials]` (or
+3. **Update `BLINK_2FA`.** Place the PIN value in `[blink]` (or
    export it in your shell) before starting the supervisor:
 
    ```text
@@ -125,7 +126,7 @@ This selects zone `10`, which must be configured in `[blink.zone.10]`.
 
 - `FATAL ERROR: required environment variable 'BLINK_USERNAME' is missing`
   or `BLINK_PASSWORD is missing`:
-  - Add missing keys to `[credentials]` or export them in your shell.
+  - Add missing keys to `[blink]` or export them in your shell.
 - 2FA verification failure:
   - Refresh `BLINK_2FA` with a newly generated code and restart.
 - Camera/zone mismatch:

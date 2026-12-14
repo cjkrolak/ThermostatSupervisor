@@ -1,34 +1,16 @@
 # Copy this file to site.ini and replace the example values.
 # site.ini is ignored by Git; do not commit credentials or site metadata.
 
-[credentials]
-# Remove unused entries. Values may contain % and = without escaping.
+[email]
 # GMAIL_USERNAME = your.email@example.com
 # GMAIL_PASSWORD = your_app_password
-# TCC_USERNAME = your_tcc_username
-# TCC_PASSWORD = your_tcc_password
-# KUMO_USERNAME = your_kumo_username
-# KUMO_PASSWORD = your_kumo_password
-# BLINK_USERNAME = your_blink_username
-# BLINK_PASSWORD = your_blink_password
-# BLINK_2FA = your_current_code
-# GCLOUD_CLIENT_ID = your_google_client_id
-# GCLOUD_CLIENT_SECRET = your_google_client_secret
-# DAC_PROJECT_ID = your_device_access_project_id
-# NEST_ACCESS_TOKEN = your_access_token
-# NEST_REFRESH_TOKEN = your_refresh_token
-# NEST_TOKEN_EXPIRES_IN = 3600
+
+[flask]
 # SECRET_KEY = your_flask_secret
-# OPENWEATHER_API_KEY = your_api_key
 # FLASK_LIMITER_STORAGE_URI = memory://
-# Optional physical integration test switches:
-# ENABLE_HONEYWELL_TESTS = true
-# ENABLE_KUMOCLOUD_TESTS = true
-# ENABLE_KUMOLOCAL_TESTS = true
-# ENABLE_BLINK_TESTS = true
-# ENABLE_NEST_TESTS = true
-# ENABLE_SHT31_TESTS = true
-# ENABLE_MMM_TESTS = true
+
+[weather]
+# OPENWEATHER_API_KEY = your_api_key
 
 [deployment]
 timezone = Etc/UTC
@@ -38,6 +20,11 @@ max_scheduled_heat_allowed = 74
 min_scheduled_cool_allowed = 68
 
 [blink]
+# BLINK_USERNAME = your_blink_username
+# BLINK_PASSWORD = your_blink_password
+# BLINK_2FA = your_current_code
+# ENABLE_BLINK_TESTS = true
+# Values may contain % and = without escaping.
 zip_code = 00000
 
 [blink.zone.0]
@@ -49,12 +36,16 @@ zone_name = Example Remote Camera
 zip_code = 98765
 
 [honeywell]
+# TCC_USERNAME = your_tcc_username
+# TCC_PASSWORD = your_tcc_password
+# ENABLE_HONEYWELL_TESTS = true
 zip_code = 00000
 
 [honeywell.zone.0]
 zone_name = Example Thermostat
 
 [mmm50]
+# ENABLE_MMM_TESTS = true
 zip_code = 00000
 
 [mmm50.zone.0]
@@ -66,6 +57,9 @@ zone_name = Example 3M50 2
 host_name = thermostat-2.example
 
 [kumocloud]
+# KUMO_USERNAME = your_kumo_username
+# KUMO_PASSWORD = your_kumo_password
+# ENABLE_KUMOCLOUD_TESTS = true
 zip_code = 00000
 max_heat_setpoint = 68
 min_cool_setpoint = 70
@@ -80,6 +74,8 @@ zone_name = Kitchen
 zone_name = Basement
 
 [kumolocal]
+# KUMO_USERNAME and KUMO_PASSWORD may also be placed here.
+# ENABLE_KUMOLOCAL_TESTS = true
 zip_code = 00000
 max_heat_setpoint = 68
 min_cool_setpoint = 70
@@ -97,6 +93,13 @@ zone_name = Basement
 ip_address = 192.0.2.3
 
 [nest]
+# GCLOUD_CLIENT_ID = your_google_client_id
+# GCLOUD_CLIENT_SECRET = your_google_client_secret
+# DAC_PROJECT_ID = your_device_access_project_id
+# NEST_ACCESS_TOKEN = your_access_token
+# NEST_REFRESH_TOKEN = your_refresh_token
+# NEST_TOKEN_EXPIRES_IN = 3600
+# ENABLE_NEST_TESTS = true
 zip_code = 00000
 max_heat_setpoint = 69
 min_cool_setpoint = 70
@@ -127,6 +130,7 @@ zone_name = Example Emulator
 zone_name = Example Emulator 2
 
 [sht31]
+# ENABLE_SHT31_TESTS = true
 noip_enabled = false
 i2c_bus = 1
 i2c_address = 0x45
