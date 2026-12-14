@@ -83,9 +83,8 @@ def _apply_sht31_settings(config: Dict[str, Any], values: Dict[str, str]) -> Non
     if "server_protocol" in values:
         config["FLASK_URL_PREFIX"] = values["server_protocol"].lower() + "://"
     if "server_cert" in values:
-        config["FLASK_KWARGS"] = {
-            "ssl_context": (values["server_cert"], values["server_key"])
-        }
+        config["FLASK_SSL_CERT"] = (values["server_cert"], values["server_key"])
+        config["FLASK_KWARGS"] = {"ssl_context": config["FLASK_SSL_CERT"]}
     config["site_zone_metadata"] = config["metadata"].copy()
 
 
