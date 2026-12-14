@@ -1161,8 +1161,8 @@ def create_app():
     app_ = Flask(__name__)
 
     # Set a secret key for CSRF protection
-    # In production, this should be set via environment variable
-    secret_key = os.environ.get("SECRET_KEY")
+    # In production, configure a persistent secret key.
+    secret_key = env.get_config_value("SECRET_KEY")
     if not secret_key:
         # Generate a random secret key for development/testing
         secret_key = secrets.token_hex(32)

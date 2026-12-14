@@ -1,3 +1,5 @@
+# Deprecated: use the [credentials] section of site.ini instead.
+# This file is retained as a migration reference only.
 # Example supervisor-env.txt file for local development
 # Copy this file to the project root directory to override environment variables
 # This file is ignored by git and is perfect for testing and debugging

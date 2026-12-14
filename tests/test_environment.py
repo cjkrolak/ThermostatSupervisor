@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+from pathlib import Path
 
 # third-party imports
 
@@ -26,6 +27,61 @@ class EnvironmentTests(utc.UnitTest):
     def setUp(self):
         super().setUp()
         util.log_msg.file_name = "unit_test.txt"  # type: ignore[attr-defined]
+
+    def test_site_ini_credentials_take_precedence(self) -> None:
+        """Read literal INI values before legacy and process settings."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text(
+                "[credentials]\nTCC_PASSWORD = value%with=equals\n",
+                encoding="utf-8",
+            )
+            with (
+                unittest.mock.patch.object(
+                    env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+                ),
+                unittest.mock.patch.object(
+                    env,
+                    "_read_supervisor_env_file",
+                    return_value={"TCC_PASSWORD": "old"},
+                ),
+                unittest.mock.patch.dict(os.environ, {"TCC_PASSWORD": "process"}),
+            ):
+                result = env.get_env_variable("TCC_PASSWORD")
+                self.assertEqual(result["value"], "value%with=equals")
+                self.assertEqual(result["source"], "site.ini")
+                self.assertEqual(env.get_config_value("TCC_PASSWORD"), result["value"])
+
+    def test_site_ini_credential_fallbacks(self) -> None:
+        """Use legacy, environment and default values for missing INI keys."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text("[credentials]\n", encoding="utf-8")
+            with (
+                unittest.mock.patch.object(
+                    env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+                ),
+                unittest.mock.patch.object(
+                    env, "_read_supervisor_env_file", return_value={"LEGACY": "old"}
+                ),
+                unittest.mock.patch.dict(os.environ, {"PROCESS": "shell"}, clear=True),
+            ):
+                self.assertEqual(env.get_config_value("LEGACY"), "old")
+                self.assertEqual(env.get_config_value("PROCESS"), "shell")
+                self.assertEqual(
+                    env.get_config_value("MISSING", "fallback"), "fallback"
+                )
+
+    def test_site_ini_invalid_credentials_file_is_not_ignored(self) -> None:
+        """Reject malformed INI files instead of silently using other credentials."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text("[credentials\nPASSWORD=bad\n", encoding="utf-8")
+            with unittest.mock.patch.object(
+                env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+            ):
+                with self.assertRaises(ValueError):
+                    env.get_config_value("PASSWORD")
 
     def test_is_interactive_environment(self):
         """

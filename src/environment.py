@@ -22,6 +22,7 @@ from src import (
     mmm_config,
     nest_config,
     sht31_config,
+    site_settings,
 )
 from src import utilities as util
 
@@ -92,9 +93,8 @@ def get_env_variable(env_key, default=None):
     """
     Get environment variable.
 
-    First attempts to read from supervisor-env.txt file, then falls back
-    to environment variables. Results will be logged but passwords will be
-    masked off.
+    Read site.ini credentials first, followed by the legacy file and environment.
+    Sensitive values are masked in logs.
 
     inputs:
        env_key(str): env variable of interest
@@ -137,13 +137,27 @@ def get_env_variable(env_key, default=None):
     return return_buffer
 
 
+def get_config_value(key: str, default: str = "") -> str:
+    """Return a configured value without logging when it is absent."""
+    try:
+        return _get_env_value_and_source(key)[0]
+    except KeyError:
+        return default
+
+
 def _get_env_value_and_source(env_key):
     """Return environment value and source for the provided key."""
     # unit test key is not required to be in env var list
     if env_key == sht31_config.UNIT_TEST_ENV_KEY:
         return get_local_ip(), "unit_test"
 
-    # First try to get from supervisor-env.txt file
+    config_path = site_settings.DEFAULT_SITE_SETTINGS_PATH
+    if config_path.exists():
+        parser = site_settings._read_ini(config_path)
+        if parser.has_option("credentials", env_key):
+            return parser.get("credentials", env_key, raw=True), "site.ini"
+
+    # Retain the legacy file as a migration fallback.
     file_env_vars = _read_supervisor_env_file()
     # Handle None return from mocked function
     if file_env_vars is None:

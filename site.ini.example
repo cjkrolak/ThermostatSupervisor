@@ -1,5 +1,34 @@
 # Copy this file to site.ini and replace the example values.
-# site.ini is ignored by Git; do not commit real site metadata.
+# site.ini is ignored by Git; do not commit credentials or site metadata.
+
+[credentials]
+# Remove unused entries. Values may contain % and = without escaping.
+# GMAIL_USERNAME = your.email@example.com
+# GMAIL_PASSWORD = your_app_password
+# TCC_USERNAME = your_tcc_username
+# TCC_PASSWORD = your_tcc_password
+# KUMO_USERNAME = your_kumo_username
+# KUMO_PASSWORD = your_kumo_password
+# BLINK_USERNAME = your_blink_username
+# BLINK_PASSWORD = your_blink_password
+# BLINK_2FA = your_current_code
+# GCLOUD_CLIENT_ID = your_google_client_id
+# GCLOUD_CLIENT_SECRET = your_google_client_secret
+# DAC_PROJECT_ID = your_device_access_project_id
+# NEST_ACCESS_TOKEN = your_access_token
+# NEST_REFRESH_TOKEN = your_refresh_token
+# NEST_TOKEN_EXPIRES_IN = 3600
+# SECRET_KEY = your_flask_secret
+# OPENWEATHER_API_KEY = your_api_key
+# FLASK_LIMITER_STORAGE_URI = memory://
+# Optional physical integration test switches:
+# ENABLE_HONEYWELL_TESTS = true
+# ENABLE_KUMOCLOUD_TESTS = true
+# ENABLE_KUMOLOCAL_TESTS = true
+# ENABLE_BLINK_TESTS = true
+# ENABLE_NEST_TESTS = true
+# ENABLE_SHT31_TESTS = true
+# ENABLE_MMM_TESTS = true
 
 [deployment]
 timezone = Etc/UTC

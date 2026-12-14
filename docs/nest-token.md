@@ -36,7 +36,7 @@ the process:
 - `credentials.json` location is `./credentials.json` (from `src/nest_config.py`)
 
 Both files contain secrets and must not be committed to git. This repository's
-`.gitignore` ignores `*.json`, and `supervisor-env.txt` is also ignored.
+`.gitignore` ignores `*.json` and `site.ini`.
 
 ## Prerequisites
 
@@ -47,19 +47,20 @@ Both files contain secrets and must not be committed to git. This repository's
   - `GCLOUD_CLIENT_SECRET`
   - `DAC_PROJECT_ID`
 
-You can provide these values either as environment variables or via an optional
-`credentials.json` file.
+Provide these values in `[credentials]` in `site.ini`, as environment
+variables, or via the legacy optional `credentials.json` file.
 
 ## Option A: Interactive First-Run Authorization (Recommended)
 
 This is the simplest way to generate a fresh `token_cache.json`.
 
-1. Set the required Nest credential environment variables:
+1. Set the required Nest credentials in `site.ini`:
 
-   ```bash
-   export GCLOUD_CLIENT_ID="..."
-   export GCLOUD_CLIENT_SECRET="..."
-   export DAC_PROJECT_ID="..."
+   ```ini
+   [credentials]
+   GCLOUD_CLIENT_ID = ...
+   GCLOUD_CLIENT_SECRET = ...
+   DAC_PROJECT_ID = ...
    ```
 
 2. Run the Nest module from the repository root:
@@ -82,17 +83,17 @@ This is the simplest way to generate a fresh `token_cache.json`.
 After this, normal supervisor runs should not prompt again unless your refresh
 token is revoked or the cache file is deleted.
 
-## Option B: Seed the Token Cache from Environment Variables
+## Option B: Seed the Token Cache from Configuration
 
 If you already have valid OAuth tokens (for example from a previous install),
 ThermostatSupervisor can create `token_cache.json` automatically on startup.
 
-1. Provide the tokens via environment variables:
+1. Provide the tokens in the `[credentials]` section of `site.ini`:
 
-   ```bash
-   export NEST_ACCESS_TOKEN="<access_token>"
-   export NEST_REFRESH_TOKEN="<refresh_token>"
-   export NEST_TOKEN_EXPIRES_IN="3600"
+   ```ini
+   NEST_ACCESS_TOKEN = <access_token>
+   NEST_REFRESH_TOKEN = <refresh_token>
+   NEST_TOKEN_EXPIRES_IN = 3600
    ```
 
 2. Start the Nest module or the supervisor. If `token_cache.json` does not
@@ -100,41 +101,11 @@ ThermostatSupervisor can create `token_cache.json` automatically on startup.
 
 ## Storing Tokens for Long-Running Use
 
-### Local development (environment variables)
+### Local development
 
-`src/nest.py` reads `GCLOUD_CLIENT_ID`, `GCLOUD_CLIENT_SECRET`, and
-`DAC_PROJECT_ID` directly from the shell environment via `os.environ`.
-Unlike some other modules in this project, it does **not** load values from
-`supervisor-env.txt` automatically, so entries in that file have no effect
-on Nest credential resolution.
-
-You must export the variables in your shell before running the Nest module:
-
-```bash
-export GCLOUD_CLIENT_ID=...
-export GCLOUD_CLIENT_SECRET=...
-export DAC_PROJECT_ID=...
-```
-
-Alternatively, you can keep the values in `supervisor-env.txt` for reference
-and source the file into your shell before running:
-
-```bash
-set -o allexport && source supervisor-env.txt && set +o allexport
-python -m src.nest nest 0
-```
-
-If you prefer not to export credentials into the shell environment, use
-`credentials.json` instead (see Option B above and
-`nest_config.use_credentials_file` in `src/nest_config.py`).
-
-Optional (only needed to auto-create `token_cache.json` as in Option B):
-
-```bash
-export NEST_ACCESS_TOKEN=<access_token>
-export NEST_REFRESH_TOKEN=<refresh_token>
-export NEST_TOKEN_EXPIRES_IN=3600
-```
+Store credentials and optional initial tokens in `[credentials]` in `site.ini`.
+The INI takes precedence over the deprecated `supervisor-env.txt` and process
+environment. `credentials.json` remains available for existing installations.
 
 ### Production deployments
 

@@ -19,21 +19,18 @@ current code is provided.
 
 ## Where to Store Blink Login Information
 
-### Preferred: `supervisor-env.txt` in the project root
+### Preferred: `site.ini` in the project root
 
-Create `supervisor-env.txt` in the directory where you run
-ThermostatSupervisor with key/value pairs:
+Copy `site.ini.example` to `site.ini` and add these entries:
 
-```text
+```ini
+[credentials]
 BLINK_USERNAME=your_blink_username
 BLINK_PASSWORD=your_blink_password
 BLINK_2FA=123456
 ```
 
-- Location: project root. The current working directory is checked first, so a
-  file there overrides the project-root file.
-- This file is ignored by git (`supervisor-env.txt` is in `.gitignore`)
-- Use `supervisor-env.txt.example` as a template
+- This file is ignored by Git; restrict its permissions and do not commit it.
 
 ### Alternative: process environment variables
 
@@ -49,12 +46,12 @@ export BLINK_2FA="123456"
 
 For Blink keys, ThermostatSupervisor resolves values in this order:
 
-1. `supervisor-env.txt`
-2. system environment variables (`os.environ`)
-3. default value defined in code (used only when the first two are missing)
+1. `[credentials]` in `site.ini`
+2. Deprecated `supervisor-env.txt` (migration compatibility only)
+3. system environment variables (`os.environ`)
+4. default value defined in code
 
-If the same key exists in both `supervisor-env.txt` and your shell
-environment, `supervisor-env.txt` wins.
+Remove `supervisor-env.txt` after migrating its values to `site.ini`.
 
 ## Blink 2FA Generation and Refresh
 
@@ -82,7 +79,7 @@ configured 2FA delivery method.
    [Android](https://play.google.com/store/apps/details?id=com.immedia.videocamera))
    by logging out of the app and logging back in.
 
-3. **Update `BLINK_2FA`.**  Place the PIN value in `supervisor-env.txt` (or
+3. **Update `BLINK_2FA`.**  Place the PIN value in `[credentials]` (or
    export it in your shell) before starting the supervisor:
 
    ```text
@@ -131,7 +128,7 @@ This selects zone `10`, which must be configured in `[blink.zone.10]`.
 
 - `FATAL ERROR: required environment variable 'BLINK_USERNAME' is missing`
   or `BLINK_PASSWORD is missing`:
-  - Add missing keys to `supervisor-env.txt` or export them in your shell.
+  - Add missing keys to `[credentials]` or export them in your shell.
 - 2FA verification failure:
   - Refresh `BLINK_2FA` with a newly generated code and restart.
 - Camera/zone mismatch:

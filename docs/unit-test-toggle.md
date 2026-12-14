@@ -140,10 +140,8 @@ Configure each endpoint before enabling its tests:
   two-factor authentication is enabled.
 - Nest requires the credential and token variables listed above.
 
-For local runs, add the `ENABLE_*_TESTS` setting to the project-root
-`supervisor-env.txt`, or export it as an environment variable. Honeywell,
-KumoCloud, Kumo Local, and Nest read credentials and tokens from the process
-environment, not from `supervisor-env.txt`.
+For local runs, add the `ENABLE_*_TESTS` setting and credentials to the
+`[credentials]` section of `site.ini`, or export them as environment variables.
 
 For example, run `export ENABLE_HONEYWELL_TESTS=true`,
 `export TCC_USERNAME=your_tcc_username`, and
@@ -155,10 +153,9 @@ Then run the matching integration module, for example:
 python -m unittest tests.test_honeywell_integration -v
 ```
 
-`supervisor-env.txt.example` lists the available endpoint settings and
-configuration keys. The environment file takes precedence over shell
-environment variables, so remove or update a local setting if it overrides a
-value supplied by CI.
+`site.ini.example` lists configuration keys. The INI file takes precedence
+over the deprecated `supervisor-env.txt` and shell environment variables, so
+remove or update local settings if they override values supplied by CI.
 
 For GitHub Actions, create a repository **variable** for each endpoint you
 want to test and set its value to `true`. These are separate from the

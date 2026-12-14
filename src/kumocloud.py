@@ -1,7 +1,6 @@
 """KumoCloud v3 API integration"""
 
 # built-in imports
-import os
 import pprint
 import time
 import traceback
@@ -32,13 +31,13 @@ class ThermostatClass(tc.ThermostatCommon):
             zone(str):  zone of thermostat.
             verbose(bool): debug flag.
         """
-        # Kumocloud server auth credentials from env vars
+        # KumoCloud server authentication credentials.
         self.KC_UNAME_KEY = "KUMO_USERNAME"
         self.KC_PASSWORD_KEY = "KUMO_PASSWORD"
-        self.kc_uname = os.environ.get(
+        self.kc_uname = env.get_config_value(
             self.KC_UNAME_KEY, "<" + self.KC_UNAME_KEY + api.KEY_MISSING_SUFFIX
         )
-        self.kc_pwd = os.environ.get(
+        self.kc_pwd = env.get_config_value(
             self.KC_PASSWORD_KEY, "<" + self.KC_PASSWORD_KEY + api.KEY_MISSING_SUFFIX
         )
 

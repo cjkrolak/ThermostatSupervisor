@@ -503,7 +503,7 @@ results = site.supervise_all_zones(use_threading=False)
 ```
 
 **Issue**: Missing environment variables
-**Solution**: Ensure all required environment variables are set for each thermostat type. See `supervisor-env.txt.example` for reference.
+**Solution**: Ensure all required credentials are set for each thermostat type. See `site.ini.example` for reference.
 
 **Issue**: Some thermostats not responding
 **Solution**: Check the `enabled` flag for each thermostat and verify network connectivity.
