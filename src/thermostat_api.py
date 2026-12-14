@@ -8,6 +8,7 @@ any changes to thermostat configs.
 # built ins
 # built-in imports
 import sys
+from typing import Optional
 
 # third-party imports
 import munch
@@ -508,15 +509,29 @@ def load_hardware_library(thermostat_type):
         ImportError: If the thermostat type module cannot be loaded
         KeyError: If the thermostat type is not supported
     """
-    zone = None
-    if uip is not None:
-        zone = uip.get_user_inputs(uip.zone_name, input_flds.zone)
+    zone = _get_selected_zone()
     _ensure_site_configuration(thermostat_type, zone)
     pkg_name = (
         util.PACKAGE_NAME + "." + SUPPORTED_THERMOSTATS[thermostat_type]["module"]
     )
     mod = env.dynamic_module_import(pkg_name)
     return mod
+
+
+def _get_selected_zone() -> Optional[int]:
+    """Return the selected zone when the global user-input state is available."""
+    if uip is None:
+        return None
+    user_inputs = getattr(uip, "user_inputs", None)
+    if not isinstance(user_inputs, dict):
+        return None
+    zone_inputs = user_inputs.get(getattr(uip, "zone_name", None), {})
+    if not isinstance(zone_inputs, dict):
+        return None
+    zone = zone_inputs.get(input_flds.zone, {})
+    if not isinstance(zone, dict):
+        return None
+    return zone.get("value")
 
 
 def load_user_inputs(config_mod):
