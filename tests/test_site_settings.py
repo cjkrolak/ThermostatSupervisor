@@ -80,17 +80,23 @@ class TestSiteSettings(unittest.TestCase):
             )
 
     def test_sht31_hardware_values_are_checked(self) -> None:
-        """Reject invalid GPIO and require explicit No-IP executable paths."""
+        """Reject invalid GPIO, unsupported keys, and the reserved test zone."""
         with self.assertRaisesRegex(ValueError, "key 'sda_pin'"):
             self.load_text(
                 "[sht31]\nsda_pin=31\n"
                 "[sht31.zone.0]\nzone_name=Sensor\n",
                 "sht31",
             )
-        with self.assertRaisesRegex(ValueError, "noip_command must be an absolute"):
+        with self.assertRaisesRegex(ValueError, "invalid key 'noip_command'"):
             self.load_text(
-                "[sht31]\nnoip_enabled=true\nnoip_command=./noip\n"
+                "[sht31]\nnoip_command=./noip\n"
                 "[sht31.zone.0]\nzone_name=Sensor\n",
+                "sht31",
+            )
+        with self.assertRaisesRegex(ValueError, "requires server_cert and server_key"):
+            self.load_text(
+                "[sht31]\nserver_protocol=https\n"
+                "[sht31.zone.0]\nzone_name=Sensor\nip_address=192.0.2.1\n",
                 "sht31",
             )
         with self.assertRaisesRegex(ValueError, "reserved for unit tests"):

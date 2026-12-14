@@ -19,7 +19,7 @@ from tests import unit_test_common as utc
 
 
 class TestSHT31MissingEnvVar(utc.UnitTest):
-    """Test SHT31 environment variable fallback logic."""
+    """Test SHT31 INI routing and reserved unit-test zone behavior."""
 
     def setUp(self):
         """Set up test fixtures."""
@@ -38,14 +38,7 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
         self, mock_spawn, mock_read_env_file
     ):
         """
-        Test that missing environment variables fall back to localhost in unit
-        test mode.
-
-        This reproduces and fixes the exact error scenario:
-        - Zone 1 (regular zone, not unit test zone 99)
-        - Unit test mode enabled
-        - Environment variable SHT31_REMOTE_IP_ADDRESS_1 is missing or placeholder
-        - Should fall back to 127.0.0.1 instead of None or placeholder
+        Test that INI device addresses work when environment values are absent.
         """
         mock_spawn.return_value = None
         # Mock the file reading to return empty dict (simulating missing file)
@@ -63,29 +56,13 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
             # patch.dict decorator above restores os.environ afterward.
             os.environ.pop("SHT31_REMOTE_IP_ADDRESS_1", None)
 
-            # This should NOT fail even if env var is missing or has placeholder
             tstat = sht31.ThermostatClass(1, verbose=False)
 
-            # Debug information to help diagnose failures
-            if tstat.ip_address != "127.0.0.1":
-                from src import environment as env
-
-                env_result = env.get_env_variable("SHT31_REMOTE_IP_ADDRESS_1")
-                self.fail(
-                    f"Expected IP address '127.0.0.1' but got "
-                    f"'{tstat.ip_address}'. "
-                    f"util.unit_test_mode={util.unit_test_mode}, "
-                    f"env_result={env_result}, "
-                    f"util module id={id(util)}"
-                )
-
-            # Verify the IP address fallback works for both missing and
-            # placeholder values
-            self.assertEqual(tstat.ip_address, "127.0.0.1")
+            self.assertEqual(tstat.ip_address, "192.0.2.3")
 
             # Verify the URL is properly formed
             expected_components = [
-                "http://127.0.0.1:5000",
+                "http://192.0.2.3:5000",
                 "/unit",
                 "measurements=10",
                 "seed=127",
@@ -101,10 +78,7 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
     @patch.dict(os.environ, {}, clear=False)
     def test_missing_env_var_fails_in_non_unit_test_mode(self, mock_spawn):
         """
-        Test that missing environment variables still cause ValueError in
-        non-unit test mode.
-
-        This ensures the fallback behavior is only active in unit test mode.
+        Test that site.ini removes the production environment dependency.
         """
         mock_spawn.return_value = None
 
@@ -119,42 +93,13 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
             # patch.dict decorator above restores os.environ afterward.
             os.environ.pop("SHT31_REMOTE_IP_ADDRESS_1", None)
 
-            # Create temporary environment where the env var is truly missing
-            # by temporarily moving any supervisor-env.txt file
-            import tempfile
-            import shutil
-
-            supervisor_env_path = "supervisor-env.txt"
-            backup_path = None
-
-            if os.path.exists(supervisor_env_path):
-                # Use secure temporary file creation
-                with tempfile.NamedTemporaryFile(delete=False) as temp_file:
-                    backup_path = temp_file.name
-                shutil.move(supervisor_env_path, backup_path)
-
-            try:
-                # This should fail when env var is missing and not in unit
-                # test mode
-                with self.assertRaises(ValueError) as context:
-                    sht31.ThermostatClass(1, verbose=False)
-
-                # Should get a clear error message about the missing IP address
-                error_msg = str(context.exception)
-                self.assertIn("SHT31_REMOTE_IP_ADDRESS_1", error_msg)
-                self.assertIn("empty or missing", error_msg)
-
-            finally:
-                # Restore supervisor-env.txt if it existed
-                if backup_path and os.path.exists(backup_path):
-                    shutil.move(backup_path, supervisor_env_path)
+            tstat = sht31.ThermostatClass(1, verbose=False)
+            self.assertEqual(tstat.ip_address, "192.0.2.3")
 
     @patch.object(sht31.ThermostatClass, "spawn_flask_server")
     def test_placeholder_value_preserved_in_non_unit_test_mode(self, mock_spawn):
         """
-        Test that placeholder values are preserved in non-unit-test mode.
-
-        This ensures that in production, placeholder values don't get replaced.
+        Test that site.ini remains authoritative over placeholders.
         """
         mock_spawn.return_value = None
 
@@ -170,10 +115,8 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
                     with open("supervisor-env.txt", "w") as f:
                         f.write("SHT31_REMOTE_IP_ADDRESS_1=***\n")
 
-                    # Test that placeholder value is NOT replaced in
-                    # non-unit-test mode
                     tstat = sht31.ThermostatClass(1, verbose=False)
-                    self.assertEqual(tstat.ip_address, "***")
+                    self.assertEqual(tstat.ip_address, "192.0.2.3")
                 finally:
                     # Change back to original directory before cleanup
                     os.chdir(self.original_cwd)
@@ -182,11 +125,7 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
     @patch.dict(os.environ, {}, clear=True)  # Clear environment variables
     def test_placeholder_value_fallback_in_unit_test_mode(self, mock_spawn):
         """
-        Test that placeholder values (like '***') fall back to localhost in
-        unit test mode.
-
-        This handles the specific CI scenario where supervisor-env.txt has
-        placeholder values.
+        Test that placeholder environment values do not override site.ini.
         """
         mock_spawn.return_value = None
 
@@ -202,9 +141,8 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
                     with open("supervisor-env.txt", "w") as f:
                         f.write("SHT31_REMOTE_IP_ADDRESS_1=***\n")
 
-                    # Test that placeholder value gets replaced with localhost
                     tstat = sht31.ThermostatClass(1, verbose=False)
-                    self.assertEqual(tstat.ip_address, "127.0.0.1")
+                    self.assertEqual(tstat.ip_address, "192.0.2.3")
                 finally:
                     # Change back to original directory before cleanup
                     os.chdir(self.original_cwd)

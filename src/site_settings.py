@@ -33,8 +33,6 @@ SHT31_KEYS = {
     "server_protocol",
     "server_cert",
     "server_key",
-    "noip_enabled",
-    "noip_command",
 }
 CONTROL_RANGES = {
     "max_heat_setpoint": (50, 85),
@@ -85,8 +83,17 @@ def _validate_zone(
         raise ValueError(f"{path}: [{section}] missing required key 'zone_name'")
     if alias == "kumolocal" and not zone.get("ip_address"):
         raise ValueError(f"{path}: [{section}] requires key 'ip_address'")
+    if alias in {"kumolocal", "mmm50", "sht31"} and zone.get("ip_address"):
+        try:
+            ipaddress.ip_address(zone["ip_address"])
+        except ValueError as exc:
+            raise ValueError(
+                f"{path}: [{section}] key 'ip_address' must be an IP address"
+            ) from exc
     if alias == "mmm50" and not (zone.get("host_name") or zone.get("ip_address")):
         raise ValueError(f"{path}: [{section}] requires 'host_name' or 'ip_address'")
+    if alias == "sht31" and not zone.get("ip_address"):
+        raise ValueError(f"{path}: [{section}] requires key 'ip_address'")
     if "zip_code" in zone:
         _validate_zip(zone["zip_code"], path, section)
     if alias == "sht31" and zone.get("host_name"):
@@ -108,6 +115,20 @@ def _validate_zone(
                 raise ValueError(
                     f"{path}: [{section}] key 'host_name' is invalid"
                 ) from None
+    if alias == "sht31":
+        port = zone.get("port")
+        if port is not None and (
+            not re.fullmatch(r"[0-9]{1,5}", port)
+            or not 1 <= int(port) <= 65535
+        ):
+            raise ValueError(
+                f"{path}: [{section}] key 'port' must be from 1 to 65535"
+            )
+        protocol = zone.get("protocol", "http").lower()
+        if protocol not in {"http", "https"}:
+            raise ValueError(
+                f"{path}: [{section}] key 'protocol' must be http or https"
+            )
 
 
 def _section_values(
@@ -190,24 +211,15 @@ def _validate_sht31_values(values: Dict[str, str], path: Path) -> None:
         raise ValueError(
             f"{path}: [sht31] server_cert and server_key are both required"
         )
-    if (
-        "server_cert" in values
-        and values.get("server_protocol", "http") != "https"
-    ):
+    server_protocol = values.get("server_protocol", "http").lower()
+    if "server_cert" in values and server_protocol != "https":
         raise ValueError(
             f"{path}: [sht31] certificates require server_protocol=https"
         )
-    if "noip_enabled" in values and values["noip_enabled"].lower() not in {
-        "true",
-        "false",
-    }:
-        raise ValueError(f"{path}: [sht31] key 'noip_enabled' must be true or false")
-    if values.get("noip_enabled", "false").lower() == "true":
-        command = values.get("noip_command", "")
-        if not command.startswith("/"):
-            raise ValueError(
-                f"{path}: [sht31] noip_command must be an absolute path when enabled"
-            )
+    if server_protocol == "https" and "server_cert" not in values:
+        raise ValueError(
+            f"{path}: [sht31] server_protocol=https requires server_cert and server_key"
+        )
 
 
 def load_settings(
@@ -233,7 +245,7 @@ def load_settings(
     if alias == "nest":
         allowed_zone_keys.update({"safety_heat_temperature", "safety_cool_temperature"})
     if alias == "sht31":
-        allowed_zone_keys.update({"port", "protocol", "ca_bundle"})
+        allowed_zone_keys.update({"port", "protocol"})
     for section in parser.sections():
         if section == f"{alias}.zone":
             raise ValueError(f"{config_path}: [{section}] is missing a zone number")
@@ -245,6 +257,10 @@ def load_settings(
                 f"{config_path}: [{section}] zone number must be nonnegative"
             )
         zone_number = int(zone_text)
+        if alias == "sht31" and zone_number == 99:
+            raise ValueError(
+                f"{config_path}: [sht31.zone.99] is reserved for unit tests"
+            )
         if zone_number in zones:
             raise ValueError(f"{config_path}: [{section}] duplicate zone number")
         zone = _section_values(parser, config_path, section, allowed_zone_keys)
@@ -257,6 +273,4 @@ def load_settings(
         raise ValueError(
             f"{config_path}: [{alias}] requires at least one [{zone_prefix}<number>]"
         )
-    if alias == "sht31" and 99 in zones:
-        raise ValueError(f"{config_path}: [sht31.zone.99] is reserved for unit tests")
     return zones, section_values, policy

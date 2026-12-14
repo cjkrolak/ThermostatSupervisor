@@ -335,23 +335,20 @@ class TestSht31ThermostatZone(utc.UnitTest):
         self.assertIn("404", str(context.exception))
 
     @patch("src.environment.get_env_variable")
-    def test_get_ip_address_production_mode_with_blank_value(self, mock_env):
-        """Test get_ip_address in production mode with blank value."""
+    def test_configured_ip_is_used_when_environment_value_is_blank(self, mock_env):
+        """Use site.ini routing rather than a legacy environment value."""
         with patch.object(util, "unit_test_mode", False):
             mock_env.return_value = {"value": ""}
-            with self.assertRaises(ValueError) as context:
-                sht31.ThermostatClass(zone=0, verbose=False)
-
-            self.assertIn("empty or missing", str(context.exception))
+            thermostat = sht31.ThermostatClass(zone=0, verbose=False)
+            self.assertEqual(thermostat.ip_address, "192.0.2.2")
 
     @patch("src.environment.get_env_variable")
-    def test_get_ip_address_unit_test_mode_with_blank_value(self, mock_env):
-        """Test get_ip_address in unit test mode with blank value."""
+    def test_configured_ip_is_used_in_unit_test_mode(self, mock_env):
+        """Use the configured IP in unit test mode as well."""
         with patch.object(util, "unit_test_mode", True):
             mock_env.return_value = {"value": ""}
             tstat = sht31.ThermostatClass(zone=0, verbose=False)
-            # Should get localhost fallback
-            self.assertEqual(tstat.ip_address, "127.0.0.1")
+            self.assertEqual(tstat.ip_address, "192.0.2.2")
 
     @patch("requests.get")
     @patch("src.environment.get_env_variable")

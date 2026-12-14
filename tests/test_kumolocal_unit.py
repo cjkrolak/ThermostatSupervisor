@@ -19,7 +19,9 @@ from unittest import mock
 # third-party imports
 
 # local imports
-from src import kumo_common_zones, kumolocal, kumolocal_config
+from src import kumolocal, kumolocal_config
+from src import site_config
+from src.site_settings import load_settings
 from src import utilities as util
 from tests import unit_test_common as utc
 
@@ -276,7 +278,7 @@ class LocalNetworkDetectionUnitTest(utc.UnitTest):
         """get_zone_name returns device name without mutating config metadata."""
         from unittest.mock import MagicMock
 
-        zone_number = kumolocal_config.LIVING_ROOM
+        zone_number = 0
         original_name = kumolocal_config.metadata[zone_number]["zone_name"]
 
         zone = kumolocal.ThermostatZone.__new__(kumolocal.ThermostatZone)
@@ -303,11 +305,9 @@ class LocalNetworkDetectionUnitTest(utc.UnitTest):
         thermostat = kumolocal.ThermostatClass.__new__(kumolocal.ThermostatClass)
         thermostat.verbose = False
 
-        living_room_ip = kumolocal_config.metadata[kumolocal_config.LIVING_ROOM][
-            "ip_address"
-        ]
-        kitchen_ip = kumolocal_config.metadata[kumolocal_config.KITCHEN]["ip_address"]
-        basement_ip = kumolocal_config.metadata[kumolocal_config.BASEMENT]["ip_address"]
+        living_room_ip = kumolocal_config.metadata[0]["ip_address"]
+        kitchen_ip = kumolocal_config.metadata[1]["ip_address"]
+        basement_ip = kumolocal_config.metadata[2]["ip_address"]
 
         serials = ["serial-basement", "serial-kitchen", "serial-living"]
         thermostat.get_indoor_units = lambda: serials  # type: ignore[method-assign]
@@ -330,15 +330,15 @@ class LocalNetworkDetectionUnitTest(utc.UnitTest):
             kumolocal.util.is_host_on_local_net = original_is_host_on_local_net
 
         self.assertEqual(
-            kumolocal_config.metadata[kumolocal_config.LIVING_ROOM]["ip_address"],
+            kumolocal_config.metadata[0]["ip_address"],
             living_room_ip,
         )
         self.assertEqual(
-            kumolocal_config.metadata[kumolocal_config.KITCHEN]["ip_address"],
+            kumolocal_config.metadata[1]["ip_address"],
             kitchen_ip,
         )
         self.assertEqual(
-            kumolocal_config.metadata[kumolocal_config.BASEMENT]["ip_address"],
+            kumolocal_config.metadata[2]["ip_address"],
             basement_ip,
         )
 
@@ -351,22 +351,16 @@ class LocalNetworkDetectionUnitTest(utc.UnitTest):
         )
         thermostat.get_address = lambda serial: None  # type: ignore[method-assign]
 
-        kumolocal_config.metadata[kumolocal_config.LIVING_ROOM][
-            "local_net_available"
-        ] = None
-        kumolocal_config.metadata[kumolocal_config.KITCHEN][
-            "local_net_available"
-        ] = None
+        kumolocal_config.metadata[0]["local_net_available"] = None
+        kumolocal_config.metadata[1]["local_net_available"] = None
 
         thermostat._process_zone_availability("serial-living")
 
         self.assertFalse(
-            kumolocal_config.metadata[kumolocal_config.LIVING_ROOM][
-                "local_net_available"
-            ]
+            kumolocal_config.metadata[0]["local_net_available"]
         )
         self.assertIsNone(
-            kumolocal_config.metadata[kumolocal_config.KITCHEN]["local_net_available"]
+            kumolocal_config.metadata[1]["local_net_available"]
         )
 
 
@@ -377,142 +371,50 @@ class KumolocalConfigUnitTest(utc.UnitTest):
         """Test kumolocal supports 3 configured zones."""
         self.assertEqual(
             kumolocal_config.supported_configs["zones"],
-            [
-                kumolocal_config.LIVING_ROOM,
-                kumolocal_config.KITCHEN,
-                kumolocal_config.BASEMENT,
-            ],
+            [0, 1, 2],
         )
         self.assertEqual(len(kumolocal_config.metadata), 3)
 
     def test_kumolocal_zone_names_include_kitchen(self):
         """Test kumolocal metadata includes the kitchen zone."""
         self.assertEqual(
-            kumolocal_config.metadata[kumolocal_config.LIVING_ROOM]["zone_name"],
-            kumo_common_zones.ZONE_NAME_LIVING_ROOM,
+            kumolocal_config.metadata[0]["zone_name"],
+            "Living Room",
         )
         self.assertEqual(
-            kumolocal_config.metadata[kumolocal_config.KITCHEN]["zone_name"],
-            kumo_common_zones.ZONE_NAME_KITCHEN,
+            kumolocal_config.metadata[1]["zone_name"],
+            "Kitchen",
         )
         self.assertEqual(
-            kumolocal_config.metadata[kumolocal_config.BASEMENT]["zone_name"],
-            kumo_common_zones.ZONE_NAME_BASEMENT,
+            kumolocal_config.metadata[2]["zone_name"],
+            "Basement",
         )
 
 
 class IniParsingUnitTest(utc.UnitTest):
-    """Unit tests for load_ip_addresses_from_ini()."""
+    """Unit tests for shared site INI loading."""
 
-    def setUp(self):
-        """Save original metadata IPs before each test."""
-        super().setUp()
-        self.print_test_name()
-        self.original_ips = {
-            zone_id: meta["ip_address"]
-            for zone_id, meta in kumolocal_config.metadata.items()
+    def test_load_ip_addresses_and_zone_names_from_site_ini(self) -> None:
+        """Load zone identity and network settings from the shared INI."""
+        example = os.path.join(os.path.dirname(__file__), "..", "site.ini.example")
+        zones, _, _ = load_settings("kumolocal", example)
+        self.assertEqual(zones[0]["zone_name"], "Living Room")
+        self.assertEqual(zones[2]["ip_address"], "192.0.2.3")
+
+    def test_config_loader_reports_missing_site_ini_section(self) -> None:
+        """Fail with an actionable error when a thermostat section is absent."""
+        config = {
+            "ALIAS": "kumolocal",
+            "metadata": {},
+            "supported_configs": {},
+            "argv": ["supervise.py", "kumolocal", "0"],
         }
-
-    def tearDown(self):
-        """Restore original metadata IPs after each test."""
-        for zone_id, ip in self.original_ips.items():
-            kumolocal_config.metadata[zone_id]["ip_address"] = ip
-        super().tearDown()
-
-    def _write_ini(self, path, content):
-        """Write content to a temp INI file."""
-        with open(path, "w") as f:
-            f.write(content)
-
-    def test_load_ip_addresses_returns_true_when_file_found(self):
-        """Test load_ip_addresses_from_ini returns True when the INI file exists."""
-        import tempfile
-
-        content = (
-            "[Living Room]\nip_address = 10.0.0.1\n"
-            "[Kitchen]\nip_address = 10.0.0.2\n"
-            "[Basement]\nip_address = 10.0.0.3\n"
-        )
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".ini", delete=False) as tmp:
-            tmp.write(content)
-            tmp_path = tmp.name
-        try:
-            result = kumolocal_config.load_ip_addresses_from_ini(tmp_path)
-            self.assertTrue(result)
-        finally:
-            import os
-
-            os.unlink(tmp_path)
-
-    def test_load_ip_addresses_returns_false_when_file_missing(self):
-        """Test load_ip_addresses_from_ini returns False when the file is missing."""
-        result = kumolocal_config.load_ip_addresses_from_ini(
-            "/tmp/nonexistent_kumolocal.ini"
-        )
-        self.assertFalse(result)
-
-    def test_load_ip_addresses_updates_metadata_from_ini(self):
-        """Test that IPs in the INI file are loaded into metadata."""
-        import tempfile
-
-        content = (
-            "[Living Room]\nip_address = 10.0.1.1\n"
-            "[Kitchen]\nip_address = 10.0.1.2\n"
-            "[Basement]\nip_address = 10.0.1.3\n"
-        )
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".ini", delete=False) as tmp:
-            tmp.write(content)
-            tmp_path = tmp.name
-        try:
-            kumolocal_config.load_ip_addresses_from_ini(tmp_path)
-            self.assertEqual(
-                kumolocal_config.metadata[kumolocal_config.LIVING_ROOM]["ip_address"],
-                "10.0.1.1",
-            )
-            self.assertEqual(
-                kumolocal_config.metadata[kumolocal_config.KITCHEN]["ip_address"],
-                "10.0.1.2",
-            )
-            self.assertEqual(
-                kumolocal_config.metadata[kumolocal_config.BASEMENT]["ip_address"],
-                "10.0.1.3",
-            )
-        finally:
-            import os
-
-            os.unlink(tmp_path)
-
-    def test_load_ip_addresses_keeps_defaults_when_file_missing(self):
-        """Test that default IPs are preserved when the INI file is absent."""
-        defaults = {
-            zone_id: meta["ip_address"]
-            for zone_id, meta in kumolocal_config.metadata.items()
-        }
-        kumolocal_config.load_ip_addresses_from_ini("/tmp/nonexistent_kumolocal.ini")
-        for zone_id, ip in defaults.items():
-            self.assertEqual(kumolocal_config.metadata[zone_id]["ip_address"], ip)
-
-    def test_load_ip_addresses_ignores_unknown_sections(self):
-        """Test that sections not matching any zone are silently ignored."""
-        import tempfile
-
-        content = (
-            "[Living Room]\nip_address = 10.0.2.1\n"
-            "[UnknownZone]\nip_address = 10.0.2.99\n"
-        )
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".ini", delete=False) as tmp:
-            tmp.write(content)
-            tmp_path = tmp.name
-        try:
-            kumolocal_config.load_ip_addresses_from_ini(tmp_path)
-            self.assertEqual(
-                kumolocal_config.metadata[kumolocal_config.LIVING_ROOM]["ip_address"],
-                "10.0.2.1",
-            )
-        finally:
-            import os
-
-            os.unlink(tmp_path)
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "site.ini")
+            with open(path, "w", encoding="utf-8") as settings_file:
+                settings_file.write("")
+            with self.assertRaisesRegex(ValueError, "missing required section"):
+                site_config.load_module_settings(config, path)
 
 
 class KeyErrorHandlingUnitTest(utc.UnitTest):
@@ -824,13 +726,11 @@ class TargetZoneIdResolutionUnitTest(utc.UnitTest):
 
         thermostat = kumolocal.ThermostatClass.__new__(kumolocal.ThermostatClass)
         thermostat.zone_name = "Living Room"
-        thermostat.zone_number = kumolocal_config.LIVING_ROOM
+        thermostat.zone_number = 0
         thermostat.device_id = None
         thermostat.verbose = False
 
-        expected_ip = kumolocal_config.metadata[kumolocal_config.LIVING_ROOM][
-            "ip_address"
-        ]
+        expected_ip = kumolocal_config.metadata[0]["ip_address"]
         first_device = MagicMock(name="FirstPyKumo")
         first_device._address = "10.0.0.99"
         second_device = MagicMock(name="SecondPyKumo")
@@ -840,7 +740,7 @@ class TargetZoneIdResolutionUnitTest(utc.UnitTest):
             "Upstairs": second_device,
         }
 
-        device_id = thermostat.get_target_zone_id(kumolocal_config.LIVING_ROOM)
+        device_id = thermostat.get_target_zone_id(0)
 
         self.assertIs(device_id, second_device)
         self.assertEqual(thermostat.zone_name, "Upstairs")
@@ -853,7 +753,7 @@ class TargetZoneIdResolutionUnitTest(utc.UnitTest):
 
         thermostat = kumolocal.ThermostatClass.__new__(kumolocal.ThermostatClass)
         thermostat.zone_name = "Basement"
-        thermostat.zone_number = kumolocal_config.BASEMENT
+        thermostat.zone_number = 2
         thermostat.device_id = None
         thermostat.verbose = False
 
@@ -863,11 +763,11 @@ class TargetZoneIdResolutionUnitTest(utc.UnitTest):
             "Basement": basement_device
         }
 
-        thermostat.get_target_zone_id(kumolocal_config.BASEMENT)
+        thermostat.get_target_zone_id(2)
 
         self.assertEqual(
             basement_device._address,
-            kumolocal_config.metadata[kumolocal_config.BASEMENT]["ip_address"],
+            kumolocal_config.metadata[2]["ip_address"],
         )
 
 
@@ -970,42 +870,34 @@ class LocalAddressUnitTest(utc.UnitTest):
 
     def test_apply_local_addresses_sets_address_for_matching_unit(self):
         """Test _apply_local_addresses sets address for a unit whose label matches."""
-        from src import kumo_common_zones
-
         obj = self._make_thermostat_class()
         # Simulate a pykumo _units dict with a matching label but no address
         obj._units = {
-            "SERIAL1": {"label": kumo_common_zones.ZONE_NAME_BASEMENT, "address": ""},
+            "SERIAL1": {"label": "Basement", "address": ""},
         }
         obj._apply_local_addresses()
-        expected_ip = kumolocal_config.metadata[kumolocal_config.BASEMENT]["ip_address"]
+        expected_ip = kumolocal_config.metadata[2]["ip_address"]
         self.assertEqual(obj._units["SERIAL1"]["address"], expected_ip)
 
     def test_apply_local_addresses_overwrites_stale_address(self):
         """_apply_local_addresses overwrites a stale address for a matching unit."""
-        from src import kumo_common_zones
-
         obj = self._make_thermostat_class()
         obj._units = {
             "SERIAL1": {
-                "label": kumo_common_zones.ZONE_NAME_LIVING_ROOM,
+                "label": "Living Room",
                 "address": "10.0.0.99",  # stale/wrong address
             },
         }
         obj._apply_local_addresses()
-        expected_ip = kumolocal_config.metadata[kumolocal_config.LIVING_ROOM][
-            "ip_address"
-        ]
+        expected_ip = kumolocal_config.metadata[0]["ip_address"]
         self.assertEqual(obj._units["SERIAL1"]["address"], expected_ip)
 
     def test_apply_local_addresses_skips_zero_address(self):
         """Test _apply_local_addresses skips zones with 0.0.0.0 IP."""
-        from src import kumo_common_zones
-
-        kumolocal_config.metadata[kumolocal_config.BASEMENT]["ip_address"] = "0.0.0.0"
+        kumolocal_config.metadata[2]["ip_address"] = "0.0.0.0"
         obj = self._make_thermostat_class()
         obj._units = {
-            "SERIAL1": {"label": kumo_common_zones.ZONE_NAME_BASEMENT, "address": ""},
+            "SERIAL1": {"label": "Basement", "address": ""},
         }
         obj._apply_local_addresses()
         # Address should remain empty since config IP is 0.0.0.0

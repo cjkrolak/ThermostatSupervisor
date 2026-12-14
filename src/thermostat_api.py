@@ -85,6 +85,20 @@ input_flds.input_file = "input_file"
 uip = None  # user inputs object
 
 
+def _ensure_site_configuration(thermostat_type, zone=None) -> None:
+    """Load selected installation settings before validating the requested zone."""
+    config_module = next(
+        (module for module in config_modules if module.ALIAS == thermostat_type),
+        None,
+    )
+    if config_module is None:
+        return
+    if thermostat_type == "sht31" and zone == sht31_config.UNIT_TEST_ZONE:
+        return
+    site_config.ensure_module_settings(config_module.__dict__)
+    SUPPORTED_THERMOSTATS[thermostat_type] = config_module.supported_configs
+
+
 class UserInputs(util.UserInputs):
     """Manage runtime arguments for thermostat_api."""
 
@@ -385,6 +399,8 @@ class UserInputs(util.UserInputs):
 
     def _set_zone_valid_range(self, zone_name, thermostat_type):
         """Set valid range for zone field."""
+        selected_zone = self.get_user_inputs(zone_name, input_flds.zone)
+        _ensure_site_configuration(thermostat_type, selected_zone)
         try:
             self.user_inputs[zone_name][input_flds.zone]["valid_range"] = (
                 SUPPORTED_THERMOSTATS[thermostat_type]["zones"]
@@ -492,6 +508,10 @@ def load_hardware_library(thermostat_type):
         ImportError: If the thermostat type module cannot be loaded
         KeyError: If the thermostat type is not supported
     """
+    zone = None
+    if uip is not None:
+        zone = uip.get_user_inputs(uip.zone_name, input_flds.zone)
+    _ensure_site_configuration(thermostat_type, zone)
     pkg_name = (
         util.PACKAGE_NAME + "." + SUPPORTED_THERMOSTATS[thermostat_type]["module"]
     )
