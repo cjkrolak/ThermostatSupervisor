@@ -104,10 +104,9 @@ depend on the thermostat being used; environment variables remain supported.<br/
 
 ## Updating configuration
 Edit `site.ini` and restart the application. Values in `[credentials]` take
-precedence over the deprecated `supervisor-env.txt` and process environment
-variables, in that order. To migrate, copy the `KEY=VALUE` entries from
-`supervisor-env.txt` into `[credentials]`, then remove the old file. The old
-file is read only for backwards compatibility.
+precedence over process environment variables. To migrate, copy `KEY=VALUE`
+entries from `supervisor-env.txt` into `[credentials]`; the old file is no
+longer read.
 
 # Source Code Information:
 ## supervise.py:

@@ -31,15 +31,15 @@ class Blink2FALoggingTests(utc.UnitTest):
         """
         # Test different source values and their expected messages
         test_cases = [
-            ("supervisor-env.txt", "using stored 2FA from supervisor-env.txt"),
+            ("site.ini", "using stored 2FA from site.ini"),
             ("environment_variable", "using stored 2FA from environment variable"),
             ("default", "using default 2FA value (missing)"),
             ("other_source", "using 2FA from other_source"),
         ]
 
         for source, expected_msg in test_cases:
-            if source == "supervisor-env.txt":
-                source_msg = "using stored 2FA from supervisor-env.txt"
+            if source == "site.ini":
+                source_msg = "using stored 2FA from site.ini"
             elif source == "environment_variable":
                 source_msg = "using stored 2FA from environment variable"
             elif source == "default":
@@ -99,8 +99,8 @@ class Blink2FALoggingTests(utc.UnitTest):
                 )
 
     def _get_source_msg(self, source):
-        if source == "supervisor-env.txt":
-            return "using stored 2FA from supervisor-env.txt"
+        if source == "site.ini":
+            return "using stored 2FA from site.ini"
         elif source == "environment_variable":
             return "using stored 2FA from environment variable"
         elif source == "default":
@@ -112,11 +112,11 @@ class Blink2FALoggingTests(utc.UnitTest):
         """
         Test that source messages are formatted correctly.
         """
-        # Test supervisor-env.txt source
-        source = "supervisor-env.txt"
+        # Test site.ini source
+        source = "site.ini"
         source_msg = self._get_source_msg(source)
 
-        self.assertEqual(source_msg, "using stored 2FA from supervisor-env.txt")
+        self.assertEqual(source_msg, "using stored 2FA from site.ini")
 
         # Test environment variable source
         source = "environment_variable"
@@ -850,7 +850,7 @@ class BlinkDiagnosticsTests(utc.UnitTest):
             stub._validate_credentials()
 
         self.assertIn("BLINK_USERNAME is missing", str(ctx.exception))
-        self.assertIn("supervisor-env.txt", str(ctx.exception))
+        self.assertIn("site.ini", str(ctx.exception))
         # The BOM tip must appear to guide Windows users.
         self.assertIn("BOM", str(ctx.exception))
 

@@ -47,11 +47,8 @@ export BLINK_2FA="123456"
 For Blink keys, ThermostatSupervisor resolves values in this order:
 
 1. `[credentials]` in `site.ini`
-2. Deprecated `supervisor-env.txt` (migration compatibility only)
-3. system environment variables (`os.environ`)
-4. default value defined in code
-
-Remove `supervisor-env.txt` after migrating its values to `site.ini`.
+2. system environment variables (`os.environ`)
+3. default value defined in code
 
 ## Blink 2FA Generation and Refresh
 

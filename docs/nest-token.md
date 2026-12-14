@@ -104,8 +104,8 @@ ThermostatSupervisor can create `token_cache.json` automatically on startup.
 ### Local development
 
 Store credentials and optional initial tokens in `[credentials]` in `site.ini`.
-The INI takes precedence over the deprecated `supervisor-env.txt` and process
-environment. `credentials.json` remains available for existing installations.
+The INI takes precedence over the process environment. `credentials.json`
+remains available for existing installations.
 
 ### Production deployments
 

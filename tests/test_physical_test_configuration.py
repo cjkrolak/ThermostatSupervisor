@@ -110,8 +110,6 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
             child_env = os.environ.copy()
             child_env.update(dict.fromkeys(FLAGS, "true"))
             child_env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
-            with open(os.path.join(directory, "supervisor-env.txt"), "w"):
-                pass
             for platform in ("local", "azure"):
                 with self.subTest(platform=platform):
                     result = subprocess.run(
@@ -128,10 +126,11 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
     def test_file_precedence_and_environment_fallback(self) -> None:
         """Credential file settings take precedence over environment settings."""
         with tempfile.TemporaryDirectory() as directory:
-            path = os.path.join(directory, "supervisor-env.txt")
-            with open(path, "w", encoding="utf-8") as file:
-                file.write(f"{FLAGS[0]}=false\n")
-            with patch.object(env, "SUPERVISOR_ENV_FILE_NAME", path), patch.dict(
+            path = Path(directory) / "site.ini"
+            path.write_text(f"[credentials]\n{FLAGS[0]}=false\n", encoding="utf-8")
+            with patch.object(
+                env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+            ), patch.dict(
                 os.environ, {FLAGS[0]: "true", FLAGS[1]: "true"}, clear=True
             ):
                 self.assertFalse(utc.physical_tests_enabled(FLAGS[0]))
@@ -158,9 +157,6 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
                 "getattr(modules[5].BlinkSpamMitigationTest, "
                 "'__unittest_skip__', False)]))"
             )
-            # Use an empty configuration file to isolate the process environment.
-            with open(os.path.join(directory, "supervisor-env.txt"), "w"):
-                pass
             child_env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
             for enabled in (None, *FLAGS):
                 with self.subTest(enabled=enabled):

@@ -34,7 +34,6 @@ class SiteCredentialTests(unittest.TestCase):
             )
             with (
                 patch.object(env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path),
-                patch.object(env, "_read_supervisor_env_file", return_value={}),
                 patch.dict(os.environ, {}, clear=True),
             ):
                 for module, target, prefix in cases:
@@ -67,7 +66,6 @@ class SiteCredentialTests(unittest.TestCase):
             )
             with (
                 patch.object(env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path),
-                patch.object(env, "_read_supervisor_env_file", return_value={}),
                 patch.dict(os.environ, {}, clear=True),
                 patch.object(nest.nest_config, "use_credentials_file", False),
                 patch.object(
@@ -94,7 +92,6 @@ class SiteCredentialTests(unittest.TestCase):
             )
             with (
                 patch.object(env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path),
-                patch.object(env, "_read_supervisor_env_file", return_value={}),
                 patch.dict(os.environ, {"SECRET_KEY": "other"}, clear=True),
             ):
                 for module in (sht31_flask_server, supervisor_flask_server):

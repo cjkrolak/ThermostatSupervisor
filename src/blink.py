@@ -179,11 +179,8 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         Note: BLINK_2FA is optional and is not validated here; it is
         consumed directly by the async auth flow when present.
 
-        Common causes of a missing/blank value on Windows:
-        - The ``supervisor-env.txt`` file was saved with a UTF-8 BOM by
-          Notepad or another editor; the BOM prefix corrupts the first key
-          name so the lookup silently returns the sentinel default.
-        - The environment variable is not set in the shell or the file.
+        Common causes include a missing environment variable or an incorrectly
+        encoded ``site.ini`` file.
 
         raises:
             ValueError: with a specific message identifying which credential
@@ -227,7 +224,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             raise ValueError(
                 f"[Blink zone {self.zone_number}] Credential validation "
                 f"failed — authentication cannot proceed. {details} "
-                f"Tip: if site.ini or supervisor-env.txt was saved on Windows, "
+                f"Tip: if site.ini was saved on Windows, "
                 f"ensure the file is encoded as UTF-8 WITHOUT BOM "
                 f"(in Notepad, choose 'Save As' and select 'UTF-8' "
                 f"instead of 'UTF-8 with BOM')."
@@ -246,8 +243,8 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         value = twofa_result.get("value", "")
 
         # Create source message
-        if source == "supervisor-env.txt":
-            source_msg = "using stored 2FA from supervisor-env.txt"
+        if source == "site.ini":
+            source_msg = "using stored 2FA from site.ini"
         elif source == "environment_variable":
             source_msg = "using stored 2FA from environment variable"
         elif source == "default":
@@ -495,7 +492,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         token is absent or has expired.
 
         The cache file intentionally does **not** store username or
-        password — those are already held in ``supervisor-env.txt``.
+        password — those are already held in ``site.ini`` or the environment.
 
         returns:
             (dict): Cached token data (may be empty if no valid cache).
@@ -533,7 +530,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         path instead of re-running the full PKCE web flow.
 
         Username and password are **not** saved — they are already stored
-        in ``supervisor-env.txt`` and are merged back when creating
+        in ``site.ini`` or the environment and are merged back when creating
         ``Auth`` for each run.
 
         Silently skips saving if ``self.blink`` or ``self.blink.auth`` is

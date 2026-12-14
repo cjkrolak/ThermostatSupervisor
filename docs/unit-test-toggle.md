@@ -154,8 +154,8 @@ python -m unittest tests.test_honeywell_integration -v
 ```
 
 `site.ini.example` lists configuration keys. The INI file takes precedence
-over the deprecated `supervisor-env.txt` and shell environment variables, so
-remove or update local settings if they override values supplied by CI.
+over shell environment variables, so remove or update local settings if they
+override values supplied by CI.
 
 For GitHub Actions, create a repository **variable** for each endpoint you
 want to test and set its value to `true`. These are separate from the

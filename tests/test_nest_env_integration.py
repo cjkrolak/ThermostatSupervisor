@@ -115,7 +115,6 @@ class TestNestEnvIntegration(utc.UnitTest):
                 patch.object(
                     nest.env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
                 ),
-                patch.object(nest.env, "_read_supervisor_env_file", return_value={}),
                 patch.dict(os.environ, {}, clear=True),
             ):
                 thermostat = nest.ThermostatClass.__new__(nest.ThermostatClass)
