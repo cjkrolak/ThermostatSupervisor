@@ -131,8 +131,8 @@ def _validate_zone(alias: str, zone: Dict[str, str], path: Path, section: str) -
             ) from exc
     if alias == "mmm50" and not (zone.get("host_name") or zone.get("ip_address")):
         raise ValueError(f"{path}: [{section}] requires 'host_name' or 'ip_address'")
-    if alias == "sht31" and not zone.get("ip_address"):
-        raise ValueError(f"{path}: [{section}] requires key 'ip_address'")
+    if alias == "sht31" and not (zone.get("ip_address") or zone.get("host_name")):
+        raise ValueError(f"{path}: [{section}] requires 'host_name' or 'ip_address'")
     if "zip_code" in zone:
         _validate_zip(zone["zip_code"], path, section)
     if alias == "sht31" and zone.get("host_name"):
