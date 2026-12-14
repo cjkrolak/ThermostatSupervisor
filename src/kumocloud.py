@@ -341,7 +341,12 @@ class ThermostatClass(tc.ThermostatCommon):
         for zone_name, index in zone_name_to_index.items():
             configured = configured_by_name.get(zone_name.strip().casefold())
             if configured is not None:
-                discovered_metadata[index] = configured.copy()
+                discovered_metadata[index] = {
+                    **configured,
+                    "zone_name": zone_name,
+                }
+                if self.zone_name.strip().casefold() == zone_name.strip().casefold():
+                    self.zone_name = zone_name
 
         selected_name = self.zone_name.strip().casefold()
         if not any(
