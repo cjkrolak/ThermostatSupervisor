@@ -6,7 +6,7 @@ Unit test module for thermostat_api.py.
 import os
 import sys
 import unittest
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 # third-party imports
 
@@ -111,6 +111,14 @@ class Test(utc.UnitTest):
         """
         Verify load_hardware_library() runs without error
         """
+        with unittest.mock.patch.object(
+            api,
+            "uip",
+            SimpleNamespace(zone_name="emulator_0", user_inputs={}),
+        ):
+            pkg = api.load_hardware_library(emulator_config.ALIAS)
+            self.assertIsInstance(pkg, ModuleType)
+
         # test successful case
         pkg = api.load_hardware_library(emulator_config.ALIAS)
         print(f"default thermostat returned package type {type(pkg)}")

@@ -70,7 +70,6 @@ class ThermostatClass(tc.ThermostatCommon):
 
         # configure zone info
         self.zone_number = int(zone)
-        # Note: zone_name will be updated after dynamic zone assignment
         self.zone_name = kumocloud_config.metadata.get(
             self.zone_number, {"zone_name": f"Zone {self.zone_number}"}
         )["zone_name"]
@@ -96,21 +95,21 @@ class ThermostatClass(tc.ThermostatCommon):
             self._authenticate()
             # After successful authentication, update zone assignments dynamically
             self._update_zone_assignments()
-            # Update zone_name with the dynamically assigned name
-            self.zone_name = kumocloud_config.metadata.get(
-                self.zone_number, {"zone_name": f"Zone {self.zone_number}"}
-            )["zone_name"]
+            self.zone_number = self.get_zone_index_from_name()
+            self.device_id = self.get_target_zone_id(self.zone_number)
         except tc.AuthenticationError as e:
             # Store the error but don't crash during initialization
             self._authentication_error = e
             if self.verbose:
                 print(f"Warning: Initial authentication failed: {e}")
                 print("Authentication will be retried when API calls are made.")
+        except ValueError:
+            raise
         except Exception as e:
             # Handle zone assignment update failures
             if self.verbose:
                 print(f"Warning: Zone assignment update failed: {e}")
-                print("Using static zone assignments as fallback.")
+                print("Keeping configured zone metadata unchanged.")
 
     def _authenticate(self) -> bool:
         """
@@ -329,106 +328,33 @@ class ThermostatClass(tc.ThermostatCommon):
 
         return zone_name_to_index
 
-    def _find_zone_indices_by_patterns(self, zone_name_to_index):
-        """Find living room, kitchen, and basement indices based on naming patterns."""
-        living_room_index = None
-        kitchen_index = None
-        basement_index = None
-
-        # Check for various naming patterns
+    def _apply_configured_zone_mapping(
+        self, zone_name_to_index: Dict[str, int]
+    ) -> None:
+        """Map API-assigned indices onto configured metadata by exact zone name."""
+        configured_by_name = {
+            metadata["zone_name"].strip().casefold(): metadata
+            for metadata in kumocloud_config.metadata.values()
+            if metadata.get("zone_name")
+        }
+        discovered_metadata = {}
         for zone_name, index in zone_name_to_index.items():
-            zone_name_lower = zone_name.lower()
+            configured = configured_by_name.get(zone_name.strip().casefold())
+            if configured is not None:
+                discovered_metadata[index] = configured.copy()
 
-            # Check for main level patterns
-            if any(
-                pattern in zone_name_lower
-                for pattern in [
-                    "main",
-                    "level",
-                    "living",
-                    "first floor",
-                    "1st floor",
-                ]
-            ):
-                living_room_index = index
-
-            # Check for kitchen patterns
-            if any(
-                pattern in zone_name_lower
-                for pattern in [
-                    "kitchen",
-                ]
-            ):
-                kitchen_index = index
-
-            # Check for basement patterns
-            if any(
-                pattern in zone_name_lower
-                for pattern in ["basement", "lower", "cellar", "downstairs"]
-            ):
-                basement_index = index
-
-        return living_room_index, kitchen_index, basement_index
-
-    def _update_config_with_indices(
-        self, living_room_index, kitchen_index, basement_index
-    ):
-        """Update config module with discovered zone indices."""
-        # Rebuild zones list from scratch to avoid inconsistent indices
-        # when some zones are not found
-        discovered_zones = []
-
-        # Update the config module with discovered assignments
-        # Use a set to track already-added indices to prevent duplicates
-        added_indices = set()
-
-        if living_room_index is not None and living_room_index not in added_indices:
-            kumocloud_config.LIVING_ROOM = living_room_index
-            discovered_zones.append(living_room_index)
-            added_indices.add(living_room_index)
-
-        if kitchen_index is not None and kitchen_index not in added_indices:
-            kumocloud_config.KITCHEN = kitchen_index
-            discovered_zones.append(kitchen_index)
-            added_indices.add(kitchen_index)
-
-        if basement_index is not None and basement_index not in added_indices:
-            kumocloud_config.BASEMENT = basement_index
-            discovered_zones.append(basement_index)
-            added_indices.add(basement_index)
-
-        # Only update the zones list if we discovered at least one zone
-        # If no zones were discovered, keep the existing configuration as fallback
-        if discovered_zones:
-            kumocloud_config.supported_configs["zones"] = discovered_zones
-
-    def _rebuild_metadata_dict(
-        self, zone_name_to_index, living_room_index, kitchen_index, basement_index
-    ):
-        """Rebuild metadata dict with discovered assignments."""
-        if all(
-            idx is not None
-            for idx in (living_room_index, kitchen_index, basement_index)
+        selected_name = self.zone_name.strip().casefold()
+        if not any(
+            name.strip().casefold() == selected_name for name in zone_name_to_index
         ):
-            # Clear existing metadata and rebuild with correct indices
-            kumocloud_config.metadata.clear()
-
-            # Rebuild metadata with correct zone indices
-            for zone_name, index in zone_name_to_index.items():
-                kumocloud_config.metadata[index] = {
-                    "zone_name": zone_name,
-                    "host_name": "tbd",
-                    "serial_number": None,
-                }
-
-        if self.verbose:
-            print(
-                f"Updated zone assignments - LIVING_ROOM: "
-                f"{kumocloud_config.LIVING_ROOM}, "
-                f"KITCHEN: {kumocloud_config.KITCHEN}, "
-                f"BASEMENT: {kumocloud_config.BASEMENT}"
+            raise ValueError(
+                f"Configured KumoCloud zone {self.zone_name!r} was not found "
+                "in the API zone list"
             )
-            print(f"Updated metadata: {kumocloud_config.metadata}")
+
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(discovered_metadata)
+        kumocloud_config.supported_configs["zones"] = sorted(discovered_metadata)
 
     def _update_zone_assignments(self) -> None:
         """
@@ -448,25 +374,14 @@ class ThermostatClass(tc.ThermostatCommon):
             # Build mapping of zone names to indices
             zone_name_to_index = self._build_zone_name_mapping(zones)
 
-            # Find zone indices by patterns
-            living_room_index, kitchen_index, basement_index = (
-                self._find_zone_indices_by_patterns(zone_name_to_index)
-            )
+            self._apply_configured_zone_mapping(zone_name_to_index)
 
-            # Update config with discovered indices
-            self._update_config_with_indices(
-                living_room_index, kitchen_index, basement_index
-            )
-
-            # Update metadata dict with discovered assignments
-            self._rebuild_metadata_dict(
-                zone_name_to_index, living_room_index, kitchen_index, basement_index
-            )
-
+        except ValueError:
+            raise
         except Exception as e:
             if self.verbose:
                 print(f"Failed to update zone assignments: {e}")
-                print("Continuing with static zone assignments as fallback")
+                print("Keeping configured zone metadata unchanged")
 
     def _make_authenticated_request(
         self, method: str, url: str, **kwargs
@@ -1612,7 +1527,9 @@ class ThermostatZone(tc.ThermostatCommonZone):
         returns:
             (float): scheduled heating set point in °F.
         """
-        return float(kumocloud_config.MAX_HEAT_SETPOINT)  # max heat set point allowed
+        return self.get_temperature_policy(
+            "max_heat_setpoint", kumocloud_config.MAX_HEAT_SETPOINT
+        )
 
     def get_schedule_cool_sp(self) -> float:
         """
@@ -1623,7 +1540,9 @@ class ThermostatZone(tc.ThermostatCommonZone):
         returns:
             (float): scheduled cooling set point in °F.
         """
-        return kumocloud_config.MIN_COOL_SETPOINT  # min cool set point allowed
+        return self.get_temperature_policy(
+            "min_cool_setpoint", kumocloud_config.MIN_COOL_SETPOINT
+        )
 
     def get_cool_setpoint_raw(self) -> float:
         """

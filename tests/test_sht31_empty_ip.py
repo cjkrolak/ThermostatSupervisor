@@ -34,11 +34,9 @@ class TestSHT31EmptyIP(utc.UnitTest):
         super().tearDown()
 
     @patch.object(sht31.ThermostatClass, "spawn_flask_server")
-    def test_empty_ip_address_raises_error_in_non_unit_test_mode(self, mock_spawn):
+    def test_empty_environment_ip_uses_site_ini_in_non_unit_test_mode(self, mock_spawn):
         """
-        Test that empty IP addresses raise ValueError in non-unit test mode.
-
-        This ensures the server name is never blank in production.
+        Test that an empty legacy environment value does not override site.ini.
         """
         mock_spawn.return_value = None
 
@@ -51,15 +49,8 @@ class TestSHT31EmptyIP(utc.UnitTest):
                     with open("supervisor-env.txt", "w") as f:
                         f.write("SHT31_REMOTE_IP_ADDRESS_1=\n")
 
-                    # This should raise ValueError
-                    with self.assertRaises(ValueError) as context:
-                        sht31.ThermostatClass(1, verbose=False)
-
-                    # Verify the error message is informative
-                    error_msg = str(context.exception)
-                    self.assertIn("SHT31_REMOTE_IP_ADDRESS_1", error_msg)
-                    self.assertIn("empty or missing", error_msg)
-                    self.assertIn("Server IP address cannot be blank", error_msg)
+                    tstat = sht31.ThermostatClass(1, verbose=False)
+                    self.assertEqual(tstat.ip_address, "192.0.2.3")
                 finally:
                     # Change back to original directory before cleanup
                     os.chdir(self.original_cwd)
@@ -67,9 +58,7 @@ class TestSHT31EmptyIP(utc.UnitTest):
     @patch.object(sht31.ThermostatClass, "spawn_flask_server")
     def test_empty_ip_address_uses_fallback_in_unit_test_mode(self, mock_spawn):
         """
-        Test that empty IP addresses use localhost fallback in unit test mode.
-
-        This ensures unit tests can run without environment variables.
+        Test that site.ini routing also applies in unit test mode.
         """
         mock_spawn.return_value = None
 
@@ -86,10 +75,10 @@ class TestSHT31EmptyIP(utc.UnitTest):
                     tstat = sht31.ThermostatClass(1, verbose=False)
 
                     # Verify the IP address fallback works
-                    self.assertEqual(tstat.ip_address, "127.0.0.1")
+                    self.assertEqual(tstat.ip_address, "192.0.2.3")
 
                     # Verify the URL is properly formed with localhost
-                    self.assertIn("http://127.0.0.1:5000", tstat.url)
+                    self.assertIn("http://192.0.2.3:5000", tstat.url)
                     self.assertNotIn("http://:5000", tstat.url)
                 finally:
                     # Change back to original directory before cleanup
@@ -106,32 +95,32 @@ class TestSHT31EmptyIP(utc.UnitTest):
             try:
                 os.chdir(temp_dir)
 
-                # Create supervisor-env.txt with valid IP
+                # Create a conflicting legacy value; site.ini remains authoritative.
                 with open("supervisor-env.txt", "w") as f:
                     f.write("SHT31_REMOTE_IP_ADDRESS_1=192.168.1.100\n")
 
                 # Test in non-unit test mode
                 with patch.object(util, "unit_test_mode", False):
                     tstat = sht31.ThermostatClass(1, verbose=False)
-                    self.assertEqual(tstat.ip_address, "192.168.1.100")
-                    self.assertIn("http://192.168.1.100:5000", tstat.url)
+                    self.assertEqual(tstat.ip_address, "192.0.2.3")
+                    self.assertIn("http://192.0.2.3:5000", tstat.url)
 
                 # Test in unit test mode
                 with patch.object(util, "unit_test_mode", True):
                     tstat = sht31.ThermostatClass(1, verbose=False)
-                    self.assertEqual(tstat.ip_address, "192.168.1.100")
-                    self.assertIn("http://192.168.1.100:5000", tstat.url)
+                    self.assertEqual(tstat.ip_address, "192.0.2.3")
+                    self.assertIn("http://192.0.2.3:5000", tstat.url)
             finally:
                 # Change back to original directory before cleanup
                 os.chdir(self.original_cwd)
 
     @patch.object(sht31.ThermostatClass, "spawn_flask_server")
     @patch.dict(os.environ, {}, clear=False)
-    def test_none_ip_address_raises_error_in_non_unit_test_mode(
+    def test_missing_environment_ip_uses_site_ini_in_non_unit_test_mode(
         self, mock_spawn: Mock
     ) -> None:
         """
-        Test that None IP addresses raise ValueError in non-unit test mode.
+        Test that a missing legacy environment value does not affect routing.
         """
         mock_spawn.return_value = None
 
@@ -149,13 +138,9 @@ class TestSHT31EmptyIP(utc.UnitTest):
                     with patch.object(
                         env, "__file__", os.path.join(temp_dir, "src", "environment.py")
                     ):
-                        with self.assertRaises(ValueError) as context:
-                            sht31.ThermostatClass(1, verbose=False)
+                        tstat = sht31.ThermostatClass(1, verbose=False)
 
-                    # Verify the error message is informative
-                    error_msg = str(context.exception)
-                    self.assertIn("SHT31_REMOTE_IP_ADDRESS_1", error_msg)
-                    self.assertIn("empty or missing", error_msg)
+                    self.assertEqual(tstat.ip_address, "192.0.2.3")
                 finally:
                     # Change back to original directory before cleanup
                     os.chdir(self.original_cwd)

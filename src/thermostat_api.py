@@ -8,6 +8,7 @@ any changes to thermostat configs.
 # built ins
 # built-in imports
 import sys
+from typing import Optional
 
 # third-party imports
 import munch
@@ -83,6 +84,20 @@ input_flds.measurements = "measurements"
 input_flds.input_file = "input_file"
 
 uip = None  # user inputs object
+
+
+def _ensure_site_configuration(thermostat_type, zone=None) -> None:
+    """Load selected installation settings before validating the requested zone."""
+    config_module = next(
+        (module for module in config_modules if module.ALIAS == thermostat_type),
+        None,
+    )
+    if config_module is None:
+        return
+    if thermostat_type == "sht31" and zone == sht31_config.UNIT_TEST_ZONE:
+        return
+    site_config.ensure_module_settings(config_module.__dict__)
+    SUPPORTED_THERMOSTATS[thermostat_type] = config_module.supported_configs
 
 
 class UserInputs(util.UserInputs):
@@ -385,6 +400,8 @@ class UserInputs(util.UserInputs):
 
     def _set_zone_valid_range(self, zone_name, thermostat_type):
         """Set valid range for zone field."""
+        selected_zone = self.get_user_inputs(zone_name, input_flds.zone)
+        _ensure_site_configuration(thermostat_type, selected_zone)
         try:
             self.user_inputs[zone_name][input_flds.zone]["valid_range"] = (
                 SUPPORTED_THERMOSTATS[thermostat_type]["zones"]
@@ -492,11 +509,29 @@ def load_hardware_library(thermostat_type):
         ImportError: If the thermostat type module cannot be loaded
         KeyError: If the thermostat type is not supported
     """
+    zone = _get_selected_zone()
+    _ensure_site_configuration(thermostat_type, zone)
     pkg_name = (
         util.PACKAGE_NAME + "." + SUPPORTED_THERMOSTATS[thermostat_type]["module"]
     )
     mod = env.dynamic_module_import(pkg_name)
     return mod
+
+
+def _get_selected_zone() -> Optional[int]:
+    """Return the selected zone when the global user-input state is available."""
+    if uip is None:
+        return None
+    user_inputs = getattr(uip, "user_inputs", None)
+    if not isinstance(user_inputs, dict):
+        return None
+    zone_inputs = user_inputs.get(getattr(uip, "zone_name", None), {})
+    if not isinstance(zone_inputs, dict):
+        return None
+    zone = zone_inputs.get(input_flds.zone, {})
+    if not isinstance(zone, dict):
+        return None
+    return zone.get("value")
 
 
 def load_user_inputs(config_mod):

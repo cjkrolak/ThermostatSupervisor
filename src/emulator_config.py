@@ -7,6 +7,7 @@ emulator thermostat config file.
 # third-party imports
 
 # local imports
+from src import site_config
 
 
 ALIAS = "emulator"
@@ -39,8 +40,11 @@ supported_configs = {
         "AUTO_MODE",
         "UNKNOWN_MODE",
     ],
-    "zip_code": "55378",  # Zip code for outdoor weather data
+    "zip_code": None,
 }
+
+# Per-zone site metadata, keyed by configured emulator zone number.
+metadata = {}
 
 
 def get_available_zones():
@@ -73,3 +77,5 @@ argv = [
 
 # flag to check thermostat response time during basic checkout
 check_response_time = False
+
+site_config.initialize_module_settings(globals())

@@ -8,13 +8,10 @@ SHT31 config file.
 import munch
 
 # local imports
+from src import site_config
 from src import utilities as util
 
 ALIAS = "sht31"
-
-# SHT31 thermometer zones
-LOFT_SHT31 = 0  # zone 0, local IP 192.168.86.15
-LOFT_SHT31_REMOTE = 1  # zone 1
 
 # unit test parameters
 UNIT_TEST_ZONE = 99
@@ -91,8 +88,6 @@ ALERT_PIN = 17  # i2c alert pint (yellow), GPIO17 (pi pin 11)
 
 # all environment variables specific to this thermostat type
 env_variables = {
-    "SHT31_REMOTE_IP_ADDRESS_0": None,
-    "SHT31_REMOTE_IP_ADDRESS_1": None,
     UNIT_TEST_ENV_KEY: None,
 }
 
@@ -103,7 +98,7 @@ required_env_variables = {}
 supported_configs = {
     "module": "sht31",
     "type": 3,
-    "zones": [LOFT_SHT31, LOFT_SHT31_REMOTE, UNIT_TEST_ZONE],
+    "zones": [UNIT_TEST_ZONE],
     "modes": ["OFF_MODE", "UNKNOWN_MODE"],
 }
 
@@ -111,14 +106,6 @@ supported_configs = {
 # `zone_name` is required. `host_name` is used to determine whether the
 # sensor is available on the current network.
 metadata = {
-    LOFT_SHT31: {
-        "zone_name": "Loft (local)",
-        "host_name": "raspberrypi0.lan",
-    },
-    LOFT_SHT31_REMOTE: {
-        "zone_name": "loft (remote)",
-        "host_name": "none",
-    },
     UNIT_TEST_ZONE: {
         "zone_name": "unittest",
         "host_name": "none",
@@ -140,7 +127,7 @@ def get_available_zones():
     return [get_preferred_zone()]
 
 
-def get_preferred_zone():
+def get_preferred_zone() -> str:
     """
     Return the preferred zone number.  For this thermostat the preferred zone
     number is the local zone if present, otherwise will fail over the the
@@ -151,18 +138,19 @@ def get_preferred_zone():
     returns:
         (int): zone number.
     """
-    # loopback does not work so use local sht31 zone if testing
-    # on the local net.  If not, use the DNS name.
-    local_host = metadata[LOFT_SHT31]["host_name"]
-    zone = str(
-        [LOFT_SHT31_REMOTE, LOFT_SHT31][
-            util.is_host_on_local_net(local_host, verbose=False)[0]
-        ]
+    site_config.ensure_module_settings(globals())
+    zones = sorted(zone for zone in metadata if zone != UNIT_TEST_ZONE)
+    if not zones:
+        raise ValueError("SHT31 site settings must define at least one device zone")
+
+    local_host = metadata[zones[0]].get("host_name")
+    is_local = bool(
+        local_host and util.is_host_on_local_net(local_host, verbose=False)[0]
     )
-    return zone
+    return str(zones[0] if is_local else zones[-1])
 
 
-default_zone = get_preferred_zone()
+default_zone = UNIT_TEST_ZONE
 default_zone_name = ALIAS + "_" + str(default_zone)
 
 argv = [
@@ -178,3 +166,5 @@ argv = [
 
 # flag to check thermostat response time during basic checkout
 check_response_time = False
+
+site_config.initialize_module_settings(globals())

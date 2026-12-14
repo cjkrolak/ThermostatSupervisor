@@ -12,6 +12,7 @@ import time
 import unittest
 from datetime import datetime
 from io import TextIOWrapper
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -217,6 +218,10 @@ class UnitTest(unittest.TestCase, metaclass=PatchMeta):
         self.thermostat_type = self.unit_test_argv[1]
         self.zone_number = self.unit_test_argv[2]
         util.unit_test_mode = True
+        example = Path(__file__).resolve().parent.parent / "site.ini.example"
+        for config_module in api.config_modules:
+            if config_module.ALIAS != "site":
+                api.site_config.load_module_settings(config_module.__dict__, example)
 
     def tearDown(self):
         """Default teardown method."""

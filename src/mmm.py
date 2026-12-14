@@ -254,8 +254,7 @@ class ThermostatZone(tc.ThermostatCommonZone):
         """
         Constructor, connect to thermostat.
 
-        mmm_metadata dict above must have correct local IP address for each
-            zone.
+        Each 3M50 zone must have a host name or IP address in site.ini.
 
         inputs:
             Thermostat_obj(obj):  Thermostat class instance.

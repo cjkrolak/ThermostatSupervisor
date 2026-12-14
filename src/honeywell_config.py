@@ -7,6 +7,7 @@ Honeywell thermostat config file.
 # third-party imports
 
 # local imports
+from src import site_config
 
 
 ALIAS = "honeywell"
@@ -23,9 +24,9 @@ env_variables = {
 supported_configs = {
     "module": "honeywell",
     "type": 1,
-    "zones": [0],
+    "zones": [],
     "modes": ["OFF_MODE", "HEAT_MODE", "COOL_MODE", "UNKNOWN_MODE"],
-    "zip_code": "55378",  # Zip code for outdoor weather data
+    "zip_code": None,
 }
 
 
@@ -43,7 +44,7 @@ def get_available_zones():
     return supported_configs["zones"]
 
 
-default_zone = supported_configs["zones"][0]
+default_zone = 0
 default_zone_name = ALIAS + "_" + str(default_zone)
 
 argv = [
@@ -59,3 +60,7 @@ argv = [
 
 # flag to check thermostat response time during basic checkout
 check_response_time = False
+
+metadata = {}
+
+site_config.initialize_module_settings(globals())
