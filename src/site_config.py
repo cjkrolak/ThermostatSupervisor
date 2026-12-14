@@ -27,9 +27,7 @@ def load_module_settings(
     if alias == "kumocloud":
         metadata = {
             index: zone
-            for index, zone in enumerate(
-                metadata[key] for key in sorted(metadata)
-            )
+            for index, zone in enumerate(metadata[key] for key in sorted(metadata))
         }
     config["metadata"].clear()
     config["metadata"].update(metadata)

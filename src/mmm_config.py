@@ -9,7 +9,6 @@ mmm config file.
 # local imports
 from src import site_config
 
-
 ALIAS = "mmm50"
 
 # all environment variables specific to this thermostat type

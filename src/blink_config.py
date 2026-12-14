@@ -9,7 +9,6 @@ blink config file.
 # local imports
 from src import site_config
 
-
 ALIAS = "blink"
 
 # constants

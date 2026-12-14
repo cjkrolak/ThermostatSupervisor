@@ -9,7 +9,6 @@ Honeywell thermostat config file.
 # local imports
 from src import site_config
 
-
 ALIAS = "honeywell"
 
 # constants

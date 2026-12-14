@@ -97,14 +97,12 @@ class TestSiteSettings(unittest.TestCase):
         """Reject invalid GPIO, unsupported keys, and the reserved test zone."""
         with self.assertRaisesRegex(ValueError, "key 'sda_pin'"):
             self.load_text(
-                "[sht31]\nsda_pin=31\n"
-                "[sht31.zone.0]\nzone_name=Sensor\n",
+                "[sht31]\nsda_pin=31\n" "[sht31.zone.0]\nzone_name=Sensor\n",
                 "sht31",
             )
         with self.assertRaisesRegex(ValueError, "invalid key 'noip_command'"):
             self.load_text(
-                "[sht31]\nnoip_command=./noip\n"
-                "[sht31.zone.0]\nzone_name=Sensor\n",
+                "[sht31]\nnoip_command=./noip\n" "[sht31.zone.0]\nzone_name=Sensor\n",
                 "sht31",
             )
         with self.assertRaisesRegex(ValueError, "requires server_cert and server_key"):
@@ -131,8 +129,7 @@ class TestSiteSettings(unittest.TestCase):
         self.assertEqual(policy["safety_heat_temperature"], 46)
         with self.assertRaisesRegex(ValueError, "whole number"):
             self.load_text(
-                "[nest]\nmax_heat_setpoint=86\n"
-                "[nest.zone.0]\nzone_name=Upstairs\n",
+                "[nest]\nmax_heat_setpoint=86\n" "[nest.zone.0]\nzone_name=Upstairs\n",
                 "nest",
             )
 

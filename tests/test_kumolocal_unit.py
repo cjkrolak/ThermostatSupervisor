@@ -356,12 +356,8 @@ class LocalNetworkDetectionUnitTest(utc.UnitTest):
 
         thermostat._process_zone_availability("serial-living")
 
-        self.assertFalse(
-            kumolocal_config.metadata[0]["local_net_available"]
-        )
-        self.assertIsNone(
-            kumolocal_config.metadata[1]["local_net_available"]
-        )
+        self.assertFalse(kumolocal_config.metadata[0]["local_net_available"])
+        self.assertIsNone(kumolocal_config.metadata[1]["local_net_available"])
 
 
 class KumolocalConfigUnitTest(utc.UnitTest):

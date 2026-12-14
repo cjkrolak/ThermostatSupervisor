@@ -9,7 +9,6 @@ emulator thermostat config file.
 # local imports
 from src import site_config
 
-
 ALIAS = "emulator"
 
 # constants

@@ -116,9 +116,7 @@ def _validate_zip(value: str, path: Path, section: str) -> None:
         )
 
 
-def _validate_zone(
-    alias: str, zone: Dict[str, str], path: Path, section: str
-) -> None:
+def _validate_zone(alias: str, zone: Dict[str, str], path: Path, section: str) -> None:
     """Validate metadata fields required by each thermostat integration."""
     if not zone.get("zone_name"):
         raise ValueError(f"{path}: [{section}] missing required key 'zone_name'")
@@ -159,12 +157,9 @@ def _validate_zone(
     if alias == "sht31":
         port = zone.get("port")
         if port is not None and (
-            not re.fullmatch(r"[0-9]{1,5}", port)
-            or not 1 <= int(port) <= 65535
+            not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535
         ):
-            raise ValueError(
-                f"{path}: [{section}] key 'port' must be from 1 to 65535"
-            )
+            raise ValueError(f"{path}: [{section}] key 'port' must be from 1 to 65535")
         protocol = zone.get("protocol", "http").lower()
         if protocol not in {"http", "https"}:
             raise ValueError(
@@ -256,9 +251,7 @@ def _validate_sht31_values(values: Dict[str, str], path: Path) -> None:
         )
     server_protocol = values.get("server_protocol", "http").lower()
     if "server_cert" in values and server_protocol != "https":
-        raise ValueError(
-            f"{path}: [sht31] certificates require server_protocol=https"
-        )
+        raise ValueError(f"{path}: [sht31] certificates require server_protocol=https")
     if server_protocol == "https" and "server_cert" not in values:
         raise ValueError(
             f"{path}: [sht31] server_protocol=https requires server_cert and server_key"
