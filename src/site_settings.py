@@ -3,9 +3,12 @@
 # built-in imports
 import configparser
 import ipaddress
+import os
 import re
+import time
 from pathlib import Path
 from typing import Dict, Optional, Tuple, Union
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # third-party imports
 
@@ -33,6 +36,7 @@ SHT31_KEYS = {
     "server_protocol",
     "server_cert",
     "server_key",
+    "noip_enabled",
 }
 CONTROL_RANGES = {
     "max_heat_setpoint": (50, 85),
@@ -52,6 +56,7 @@ DEFAULT_TEMPERATURE_POLICY = {
     "emulator": {"max_heat_setpoint": 66.0, "min_cool_setpoint": 78.0},
 }
 DEFAULT_SITE_SETTINGS_PATH = Path(__file__).resolve().parent.parent / "site.ini"
+WARNING_KEYS = {"max_scheduled_heat_allowed", "min_scheduled_cool_allowed"}
 
 
 def _read_ini(path: Path) -> configparser.ConfigParser:
@@ -65,6 +70,42 @@ def _read_ini(path: Path) -> configparser.ConfigParser:
     if parser.defaults():
         raise ValueError(f"{path}: [DEFAULT] values are not supported")
     return parser
+
+
+def configure_timezone(path: Optional[Union[str, Path]] = None) -> None:
+    """Apply the optional deployment timezone before application startup."""
+    config_path = Path(path) if path is not None else DEFAULT_SITE_SETTINGS_PATH
+    if not config_path.exists():
+        return
+    parser = _read_ini(config_path)
+    if not parser.has_section("deployment"):
+        return
+    values = _section_values(parser, config_path, "deployment", {"timezone"})
+    timezone = values.get("timezone")
+    if timezone is None:
+        raise ValueError(f"{config_path}: [deployment] missing key 'timezone'")
+    try:
+        ZoneInfo(timezone)
+    except (ValueError, ZoneInfoNotFoundError) as exc:
+        raise ValueError(f"{config_path}: invalid timezone {timezone!r}") from exc
+    if not hasattr(time, "tzset"):
+        raise ValueError("deployment timezone requires time.tzset()")
+    os.environ["TZ"] = timezone
+    time.tzset()
+
+
+def noip_enabled(path: Optional[Union[str, Path]] = None) -> bool:
+    """Read the optional SHT31 No-IP flag without requiring client zones."""
+    config_path = Path(path) if path is not None else DEFAULT_SITE_SETTINGS_PATH
+    if not config_path.exists():
+        return False
+    parser = _read_ini(config_path)
+    if not parser.has_section("sht31"):
+        return False
+    value = parser.get("sht31", "noip_enabled", fallback="false").strip().lower()
+    if value not in {"true", "false"}:
+        raise ValueError(f"{config_path}: [sht31] noip_enabled must be true or false")
+    return value == "true"
 
 
 def _validate_zip(value: str, path: Path, section: str) -> None:
@@ -155,7 +196,7 @@ def _read_policy(
     alias: str, section_values: Dict[str, str], path: Path, section: str
 ) -> Dict[str, float]:
     """Parse and bound temperatures configured for an integration."""
-    allowed = set(DEFAULT_TEMPERATURE_POLICY.get(alias, {}))
+    allowed = set(DEFAULT_TEMPERATURE_POLICY.get(alias, {})) | WARNING_KEYS
     if alias == "nest":
         allowed.update({"safety_heat_temperature", "safety_cool_temperature"})
     policy = {}
@@ -183,6 +224,8 @@ def _read_policy(
 
 def _validate_sht31_values(values: Dict[str, str], path: Path) -> None:
     """Check optional Raspberry Pi and SHT31 service settings."""
+    if values.get("noip_enabled", "false").lower() not in {"true", "false"}:
+        raise ValueError(f"{path}: [sht31] noip_enabled must be true or false")
     integer_ranges = {
         "i2c_bus": (0, 255),
         "i2c_address": (0x44, 0x45),
@@ -222,6 +265,51 @@ def _validate_sht31_values(values: Dict[str, str], path: Path) -> None:
         )
 
 
+def _zone_number(section: str, alias: str, config_path: Path) -> Optional[int]:
+    """Validate a zone section and return its number, or None for other sections."""
+    zone_prefix = f"{alias}.zone."
+    if section == f"{alias}.zone":
+        raise ValueError(f"{config_path}: [{section}] is missing a zone number")
+    if not section.startswith(zone_prefix):
+        return None
+    zone_text = section[len(zone_prefix) :]
+    if not re.fullmatch(r"[0-9]+", zone_text):
+        raise ValueError(f"{config_path}: [{section}] zone number must be nonnegative")
+    zone_number = int(zone_text)
+    if alias == "sht31" and zone_number == 99:
+        raise ValueError(f"{config_path}: [sht31.zone.99] is reserved for unit tests")
+    return zone_number
+
+
+def _read_zones(
+    parser: configparser.ConfigParser, config_path: Path, alias: str
+) -> Dict[int, Dict[str, str]]:
+    """Read and validate each numbered zone for an integration."""
+    zones: Dict[int, Dict[str, str]] = {}
+    allowed_zone_keys = ZONE_KEYS | set(DEFAULT_TEMPERATURE_POLICY.get(alias, {}))
+    if alias == "nest":
+        allowed_zone_keys.update({"safety_heat_temperature", "safety_cool_temperature"})
+    if alias == "sht31":
+        allowed_zone_keys.update({"port", "protocol"})
+    for section in parser.sections():
+        zone_number = _zone_number(section, alias, config_path)
+        if zone_number is None:
+            continue
+        if zone_number in zones:
+            raise ValueError(f"{config_path}: [{section}] duplicate zone number")
+        zone = _section_values(parser, config_path, section, allowed_zone_keys)
+        if alias == "sht31":
+            _validate_sht31_values(zone, config_path)
+        _validate_zone(alias, zone, config_path, section)
+        _read_policy(alias, zone, config_path, section)
+        zones[zone_number] = zone
+    if not zones:
+        raise ValueError(
+            f"{config_path}: [{alias}] requires at least one [{alias}.zone.<number>]"
+        )
+    return zones
+
+
 def load_settings(
     alias: str, path: Optional[Union[str, Path]] = None
 ) -> Tuple[Dict[int, Dict[str, str]], Dict[str, str], Dict[str, float]]:
@@ -238,39 +326,13 @@ def load_settings(
     if alias == "sht31":
         _validate_sht31_values(section_values, config_path)
     policy = _read_policy(alias, section_values, config_path, alias)
-
-    zone_prefix = f"{alias}.zone."
-    zones: Dict[int, Dict[str, str]] = {}
-    allowed_zone_keys = ZONE_KEYS | set(DEFAULT_TEMPERATURE_POLICY.get(alias, {}))
-    if alias == "nest":
-        allowed_zone_keys.update({"safety_heat_temperature", "safety_cool_temperature"})
-    if alias == "sht31":
-        allowed_zone_keys.update({"port", "protocol"})
-    for section in parser.sections():
-        if section == f"{alias}.zone":
-            raise ValueError(f"{config_path}: [{section}] is missing a zone number")
-        if not section.startswith(zone_prefix):
-            continue
-        zone_text = section[len(zone_prefix) :]
-        if not re.fullmatch(r"[0-9]+", zone_text):
-            raise ValueError(
-                f"{config_path}: [{section}] zone number must be nonnegative"
-            )
-        zone_number = int(zone_text)
-        if alias == "sht31" and zone_number == 99:
-            raise ValueError(
-                f"{config_path}: [sht31.zone.99] is reserved for unit tests"
-            )
-        if zone_number in zones:
-            raise ValueError(f"{config_path}: [{section}] duplicate zone number")
-        zone = _section_values(parser, config_path, section, allowed_zone_keys)
-        if alias == "sht31":
-            _validate_sht31_values(zone, config_path)
-        _validate_zone(alias, zone, config_path, section)
-        _read_policy(alias, zone, config_path, section)
-        zones[zone_number] = zone
-    if not zones:
-        raise ValueError(
-            f"{config_path}: [{alias}] requires at least one [{zone_prefix}<number>]"
+    if parser.has_section("temperature_policy"):
+        values = _section_values(
+            parser, config_path, "temperature_policy", WARNING_KEYS
         )
+        policy = {
+            **_read_policy(alias, values, config_path, "temperature_policy"),
+            **policy,
+        }
+    zones = _read_zones(parser, config_path, alias)
     return zones, section_values, policy

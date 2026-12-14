@@ -31,15 +31,6 @@ RUN apt-get update && \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
-# Configure timezone
-COPY timezone /tmp/timezone
-RUN TZ=$(cat /tmp/timezone) && \
-    ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && \
-    echo $TZ > /etc/timezone && \
-    echo "export TZ=$TZ" >> /etc/environment && \
-    rm /tmp/timezone
-ENV TZ=America/Chicago
-
 # Set working directory
 WORKDIR /usr/src/app
 

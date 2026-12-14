@@ -1,13 +1,27 @@
 """Unit tests for installation-specific INI configuration."""
 
 # built-in imports
+import os
+import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 # third-party imports
 
 # local imports
+from src import (
+    emulator,
+    emulator_config,
+    kumocloud_config,
+    sht31_start,
+    site_config,
+    site_settings,
+)
+from src import thermostat_common as tc
 from src import utilities as util
 from src.site_settings import load_settings
 
@@ -121,6 +135,160 @@ class TestSiteSettings(unittest.TestCase):
                 "[nest.zone.0]\nzone_name=Upstairs\n",
                 "nest",
             )
+
+    def test_scheduled_policy_is_loaded_and_used(self) -> None:
+        """Use INI warning thresholds and integration overrides in heat/cool modes."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text(
+                "[temperature_policy]\nmax_scheduled_heat_allowed=72\n"
+                "min_scheduled_cool_allowed=69\n"
+                "[emulator]\nmax_scheduled_heat_allowed=71\n"
+                "max_heat_setpoint=65\n"
+                "[emulator.zone.0]\nzone_name=Room\nmax_heat_setpoint=63\n",
+                encoding="utf-8",
+            )
+            zones, _, policy = load_settings("emulator", path)
+            self.assertEqual(policy["max_scheduled_heat_allowed"], 71)
+            self.assertEqual(policy["min_scheduled_cool_allowed"], 69)
+            zone = tc.ThermostatCommonZone()
+            zone.thermostat_type = "emulator"
+            zone.zone_number = 0
+            with (
+                patch.object(emulator_config, "metadata", zones),
+                patch.object(
+                    emulator_config, "temperature_policy", policy, create=True
+                ),
+                patch.object(zone, "get_heat_setpoint_raw", return_value=70),
+                patch.object(zone, "get_schedule_heat_sp", return_value=65),
+                patch.object(zone, "get_cool_setpoint_raw", return_value=75),
+                patch.object(zone, "get_schedule_cool_sp", return_value=78),
+            ):
+                self.assertEqual(
+                    zone.get_temperature_policy("max_heat_setpoint", 66), 63
+                )
+                zone._configure_heat_mode()
+                self.assertEqual(zone.global_limit, 71)
+                zone._configure_cool_mode()
+                self.assertEqual(zone.global_limit, 69)
+                zone._configure_dry_mode()
+                self.assertEqual(zone.global_limit, 69)
+
+    def test_integration_without_zones_reports_missing_configuration(self) -> None:
+        """A section without zones must report the missing zone requirement."""
+        with self.assertRaisesRegex(ValueError, "requires at least one"):
+            self.load_text("[emulator]\nzip_code=12345\n", "emulator")
+
+    def test_invalid_scheduled_policy_is_rejected(self) -> None:
+        """Reject invalid or out-of-range global and per-integration limits."""
+        for value in ("bad", "nan", "151"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "key"):
+                self.load_text(
+                    "[temperature_policy]\nmax_scheduled_heat_allowed="
+                    f"{value}\n[emulator]\n[emulator.zone.0]\nzone_name=Room\n",
+                    "emulator",
+                )
+
+    def test_integration_applies_per_zone_temperature_policy(self) -> None:
+        """Use per-zone setpoints ahead of thermostat and project defaults."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text(
+                "[temperature_policy]\nmax_scheduled_heat_allowed=73\n"
+                "[emulator]\nmax_heat_setpoint=65\n"
+                "[emulator.zone.0]\nzone_name=Room\nmax_heat_setpoint=63\n",
+                encoding="utf-8",
+            )
+            config = {
+                "ALIAS": "emulator",
+                "metadata": {},
+                "supported_configs": {},
+                "argv": ["supervise.py", "emulator", "0"],
+                "MAX_HEAT_SETPOINT": 66,
+                "MIN_COOL_SETPOINT": 78,
+            }
+            site_config.load_module_settings(config, path)
+            self.assertEqual(
+                config["temperature_policy"]["max_scheduled_heat_allowed"], 73
+            )
+            zone = emulator.ThermostatZone.__new__(emulator.ThermostatZone)
+            zone.thermostat_type = "emulator"
+            zone.zone_number = 0
+            zone.Thermostat = SimpleNamespace(zone_name=0)
+            with (
+                patch.object(emulator_config, "metadata", config["metadata"]),
+                patch.object(
+                    emulator_config,
+                    "temperature_policy",
+                    config["temperature_policy"],
+                    create=True,
+                ),
+            ):
+                self.assertEqual(zone.get_schedule_heat_sp(), 63)
+
+    def test_kumocloud_policy_follows_zone_name_after_reordering(self) -> None:
+        """A remapped cloud index must not select another device's policy."""
+        zone = tc.ThermostatCommonZone()
+        zone.thermostat_type = "kumocloud"
+        zone.zone_number = 0
+        zone.Thermostat = SimpleNamespace(zone_number=0, zone_name="Room A")
+        metadata = {
+            0: {"zone_name": "Room B", "max_heat_setpoint": "60"},
+            1: {"zone_name": "Room A", "max_heat_setpoint": "65"},
+        }
+        with patch.object(kumocloud_config, "metadata", metadata):
+            self.assertEqual(zone.get_temperature_policy("max_heat_setpoint", 68), 65)
+
+    @unittest.skipUnless(hasattr(time, "tzset"), "requires Unix timezone support")
+    def test_configure_timezone(self) -> None:
+        """Apply a valid IANA timezone and reject an invalid configured value."""
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ):
+            path = Path(directory) / "site.ini"
+            path.write_text("[deployment]\ntimezone=Etc/UTC\n", encoding="utf-8")
+            try:
+                site_settings.configure_timezone(path)
+                self.assertEqual(os.environ["TZ"], "Etc/UTC")
+                self.assertEqual(time.localtime(0).tm_hour, 0)
+                path.write_text("[deployment]\ntimezone=Not/AZone\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "invalid timezone"):
+                    site_settings.configure_timezone(path)
+            finally:
+                os.environ.pop("TZ", None)
+                time.tzset()
+        time.tzset()
+
+    def test_noip_flag_and_desktop_startup(self) -> None:
+        """Run No-IP only when enabled; always start the SHT31 server."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            self.assertFalse(site_settings.noip_enabled(path))
+            for value, enabled in (("true", True), ("false", False)):
+                path.write_text(f"[sht31]\nnoip_enabled={value}\n", encoding="utf-8")
+                self.assertEqual(site_settings.noip_enabled(path), enabled)
+                with (
+                    patch.object(site_settings, "noip_enabled", return_value=enabled),
+                    patch.object(sht31_start.subprocess, "run") as run,
+                    patch.object(sht31_start.runpy, "run_module") as server,
+                ):
+                    sht31_start.main()
+                    self.assertEqual(run.call_count, int(enabled))
+                    server.assert_called_once_with(
+                        "src.sht31_flask_server", run_name="__main__"
+                    )
+            path.write_text("[sht31]\nnoip_enabled=maybe\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "noip_enabled"):
+                site_settings.noip_enabled(path)
+            with (
+                patch.object(site_settings, "noip_enabled", return_value=True),
+                patch.object(
+                    sht31_start.subprocess,
+                    "run",
+                    side_effect=subprocess.TimeoutExpired("noip2", 15),
+                ),
+                patch.object(sht31_start.runpy, "run_module") as server,
+            ):
+                sht31_start.main()
+                server.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -188,6 +188,33 @@ class ThermostatCommonZone:
         self._configure_mode_specific_parameters()
         self.temperature_is_deviated = self.is_temp_deviated_from_schedule()
 
+    def get_temperature_policy(self, key: str, default: float) -> float:
+        """Resolve a zone override, integration setting, or default."""
+        config = next(
+            (item for item in api.config_modules if item.ALIAS == self.thermostat_type),
+            None,
+        )
+        if config is None:
+            return float(default)
+        thermostat = getattr(self, "Thermostat", None)
+        number = getattr(thermostat, "zone_number", self.zone_number)
+        if self.thermostat_type == "emulator":
+            number = getattr(thermostat, "zone_name", number)
+        metadata = getattr(config, "metadata", {})
+        zone = metadata.get(number, {})
+        if self.thermostat_type == "kumocloud" and thermostat is not None:
+            name = getattr(thermostat, "zone_name", None)
+            zone = next(
+                (
+                    entry
+                    for entry in metadata.values()
+                    if entry.get("zone_name") == name
+                ),
+                {},
+            )
+        policy = getattr(config, "temperature_policy", {})
+        return float(zone.get(key, policy.get(key, default)))
+
     def _set_current_temperature_and_humidity(self):
         """Set current temperature and humidity values."""
         try:
@@ -248,7 +275,9 @@ class ThermostatCommonZone:
         self.schedule_setpoint = int(self.get_schedule_heat_sp())
         self.tolerance_sign = 1
         self._set_deviation_behavior(operator.gt, operator.ne)
-        self.global_limit = self.max_scheduled_heat_allowed
+        self.global_limit = self.get_temperature_policy(
+            "max_scheduled_heat_allowed", self.max_scheduled_heat_allowed
+        )
         self.global_operator = operator.gt
         self.revert_setpoint_func = self.set_heat_setpoint
         self.get_setpoint_func = self.get_heat_setpoint_raw
@@ -260,7 +289,9 @@ class ThermostatCommonZone:
         self.schedule_setpoint = float(self.get_schedule_cool_sp())
         self.tolerance_sign = -1
         self._set_deviation_behavior(operator.lt, operator.ne)
-        self.global_limit = self.min_scheduled_cool_allowed
+        self.global_limit = self.get_temperature_policy(
+            "min_scheduled_cool_allowed", self.min_scheduled_cool_allowed
+        )
         self.global_operator = operator.lt
         self.revert_setpoint_func = self.set_cool_setpoint
         self.get_setpoint_func = self.get_cool_setpoint_raw
@@ -272,7 +303,9 @@ class ThermostatCommonZone:
         self.schedule_setpoint = float(self.get_schedule_cool_sp())
         self.tolerance_sign = -1
         self._set_deviation_behavior(operator.lt, operator.ne)
-        self.global_limit = self.min_scheduled_cool_allowed
+        self.global_limit = self.get_temperature_policy(
+            "min_scheduled_cool_allowed", self.min_scheduled_cool_allowed
+        )
         self.global_operator = operator.lt
         self.revert_setpoint_func = self.function_not_supported
         self.get_setpoint_func = self.function_not_supported

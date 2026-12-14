@@ -1,6 +1,13 @@
 # Copy this file to site.ini and replace the example values.
 # site.ini is ignored by Git; do not commit real site metadata.
 
+[deployment]
+timezone = Etc/UTC
+
+[temperature_policy]
+max_scheduled_heat_allowed = 74
+min_scheduled_cool_allowed = 68
+
 [blink]
 zip_code = 00000
 
@@ -31,6 +38,8 @@ host_name = thermostat-2.example
 
 [kumocloud]
 zip_code = 00000
+max_heat_setpoint = 68
+min_cool_setpoint = 70
 
 [kumocloud.zone.0]
 zone_name = Living Room
@@ -43,6 +52,8 @@ zone_name = Basement
 
 [kumolocal]
 zip_code = 00000
+max_heat_setpoint = 68
+min_cool_setpoint = 70
 
 [kumolocal.zone.0]
 zone_name = Living Room
@@ -58,6 +69,10 @@ ip_address = 192.0.2.3
 
 [nest]
 zip_code = 00000
+max_heat_setpoint = 69
+min_cool_setpoint = 70
+safety_heat_temperature = 45
+safety_cool_temperature = 75
 
 [nest.zone.0]
 zone_name = Example Nest 1
@@ -73,6 +88,8 @@ zone_name = Example Nest 4
 
 [emulator]
 zip_code = 00000
+max_heat_setpoint = 66
+min_cool_setpoint = 78
 
 [emulator.zone.0]
 zone_name = Example Emulator
@@ -81,6 +98,7 @@ zone_name = Example Emulator
 zone_name = Example Emulator 2
 
 [sht31]
+noip_enabled = false
 i2c_bus = 1
 i2c_address = 0x45
 sda_pin = 2

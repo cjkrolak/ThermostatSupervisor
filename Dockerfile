@@ -12,20 +12,13 @@ RUN python --version
 # Security: Update package lists and install ca-certificates first for SSL
 RUN apt-get update && apt-get install -y ca-certificates
 
-# install timezone data, build tools for psutil, and configure timezone
+# install timezone data and build tools for psutil
 RUN apt-get install -y \
     tzdata \
     gcc \
     python3-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
-COPY timezone /tmp/timezone
-RUN TZ=$(cat /tmp/timezone) && \
-    ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && \
-    echo $TZ > /etc/timezone && \
-    echo "export TZ=$TZ" >> /etc/environment
-ENV TZ=America/Chicago
-
 # set working directory
 WORKDIR /usr/src/app  
 
