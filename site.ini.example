@@ -12,6 +12,12 @@
 [weather]
 # OPENWEATHER_API_KEY = your_api_key
 
+[tests]
+ENABLE_FUNCTIONAL_INTEGRATION_TESTS = true
+ENABLE_PERFORMANCE_INTEGRATION_TESTS = false
+ENABLE_SUPERVISE_INTEGRATION_TESTS = true
+ENABLE_FLASK_INTEGRATION_TESTS = true
+
 [deployment]
 timezone = Etc/UTC
 
@@ -25,28 +31,28 @@ min_scheduled_cool_allowed = 68
 # BLINK_2FA = your_current_code
 # ENABLE_BLINK_TESTS = true
 # Values may contain % and = without escaping.
-zip_code = 00000
+zip_code = 10001
 
 [blink.zone.0]
 zone_name = Example Camera
-zip_code = 01234
+zip_code = 02108
 
 [blink.zone.1]
 zone_name = Example Remote Camera
-zip_code = 98765
+zip_code = 90210
 
 [honeywell]
 # TCC_USERNAME = your_tcc_username
 # TCC_PASSWORD = your_tcc_password
 # ENABLE_HONEYWELL_TESTS = true
-zip_code = 00000
+zip_code = 10001
 
 [honeywell.zone.0]
 zone_name = Example Thermostat
 
 [mmm50]
 # ENABLE_MMM_TESTS = true
-zip_code = 00000
+zip_code = 10001
 
 [mmm50.zone.0]
 zone_name = Example 3M50
@@ -60,7 +66,7 @@ host_name = thermostat-2.example
 # KUMO_USERNAME = your_kumo_username
 # KUMO_PASSWORD = your_kumo_password
 # ENABLE_KUMOCLOUD_TESTS = true
-zip_code = 00000
+zip_code = 10001
 max_heat_setpoint = 68
 min_cool_setpoint = 70
 
@@ -76,7 +82,7 @@ zone_name = Basement
 [kumolocal]
 # KUMO_USERNAME and KUMO_PASSWORD may also be placed here.
 # ENABLE_KUMOLOCAL_TESTS = true
-zip_code = 00000
+zip_code = 10001
 max_heat_setpoint = 68
 min_cool_setpoint = 70
 
@@ -100,7 +106,7 @@ ip_address = 192.0.2.3
 # NEST_REFRESH_TOKEN = your_refresh_token
 # NEST_TOKEN_EXPIRES_IN = 3600
 # ENABLE_NEST_TESTS = true
-zip_code = 00000
+zip_code = 10001
 max_heat_setpoint = 69
 min_cool_setpoint = 70
 safety_heat_temperature = 45
@@ -119,7 +125,7 @@ zone_name = Example Nest 3
 zone_name = Example Nest 4
 
 [emulator]
-zip_code = 00000
+zip_code = 10001
 max_heat_setpoint = 66
 min_cool_setpoint = 78
 

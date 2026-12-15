@@ -27,10 +27,67 @@ FLAGS = (
     "ENABLE_BLINK_TESTS",
     "ENABLE_NEST_TESTS",
 )
+SUITE_FLAGS = (
+    "ENABLE_FUNCTIONAL_INTEGRATION_TESTS",
+    "ENABLE_PERFORMANCE_INTEGRATION_TESTS",
+    "ENABLE_SUPERVISE_INTEGRATION_TESTS",
+    "ENABLE_FLASK_INTEGRATION_TESTS",
+)
 
 
 class PhysicalTestConfigurationTest(unittest.TestCase):
     """Verify opt-ins are independent and fail closed."""
+
+    def test_suite_flags_at_import(self) -> None:
+        """Check defaults, file precedence, environment fallback and skips."""
+        code = (
+            "import json, sys; from pathlib import Path; "
+            "from src import site_settings; "
+            "site_settings.DEFAULT_SITE_SETTINGS_PATH = Path(sys.argv[1]); "
+            "from tests import unit_test_common as utc; "
+            "from tests import test_sht31_flask_server_integration as flask; "
+            f"flags = {SUITE_FLAGS!r}; "
+            "classes = (utc.FunctionalIntegrationTest, "
+            "utc.PerformanceIntegrationTest, utc.SuperviseIntegrationTest, "
+            "flask.TestSht31FlaskClientAzure); "
+            "print(json.dumps([[getattr(utc, f) for f in flags], "
+            "[getattr(c, '__unittest_skip__', False) for c in classes]]))"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            child_env = os.environ.copy()
+            for flag in (*FLAGS, *SUITE_FLAGS):
+                child_env.pop(flag, None)
+            child_env["ENABLE_SHT31_TESTS"] = "true"
+            child_env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
+            cases = (
+                ("", {}, [True, False, True, True]),
+                (
+                    "[tests]\n"
+                    "ENABLE_FUNCTIONAL_INTEGRATION_TESTS = false\n"
+                    "ENABLE_PERFORMANCE_INTEGRATION_TESTS = true\n"
+                    "ENABLE_SUPERVISE_INTEGRATION_TESTS = false\n"
+                    "ENABLE_FLASK_INTEGRATION_TESTS = false\n",
+                    dict.fromkeys(SUITE_FLAGS, "true"),
+                    [False, True, False, False],
+                ),
+                ("[tests]\n", dict.fromkeys(SUITE_FLAGS, "false"), [False] * 4),
+            )
+            for contents, overrides, expected in cases:
+                with self.subTest(contents=contents):
+                    path.write_text(contents, encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, "-c", code, str(path)],
+                        cwd=directory,
+                        env={**child_env, **overrides},
+                        capture_output=True,
+                        text=True,
+                        check=True,
+                        timeout=60,
+                    )
+                    flags, skips = json.loads(result.stdout.strip().splitlines()[-1])
+                    self.assertEqual(flags, expected)
+                    self.assertEqual(skips, [not enabled for enabled in expected])
 
     def test_mocked_inputs_ignore_populated_site_ini(self) -> None:
         """Mocked credentials and flags remain isolated from a populated site."""
@@ -53,7 +110,7 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
                 encoding="utf-8",
             )
             child_env = os.environ.copy()
-            for flag in FLAGS:
+            for flag in (*FLAGS, *SUITE_FLAGS):
                 child_env.pop(flag, None)
             child_env["PYTHONPATH"] = str(root)
             result = subprocess.run(
@@ -96,7 +153,7 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
             with self.subTest(value=value), patch.object(
                 env, "get_env_variable", return_value={"value": value}
             ):
-                self.assertEqual(utc.physical_tests_enabled(FLAGS[0]), expected)
+                self.assertEqual(utc.integration_tests_enabled(FLAGS[0]), expected)
 
     def test_integration_skip_messages_are_standardized(self) -> None:
         """Check disabled-device reasons independently of the caller's settings."""
@@ -145,6 +202,9 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
         )
         code = (
             "import importlib, json, sys; from unittest.mock import patch; "
+            "from pathlib import Path; from src import site_settings; "
+            "site_settings.DEFAULT_SITE_SETTINGS_PATH = "
+            "Path.cwd() / 'isolated-site.ini'; "
             "from tests import unit_test_common as utc; "
             f"patch.multiple(utc, **dict.fromkeys({FLAGS!r}, False)).start(); "
             "patch('src.environment.is_azure_environment', "
@@ -158,6 +218,8 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as directory:
             child_env = os.environ.copy()
+            for flag in SUITE_FLAGS:
+                child_env.pop(flag, None)
             child_env.update(dict.fromkeys(FLAGS, "true"))
             child_env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
             for platform in ("local", "azure"):
@@ -183,15 +245,15 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
             ), patch.dict(
                 os.environ, {FLAGS[0]: "true", FLAGS[1]: "true"}, clear=True
             ):
-                self.assertFalse(utc.physical_tests_enabled(FLAGS[0]))
-                self.assertTrue(utc.physical_tests_enabled(FLAGS[1]))
-                self.assertFalse(utc.physical_tests_enabled(FLAGS[2]))
+                self.assertFalse(utc.integration_tests_enabled(FLAGS[0]))
+                self.assertTrue(utc.integration_tests_enabled(FLAGS[1]))
+                self.assertFalse(utc.integration_tests_enabled(FLAGS[2]))
 
     def test_flags_are_independent_and_emulator_stays_enabled(self) -> None:
         """Fresh imports enable only the requested physical test class."""
         with tempfile.TemporaryDirectory() as directory:
             child_env = os.environ.copy()
-            for flag in FLAGS:
+            for flag in (*FLAGS, *SUITE_FLAGS):
                 child_env.pop(flag, None)
             code = (
                 "import importlib, json; "

@@ -112,6 +112,21 @@ Both workflows support the same environment variables for integration tests:
 Site-specific device names and network settings are provided through the
 untracked `site.ini` file, not environment variables.
 
+### Configure integration test suites
+
+The `[tests]` section of `site.ini` controls the general integration suites:
+
+| Setting | Default |
+| --- | --- |
+| `ENABLE_FUNCTIONAL_INTEGRATION_TESTS` | `true` |
+| `ENABLE_PERFORMANCE_INTEGRATION_TESTS` | `false` |
+| `ENABLE_SUPERVISE_INTEGRATION_TESTS` | `true` |
+| `ENABLE_FLASK_INTEGRATION_TESTS` | `true` |
+
+These settings are read when the tests are imported. Values in `site.ini`
+take precedence over environment variables; absent values use the defaults
+above. Physical endpoint tests still require their separate opt-ins below.
+
 ### Opt in to physical endpoint tests
 
 The regular unit tests and emulator integration tests run without physical
