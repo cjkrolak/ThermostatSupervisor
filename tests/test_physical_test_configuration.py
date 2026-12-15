@@ -3,6 +3,7 @@
 # built-in imports
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,55 @@ FLAGS = (
 
 class PhysicalTestConfigurationTest(unittest.TestCase):
     """Verify opt-ins are independent and fail closed."""
+
+    def test_mocked_inputs_ignore_populated_site_ini(self) -> None:
+        """Mocked credentials and flags remain isolated from a populated site."""
+        project = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("src", "tests"):
+                (root / name).mkdir()
+                for source in (project / name).glob("*.py"):
+                    shutil.copyfile(source, root / name / source.name)
+            shutil.copyfile(project / "site.ini.example", root / "site.ini.example")
+            (root / "site.ini").write_text(
+                "[blink]\nBLINK_2FA = site-value\n"
+                "[weather]\nOPENWEATHER_API_KEY = site-weather\n"
+                "[honeywell]\nTCC_USERNAME = site-user\nTCC_PASSWORD = site-pass\n"
+                "ENABLE_HONEYWELL_TESTS = true\n"
+                "[kumocloud]\nENABLE_KUMOCLOUD_TESTS = true\n"
+                "[nest]\nNEST_ACCESS_TOKEN = site-access\n"
+                "NEST_REFRESH_TOKEN = site-refresh\n",
+                encoding="utf-8",
+            )
+            child_env = os.environ.copy()
+            for flag in FLAGS:
+                child_env.pop(flag, None)
+            child_env["PYTHONPATH"] = str(root)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "unittest",
+                    "tests.test_environment.EnvironmentTests."
+                    "test_get_env_variable_2fa_masking",
+                    "tests.test_honeywell_unit.Test.test_thermostat_class_init",
+                    "tests.test_honeywell_unit.Test."
+                    "test_thermostat_class_init_missing_env_vars",
+                    "tests.test_nest_env_integration",
+                    "tests.test_nest_env_token_cache_unit",
+                    "tests.test_physical_test_configuration."
+                    "PhysicalTestConfigurationTest."
+                    "test_flags_are_independent_and_emulator_stays_enabled",
+                ],
+                cwd=root,
+                env=child_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_explicit_truthy_values(self) -> None:
         """Only recognized values enable an endpoint."""
@@ -145,6 +195,10 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
                 child_env.pop(flag, None)
             code = (
                 "import importlib, json; "
+                "from pathlib import Path; from unittest.mock import patch; "
+                "from src import site_settings; "
+                "patch.object(site_settings, 'DEFAULT_SITE_SETTINGS_PATH', "
+                "Path.cwd() / 'isolated-site.ini').start(); "
                 "names = ('honeywell', 'kumocloud', 'kumolocal', 'mmm', "
                 "'sht31', 'blink', 'nest', 'emulator'); "
                 "modules = [importlib.import_module("

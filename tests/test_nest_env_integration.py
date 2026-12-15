@@ -22,6 +22,10 @@ from src import utilities as util
 from tests import unit_test_common as utc
 
 
+@patch(
+    "src.site_settings.DEFAULT_SITE_SETTINGS_PATH",
+    Path(__file__).resolve().parent.parent / "site.ini.example",
+)
 class TestNestEnvIntegration(utc.UnitTest):
     """Integration test for nest environment variable automation."""
 

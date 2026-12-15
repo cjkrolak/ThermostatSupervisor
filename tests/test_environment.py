@@ -206,8 +206,15 @@ class EnvironmentTests(utc.UnitTest):
         """
         secret_variants = ["TEST_2FA", "OPENWEATHER_API_KEY", "ACCESS_TOKEN"]
         # Local configuration must not override or be deleted by this fixture.
-        with unittest.mock.patch.dict(
-            os.environ, dict.fromkeys(secret_variants, "secret_value")
+        with (
+            unittest.mock.patch.object(
+                env.site_settings,
+                "DEFAULT_SITE_SETTINGS_PATH",
+                Path(__file__).resolve().parent.parent / "site.ini.example",
+            ),
+            unittest.mock.patch.dict(
+                os.environ, dict.fromkeys(secret_variants, "secret_value")
+            ),
         ):
             for env_key in secret_variants:
                 result = env.get_env_variable(env_key)

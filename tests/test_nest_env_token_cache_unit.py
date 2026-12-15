@@ -13,6 +13,7 @@ import os
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 # third-party imports
@@ -23,6 +24,10 @@ from src import utilities as util
 from tests import unit_test_common as utc
 
 
+@patch(
+    "src.site_settings.DEFAULT_SITE_SETTINGS_PATH",
+    Path(__file__).resolve().parent.parent / "site.ini.example",
+)
 class TestNestEnvTokenCache(utc.UnitTest):
     """Test nest environment variable token cache functionality."""
 
