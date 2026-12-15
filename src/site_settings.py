@@ -6,6 +6,7 @@ import ipaddress
 import os
 import re
 import time
+import warnings
 from pathlib import Path
 from typing import Dict, Optional, Tuple, Union
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -115,13 +116,19 @@ def configure_timezone(path: Optional[Union[str, Path]] = None) -> None:
     values = _section_values(parser, config_path, "deployment", {"timezone"})
     timezone = values.get("timezone")
     if timezone is None:
-        raise ValueError(f"{config_path}: [deployment] missing key 'timezone'")
+        return
+    if not hasattr(time, "tzset"):
+        warnings.warn(
+            f"{config_path}: [deployment] timezone cannot be applied on this "
+            "platform; using the system timezone instead",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return
     try:
         ZoneInfo(timezone)
     except (ValueError, ZoneInfoNotFoundError) as exc:
         raise ValueError(f"{config_path}: invalid timezone {timezone!r}") from exc
-    if not hasattr(time, "tzset"):
-        raise ValueError("deployment timezone requires time.tzset()")
     os.environ["TZ"] = timezone
     time.tzset()
 

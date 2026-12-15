@@ -144,9 +144,12 @@ are missing. `site.ini` is ignored by Git; do not commit it. Restrict its
 permissions (for example, `chmod 600 site.ini` on Linux).
 
 Set `[deployment] timezone` to an IANA timezone; if omitted, the existing
-`TZ` environment or system timezone is used. Set global scheduled-temperature
-warning limits in `[temperature_policy]`; integration sections can override
-them. Per-zone temperature policies override their integration defaults.
+`TZ` environment or system timezone is used. On Windows, Python cannot apply
+this setting process-wide: a warning is emitted and the system timezone is
+used instead. Set the Windows system timezone to the desired zone. Set global
+scheduled-temperature warning limits in `[temperature_policy]`; integration
+sections can override them. Per-zone temperature policies override their
+integration defaults.
 For SHT31 desktop autostart, `[sht31] noip_enabled = true` starts
 `/usr/local/bin/noip2` without sudo; install and configure it separately with
 the permissions it requires. The default is `false`.
