@@ -242,9 +242,7 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
             path.write_text(f"[honeywell]\n{FLAGS[0]}=false\n", encoding="utf-8")
             with patch.object(
                 env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
-            ), patch.dict(
-                os.environ, {FLAGS[0]: "true", FLAGS[1]: "true"}, clear=True
-            ):
+            ), patch.dict(os.environ, {FLAGS[0]: "true", FLAGS[1]: "true"}, clear=True):
                 self.assertFalse(utc.integration_tests_enabled(FLAGS[0]))
                 self.assertTrue(utc.integration_tests_enabled(FLAGS[1]))
                 self.assertFalse(utc.integration_tests_enabled(FLAGS[2]))

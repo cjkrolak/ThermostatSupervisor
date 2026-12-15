@@ -101,9 +101,7 @@ class SiteCredentialTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "site.ini"
-            path.write_text(
-                "[flask]\nSECRET_KEY = ini-secret\n", encoding="utf-8"
-            )
+            path.write_text("[flask]\nSECRET_KEY = ini-secret\n", encoding="utf-8")
             with (
                 patch.object(env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path),
                 patch.dict(os.environ, {"SECRET_KEY": "other"}, clear=True),
