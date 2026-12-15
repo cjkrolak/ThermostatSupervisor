@@ -11,9 +11,11 @@
 supervisor to detect and correct thermostat deviations<br/>
 
 # Thermostat & Temperature Monitor Support:
-1. Honeywell thermostat through TCC web site (user must configure TCC web site credentials as environment variables).
+1. Honeywell thermostat through TCC web site (configure credentials in
+   `[honeywell]` or the process environment).
 2. 3M50 thermostat on local net (user must provide local IP address of each 3m50 thermostat zone).
-3. SHT31 temperature sensor either locally or remote (user must provide local/remote IP address in environment variables and setup firewall port routing if remote).
+3. SHT31 temperature sensor locally or remotely (configure device addresses
+   in `site.ini` and set up firewall port routing if remote).
 4. Mitsubishi ductless thermostat through KumoCloud on remote network (monitoring) or local network (monitoring and control).
    - KumoCloud (v3 API) - dynamic zone assignments with improved functionality
 5. Blink camera temperature sensors.
@@ -41,11 +43,15 @@ psutil for all thermostat types<br/>
 refer to requirements.txt for full list of package dependencies.<br/>
 
 ## Run the Docker Image:
-docker run --rm -it --privileged --env-file 'envfile' 'username'/src:'tag' src.'module' 'runtime parameters'<br/>
+```bash
+docker run --rm -it \
+  --mount type=bind,src="$PWD/site.ini",dst=/usr/src/app/site.ini,readonly \
+  'username'/src:'tag' src.supervise -t emulator -z 0 -n 4
+```
 * '--rm' removes the docker container when done<br/>
 * '-it' runs in interactive mode so that output is displayed in the console<br/>
-* '--env-file' specifies your env variables from file 'envfile', see below for required env variables<br/>
-* '--privileged' runs in privileged mode, this may be required to avoid PermissionErrors with device objects<br/>
+* '--mount' provides the configuration at runtime without baking secrets into the image<br/>
+* Hardware access may require additional device permissions.<br/>
 * 'username' is your DockerHub username<br/>
 * 'tag' is the Docker image tag (e.g. 'develop', 'main', etc.)<br/>
 * 'module' is the module to run, (e.g. 'supervise', 'honeywell', 'kumocloud', etc.).<br/>
@@ -67,25 +73,29 @@ in `site.ini` as described below.
    dual-stream mode. On the next write after more than 24 hours without updates,
    the capture file is rotated; application logs rotate when they exceed 1 MiB.
 
-## required environment variables:<br/>
-Environment variables required depend on the thermostat being used.<br/>
-* All configurations require the GMAIL env vars:
+## Configuration keys:<br/>
+Set credentials in the matching integration section of `site.ini`. For example,
+Gmail credentials go in `[email]`, Honeywell credentials in `[honeywell]`,
+Kumo credentials in `[kumocloud]` or `[kumolocal]`, Blink credentials in
+`[blink]`, and Nest credentials in `[nest]`. Environment variables remain
+supported as a fallback.<br/>
+* All configurations require the GMAIL keys in `[email]`:
   * 'GMAIL_USERNAME': email account to send notifications from (source) and to (destination)
   * 'GMAIL_PASSWORD': password for GMAIL_USERNAME
-* Honeywell thermostat requires the 'TCC' env vars:
+* Honeywell thermostat requires the 'TCC' keys in `[honeywell]`:
   * 'TCC_USERNAME':  username to Honeywell TCC website
   * 'TCC_PASSWORD':  password for TCC_USERNAME
-* SHT31 temp sensor requires the 'SHT31' env vars:
+* SHT31 temp sensor:
   * SHT31 device IP addresses and ports are configured per zone in `site.ini`.
-* Mitsubishi ductless requires the 'KUMOCLOUD' env vars:
+* Mitsubishi ductless requires the 'KUMOCLOUD' keys in `[kumocloud]` or `[kumolocal]`:
   * 'KUMO_USERNAME': username for Kumocloud account
   * 'KUMO_PASSWORD': password for Kumocloud account
-* Blink camera temp sensor requires the 'BLINK' env vars:
+* Blink camera temp sensor requires the 'BLINK' keys in `[blink]`:
   * 'BLINK_USERNAME': username for Blink account
   * 'BLINK_PASSWORD': password for Blink account
   * 'BLINK_2FA': 2 factor auth string for Blink account
   * Setup details for credentials, 2FA, zone mapping, and precedence: [Blink User Setup](docs/blink-user.md)
-* Nest thermostat requires the 'NEST' env vars or env vars supplied via a json file:
+* Nest thermostat requires the 'NEST' keys in `[nest]` or a JSON credentials file:
   * 'GCLOUD_CLIENT_ID': client ID from Google Clout OAuth credentials
   * 'GCLOUD_CLIENT_SECRET': client secret from Google Clout OAuth credentials
   * 'DAC_PROJECT_ID': project ID from the Nest Device access console
@@ -93,15 +103,14 @@ Environment variables required depend on the thermostat being used.<br/>
     * 'NEST_ACCESS_TOKEN': OAuth access token from previous authorization
     * 'NEST_REFRESH_TOKEN': OAuth refresh token from previous authorization
     * 'NEST_TOKEN_EXPIRES_IN': token expiration time in seconds (optional, defaults to 3600)
-* Flask applications support optional security and functionality env vars:
+* Flask settings belong in `[flask]`; outdoor weather API keys belong in `[weather]`:
   * 'SECRET_KEY': secret key for Flask CSRF protection (optional - auto-generated if not provided)
   * 'OPENWEATHER_API_KEY': OpenWeatherMap API key for outdoor weather data (optional - mock data used if not provided)
 
-## updating environment variables:<br/>
-* Linux: update file ~/.profile and then "source ~/.profile" to load the file<br/>
-* Windows: define env variables in control panel and then re-start IDE<br/>
-* docker image: export the env files to a text file and specify during the docker run command<br/>
-* **Local development**: Create a `supervisor-env.txt` file in the project root directory with KEY=VALUE pairs (one per line). This file will take precedence over system environment variables and is useful for testing and debugging. The file is automatically ignored by git. See `supervisor-env.txt.example` for a template.<br/>
+## Updating configuration
+Edit `site.ini` and restart the application. Values in the relevant section
+take precedence over process environment variables. The example configuration
+shows each supported key in its section.
 
 # Source Code Information:
 ## supervise.py:
@@ -127,27 +136,26 @@ command line usage (named):  "*python -m src.supervise -t \<thermostat type\> -z
 
 ## Site-specific device configuration
 
-Copy `site.ini.example` to `site.ini` and replace its example zone names,
+Copy `site.ini.example` to `site.ini` and replace its example credentials, zone names,
 numbers, ZIP codes, IP addresses, and host names with your own. Keep only the
 sections for thermostat integrations you use. The application reports a
 specific error when the selected integration's section or required settings
-are missing. `site.ini` is ignored by Git; do not commit real site details.
+are missing. `site.ini` is ignored by Git; do not commit it. Restrict its
+permissions (for example, `chmod 600 site.ini` on Linux).
 
-The INI file contains device metadata, not credentials. Continue to provide
-thermostat credentials using `supervisor-env.txt` or environment variables.
 Set `[deployment] timezone` to an IANA timezone; if omitted, the existing
-`TZ` environment or system timezone is used. Set global scheduled-temperature
-warning limits in `[temperature_policy]`; integration sections can override
-them. Per-zone temperature policies override their integration defaults.
+`TZ` environment or system timezone is used. On Windows, Python cannot apply
+this setting process-wide: a warning is emitted and the system timezone is
+used instead. Set the Windows system timezone to the desired zone. Set global
+scheduled-temperature warning limits in `[temperature_policy]`; integration
+sections can override them. Per-zone temperature policies override their
+integration defaults.
 For SHT31 desktop autostart, `[sht31] noip_enabled = true` starts
 `/usr/local/bin/noip2` without sudo; install and configure it separately with
 the permissions it requires. The default is `false`.
-For Docker, mount the file read-only at `/usr/src/app/site.ini`, for example:
-
-```bash
-docker run --mount type=bind,src="$PWD/site.ini",dst=/usr/src/app/site.ini,readonly \
-  thermostat-supervisor
-```
+For Docker, mount the file read-only at `/usr/src/app/site.ini` as shown above.
+Ensure it is readable by the container user. For Nest, persist the separately
+maintained OAuth token cache as described in [Nest setup](docs/nest-token.md).
 
 ## site_supervise.py:
 This module provides site-level orchestration for monitoring multiple thermostats simultaneously.<br/>

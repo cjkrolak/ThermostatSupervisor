@@ -23,7 +23,7 @@ class TestWeather(utc.UnitTest):
         """Test that the API key is read through the environment helper."""
         mock_get_env_variable.return_value = {
             "value": "test_key",
-            "source": "supervisor-env.txt",
+            "source": "site.ini",
         }
 
         result = weather.get_weather_api_key()

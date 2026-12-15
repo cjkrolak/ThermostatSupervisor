@@ -2,7 +2,9 @@
 
 # built-in imports
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -253,6 +255,68 @@ class TestSiteSettings(unittest.TestCase):
                 os.environ.pop("TZ", None)
                 time.tzset()
         time.tzset()
+
+    def test_timezone_without_tzset_uses_system_timezone(self) -> None:
+        """A configured timezone warns without changing TZ when tzset is absent."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text(
+                "[deployment]\ntimezone=America/Chicago\n", encoding="utf-8"
+            )
+            with (
+                patch.object(site_settings, "time", SimpleNamespace()),
+                patch.dict(os.environ, {"TZ": "existing"}),
+                self.assertWarnsRegex(RuntimeWarning, "system timezone"),
+            ):
+                site_settings.configure_timezone(path)
+                self.assertEqual(os.environ["TZ"], "existing")
+
+    def test_timezone_may_be_omitted_from_deployment(self) -> None:
+        """An empty deployment section leaves the existing timezone unchanged."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text("[deployment]\n# timezone omitted\n", encoding="utf-8")
+            with (
+                patch.object(site_settings, "time", SimpleNamespace()),
+                patch.dict(os.environ, {"TZ": "existing"}),
+                patch.object(site_settings.warnings, "warn") as warn,
+            ):
+                site_settings.configure_timezone(path)
+                self.assertEqual(os.environ["TZ"], "existing")
+                warn.assert_not_called()
+
+    def test_package_import_without_tzset(self) -> None:
+        """Package startup succeeds without tzset for configured or omitted zones."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "src"
+            source.mkdir()
+            for name in ("__init__.py", "site_settings.py"):
+                shutil.copy(Path(site_settings.__file__).parent / name, source / name)
+            for setting in ("timezone=America/Chicago\n", "# timezone omitted\n"):
+                with self.subTest(setting=setting):
+                    (root / "site.ini").write_text(
+                        "[deployment]\n" + setting, encoding="utf-8"
+                    )
+                    result = subprocess.run(
+                        [
+                            sys.executable,
+                            "-c",
+                            "import time; "
+                            "delattr(time, 'tzset') "
+                            "if hasattr(time, 'tzset') else None; "
+                            "import src",
+                        ],
+                        cwd=root,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(
+                        "system timezone" in result.stderr,
+                        setting.startswith("timezone="),
+                    )
 
     def test_noip_flag_and_desktop_startup(self) -> None:
         """Run No-IP only when enabled; always start the SHT31 server."""
