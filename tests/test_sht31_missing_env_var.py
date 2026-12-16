@@ -31,19 +31,13 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
         os.chdir(self.original_cwd)
         super().tearDown()
 
-    @patch("src.environment._read_supervisor_env_file")
     @patch.dict(os.environ, {}, clear=False)
     @patch.object(sht31.ThermostatClass, "spawn_flask_server")
-    def test_missing_env_var_fallback_in_unit_test_mode(
-        self, mock_spawn, mock_read_env_file
-    ):
+    def test_missing_env_var_fallback_in_unit_test_mode(self, mock_spawn):
         """
         Test that INI device addresses work when environment values are absent.
         """
         mock_spawn.return_value = None
-        # Mock the file reading to return empty dict (simulating missing file)
-        mock_read_env_file.return_value = {}
-
         with patch.object(util, "unit_test_mode", True):
             # Verify unit test mode is actually set
             self.assertTrue(
@@ -103,7 +97,7 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
         """
         mock_spawn.return_value = None
 
-        # Create a temporary supervisor-env.txt with placeholder value
+        # A placeholder process value must not override site metadata.
         import tempfile
 
         with patch.object(util, "unit_test_mode", False):
@@ -111,12 +105,9 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
                 try:
                     os.chdir(temp_dir)
 
-                    # Create supervisor-env.txt with placeholder value
-                    with open("supervisor-env.txt", "w") as f:
-                        f.write("SHT31_REMOTE_IP_ADDRESS_1=***\n")
-
-                    tstat = sht31.ThermostatClass(1, verbose=False)
-                    self.assertEqual(tstat.ip_address, "192.0.2.3")
+                    with patch.dict(os.environ, {"SHT31_REMOTE_IP_ADDRESS_1": "***"}):
+                        tstat = sht31.ThermostatClass(1, verbose=False)
+                        self.assertEqual(tstat.ip_address, "192.0.2.3")
                 finally:
                     # Change back to original directory before cleanup
                     os.chdir(self.original_cwd)
@@ -129,7 +120,7 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
         """
         mock_spawn.return_value = None
 
-        # Create a temporary supervisor-env.txt with placeholder value
+        # A placeholder process value must not override site metadata.
         import tempfile
 
         with patch.object(util, "unit_test_mode", True):
@@ -137,12 +128,9 @@ class TestSHT31MissingEnvVar(utc.UnitTest):
                 try:
                     os.chdir(temp_dir)
 
-                    # Create supervisor-env.txt with placeholder value
-                    with open("supervisor-env.txt", "w") as f:
-                        f.write("SHT31_REMOTE_IP_ADDRESS_1=***\n")
-
-                    tstat = sht31.ThermostatClass(1, verbose=False)
-                    self.assertEqual(tstat.ip_address, "192.0.2.3")
+                    with patch.dict(os.environ, {"SHT31_REMOTE_IP_ADDRESS_1": "***"}):
+                        tstat = sht31.ThermostatClass(1, verbose=False)
+                        self.assertEqual(tstat.ip_address, "192.0.2.3")
                 finally:
                     # Change back to original directory before cleanup
                     os.chdir(self.original_cwd)

@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+from pathlib import Path
 
 # third-party imports
 
@@ -26,6 +27,67 @@ class EnvironmentTests(utc.UnitTest):
     def setUp(self):
         super().setUp()
         util.log_msg.file_name = "unit_test.txt"  # type: ignore[attr-defined]
+
+    def test_site_ini_credentials_take_precedence(self) -> None:
+        """Read literal INI values before process settings."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text(
+                "[honeywell]\nTCC_PASSWORD = value%with=equals\n",
+                encoding="utf-8",
+            )
+            with (
+                unittest.mock.patch.object(
+                    env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+                ),
+                unittest.mock.patch.dict(os.environ, {"TCC_PASSWORD": "process"}),
+            ):
+                result = env.get_env_variable("TCC_PASSWORD")
+                self.assertEqual(result["value"], "value%with=equals")
+                self.assertEqual(result["source"], "site.ini")
+                self.assertEqual(env.get_config_value("TCC_PASSWORD"), result["value"])
+
+    def test_site_ini_credential_fallbacks(self) -> None:
+        """Use environment and default values for missing INI keys."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text("[honeywell]\n", encoding="utf-8")
+            with (
+                unittest.mock.patch.object(
+                    env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+                ),
+                unittest.mock.patch.dict(os.environ, {"PROCESS": "shell"}, clear=True),
+            ):
+                self.assertEqual(env.get_config_value("PROCESS"), "shell")
+                self.assertEqual(
+                    env.get_config_value("MISSING", "fallback"), "fallback"
+                )
+
+    def test_site_ini_invalid_credentials_file_is_not_ignored(self) -> None:
+        """Reject malformed INI files instead of silently using other credentials."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text("[honeywell\nPASSWORD=bad\n", encoding="utf-8")
+            with unittest.mock.patch.object(
+                env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+            ):
+                with self.assertRaises(ValueError):
+                    env.get_config_value("PASSWORD")
+
+    def test_generic_credentials_section_is_not_used(self) -> None:
+        """Credentials are only read from their designated integration section."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text("[credentials]\nTCC_PASSWORD = ignored\n", encoding="utf-8")
+            with (
+                unittest.mock.patch.object(
+                    env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+                ),
+                unittest.mock.patch.dict(
+                    os.environ, {"TCC_PASSWORD": "environment"}, clear=True
+                ),
+            ):
+                self.assertEqual(env.get_config_value("TCC_PASSWORD"), "environment")
 
     def test_is_interactive_environment(self):
         """
@@ -138,17 +200,21 @@ class EnvironmentTests(utc.UnitTest):
         self.assertEqual(result["value"], "default_val")
         self.assertEqual(result["source"], "default")
 
-    @unittest.mock.patch.object(env, "_read_supervisor_env_file", return_value={})
-    def test_get_env_variable_2fa_masking(
-        self, mock_env_file: unittest.mock.Mock
-    ) -> None:
+    def test_get_env_variable_2fa_masking(self) -> None:
         """
         Test that secret-like keys are properly masked in get_env_variable().
         """
         secret_variants = ["TEST_2FA", "OPENWEATHER_API_KEY", "ACCESS_TOKEN"]
         # Local configuration must not override or be deleted by this fixture.
-        with unittest.mock.patch.dict(
-            os.environ, dict.fromkeys(secret_variants, "secret_value")
+        with (
+            unittest.mock.patch.object(
+                env.site_settings,
+                "DEFAULT_SITE_SETTINGS_PATH",
+                Path(__file__).resolve().parent.parent / "site.ini.example",
+            ),
+            unittest.mock.patch.dict(
+                os.environ, dict.fromkeys(secret_variants, "secret_value")
+            ),
         ):
             for env_key in secret_variants:
                 result = env.get_env_variable(env_key)
@@ -159,7 +225,6 @@ class EnvironmentTests(utc.UnitTest):
                     env._mask_sensitive_env_value(env_key, "secret_value"),
                     "(hidden)",
                 )
-        mock_env_file.assert_called()
 
     def test_get_env_variable(self):
         """
@@ -174,187 +239,32 @@ class EnvironmentTests(utc.UnitTest):
             self.assertEqual(buff["status"], util.NO_ERROR)
             self.assertGreater(len(buff["value"]), 0)
 
-    def test_get_env_variable_from_file(self):
-        """
-        Test get_env_variable() with supervisor-env.txt file.
-        """
-        # Create temporary directory
-        test_dir = tempfile.mkdtemp()
-        original_cwd = os.getcwd()
-
-        try:
-            # Change to test directory
-            os.chdir(test_dir)
-
-            # Create supervisor-env.txt file
-            env_content = """# Test environment file
-TEST_KEY1=test_value1
-TEST_KEY2=test_value2
-# Comment line
-TEST_PASSWORD=secret123
-
-EMPTY_LINE_ABOVE=yes
-"""
-            with open("supervisor-env.txt", "w", encoding="utf-8") as f:
-                f.write(env_content)
-
-            # Test reading from file
-            result = env.get_env_variable("TEST_KEY1")
-            self.assertEqual(result["status"], util.NO_ERROR)
-            self.assertEqual(result["value"], "test_value1")
-
-            result = env.get_env_variable("TEST_KEY2")
-            self.assertEqual(result["status"], util.NO_ERROR)
-            self.assertEqual(result["value"], "test_value2")
-
-            result = env.get_env_variable("TEST_PASSWORD")
-            self.assertEqual(result["status"], util.NO_ERROR)
-            self.assertEqual(result["value"], "secret123")
-
-            # Test fallback to environment variable
-            os.environ["FALLBACK_TEST"] = "fallback_value"
-            result = env.get_env_variable("FALLBACK_TEST")
-            self.assertEqual(result["status"], util.NO_ERROR)
-            self.assertEqual(result["value"], "fallback_value")
-
-            # Test missing variable
-            result = env.get_env_variable("MISSING_VAR")
-            self.assertEqual(result["status"], util.ENVIRONMENT_ERROR)
-
-        finally:
-            # Cleanup
-            os.chdir(original_cwd)
-            if "FALLBACK_TEST" in os.environ:
-                del os.environ["FALLBACK_TEST"]
-            shutil.rmtree(test_dir, ignore_errors=True)
-
-    def test_get_env_variable_from_project_root_file(self):
-        """Load BLINK_2FA from the project root when running from src."""
-        project_root = tempfile.mkdtemp()
-        source_dir = os.path.join(project_root, "src")
-        original_cwd = os.getcwd()
-
-        try:
-            os.mkdir(source_dir)
-            with open(
-                os.path.join(project_root, "supervisor-env.txt"),
-                "w",
-                encoding="utf-8",
-            ) as env_file:
-                env_file.write("BLINK_2FA=123456\n")
-
-            os.chdir(source_dir)
-            with unittest.mock.patch.object(
-                env,
-                "__file__",
-                os.path.join(source_dir, "environment.py"),
-            ):
-                result = env.get_env_variable("BLINK_2FA")
-
-            self.assertEqual(result["status"], util.NO_ERROR)
-            self.assertEqual(result["value"], "123456")
-            self.assertEqual(result["source"], "supervisor-env.txt")
-        finally:
-            os.chdir(original_cwd)
-            shutil.rmtree(project_root, ignore_errors=True)
-
-    def test_read_supervisor_env_file_function(self):
-        """
-        Test the _read_supervisor_env_file() function directly.
-        """
-        # Create temporary directory that mimics a project root with a
-        # nested src directory. _read_supervisor_env_file() also falls back
-        # to the "project root" derived from this module's own __file__
-        # location, which would otherwise resolve to the real repository
-        # root and pick up a real (possibly populated) supervisor-env.txt
-        # file if one happens to exist there. Patching __file__ to point
-        # inside the isolated test directory ensures the fallback lookup
-        # stays within the temporary directory and the test result is not
-        # polluted by a developer's real supervisor-env.txt file.
-        project_root = tempfile.mkdtemp()
-        test_dir = os.path.join(project_root, "src")
-        os.mkdir(test_dir)
-        original_cwd = os.getcwd()
-
-        try:
-            # Change to test directory
-            os.chdir(test_dir)
-
-            with unittest.mock.patch.object(
-                env,
-                "__file__",
-                os.path.join(test_dir, "environment.py"),
-            ):
-                # Test with no file
-                result = getattr(env, "_read_supervisor_env_file")()
-                self.assertEqual(result, {})
-
-                # Test with valid file
-                env_content = """# Comment
-KEY1=value1
-KEY2=value with spaces
-# Another comment
-
-KEY3=value3
-INVALID_LINE_NO_EQUALS
-KEY4=value4=with=equals
-"""
-                with open("supervisor-env.txt", "w", encoding="utf-8") as f:
-                    f.write(env_content)
-
-                result = getattr(env, "_read_supervisor_env_file")()
-                expected = {
-                    "KEY1": "value1",
-                    "KEY2": "value with spaces",
-                    "KEY3": "value3",
-                    "KEY4": "value4=with=equals",
-                }
-                self.assertEqual(result, expected)
-
-        finally:
-            # Cleanup
-            os.chdir(original_cwd)
-            shutil.rmtree(project_root, ignore_errors=True)
-
-    def test_read_supervisor_env_file_bom(self):
-        """
-        Test that _read_supervisor_env_file() handles UTF-8 BOM correctly.
-
-        Windows Notepad and many Windows editors save UTF-8 files with a
-        Byte Order Mark (BOM: \\xef\\xbb\\xbf / \\ufeff) prepended.  When the
-        file is opened with ``encoding='utf-8'`` the BOM is not stripped,
-        causing the first key to become ``\\ufeffKEY`` instead of ``KEY`` and
-        silently producing a lookup miss.  Opening with ``encoding='utf-8-sig'``
-        strips the BOM automatically.
-        """
-        test_dir = tempfile.mkdtemp()
-        original_cwd = os.getcwd()
-
-        try:
-            os.chdir(test_dir)
-
-            # Write the file with an explicit UTF-8 BOM prefix so the test
-            # works on both Windows and Linux.
-            bom = b"\xef\xbb\xbf"
-            content = b"BLINK_USERNAME=user@example.com\nBLINK_PASSWORD=secret\n"
-            with open("supervisor-env.txt", "wb") as f:
-                f.write(bom + content)
-
-            result = getattr(env, "_read_supervisor_env_file")()
-
-            # With utf-8-sig encoding the BOM must be stripped, so the keys
-            # must match exactly.
-            self.assertIn(
-                "BLINK_USERNAME",
-                result,
-                "BLINK_USERNAME key not found; BOM may not have been stripped",
+    def test_legacy_file_is_ignored(self) -> None:
+        """A legacy file cannot override process settings or provide missing keys."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "supervisor-env.txt").write_text(
+                "TEST_PROCESS=legacy\nTEST_MISSING=legacy\n", encoding="utf-8"
             )
-            self.assertEqual(result["BLINK_USERNAME"], "user@example.com")
-            self.assertEqual(result["BLINK_PASSWORD"], "secret")
-
-        finally:
-            os.chdir(original_cwd)
-            shutil.rmtree(test_dir, ignore_errors=True)
+            previous_cwd = os.getcwd()
+            try:
+                os.chdir(directory)
+                with (
+                    unittest.mock.patch.object(
+                        env.site_settings,
+                        "DEFAULT_SITE_SETTINGS_PATH",
+                        path / "site.ini",
+                    ),
+                    unittest.mock.patch.dict(
+                        os.environ, {"TEST_PROCESS": "process"}, clear=True
+                    ),
+                ):
+                    self.assertEqual(env.get_config_value("TEST_PROCESS"), "process")
+                    self.assertEqual(
+                        env.get_config_value("TEST_MISSING", "default"), "default"
+                    )
+            finally:
+                os.chdir(previous_cwd)
 
     def test_load_all_env_variables(self):
         """

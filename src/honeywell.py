@@ -8,7 +8,6 @@ https://pypi.org/project/pyhtcc/
 # built-in imports
 import http.client
 import logging
-import os
 import pprint
 import time
 
@@ -79,13 +78,13 @@ class ThermostatClass(pyhtcc.PyHTCC, tc.ThermostatCommon):  # type: ignore[name-
             zone(str):  zone number.
             verbose(bool): debug flag.
         """
-        # TCC server auth credentials from env vars
+        # TCC server authentication credentials.
         self.TCC_UNAME_KEY = "TCC_USERNAME"
         self.TCC_PASSWORD_KEY = "TCC_PASSWORD"
-        self.tcc_uname = os.environ.get(
+        self.tcc_uname = env.get_config_value(
             self.TCC_UNAME_KEY, "<" + self.TCC_UNAME_KEY + api.KEY_MISSING_SUFFIX
         )
-        self.tcc_pwd = os.environ.get(
+        self.tcc_pwd = env.get_config_value(
             self.TCC_PASSWORD_KEY, "<" + self.TCC_PASSWORD_KEY + api.KEY_MISSING_SUFFIX
         )
 
