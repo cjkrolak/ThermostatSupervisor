@@ -15,7 +15,6 @@ from unittest.mock import patch
 from src import site_supervise
 from src import utilities as util
 
-
 ROOT = Path(__file__).resolve().parent.parent
 
 
