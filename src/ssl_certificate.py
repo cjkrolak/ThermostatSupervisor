@@ -9,6 +9,7 @@ certificates for Flask servers.
 import os
 import pathlib
 import platform
+import re
 import subprocess
 import tempfile
 import time
@@ -365,7 +366,18 @@ def download_ssl_certificate(hostname: str, port: int = 443) -> pathlib.Path:
 
     Raises:
         RuntimeError: If certificate download fails
+        ValueError: If the hostname or port is invalid
     """
+    # These values are used both as OpenSSL arguments and in a local filename.
+    if (
+        not isinstance(hostname, str)
+        or len(hostname) > 253
+        or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", hostname)
+    ):
+        raise ValueError("Invalid hostname")
+    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ValueError("Invalid port")
+
     ssl_dir = get_ssl_cert_directory()
     cert_filename = f"{hostname}_{port}.crt"
     cert_path = ssl_dir / cert_filename
