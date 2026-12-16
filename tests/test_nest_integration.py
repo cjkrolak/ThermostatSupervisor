@@ -6,6 +6,7 @@ This test requires connection to nest thermostat.
 
 # built-in imports
 import unittest
+from unittest import mock
 
 # third-party imports
 
@@ -87,6 +88,7 @@ class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest
         # network timing measurement
         self.timeout_limit = 30
         self.timing_measurements = 30
+        self.Thermostat, self.Zone = self.setup_thermostat_zone()
         self.timing_func = self.Zone.refresh_zone_info  # type: ignore[attr-defined]
 
         # temperature and humidity repeatability measurements
@@ -99,6 +101,26 @@ class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest
         self.poll_interval_sec = (
             nest_config.cache_period_sec + 0.5
         )  # delay between repeatability measurements
+
+
+class PerformanceSetupUnitTest(unittest.TestCase):
+    """Verify Nest timing is bound to the initialized zone."""
+
+    def test_timing_function_uses_initialized_zone(self) -> None:
+        """Create the timing callback only after the zone exists."""
+        case = PerformanceIntegrationTest("test_network_timing")
+        zone = mock.Mock()
+        thermostat = mock.Mock()
+        with (
+            mock.patch.object(IntegrationTest, "setUp"),
+            mock.patch.object(case, "setUpIntTest"),
+            mock.patch.object(
+                case, "setup_thermostat_zone", return_value=(thermostat, zone)
+            ),
+        ):
+            case.setUp()
+        self.assertIs(case.Zone, zone)
+        self.assertIs(case.timing_func, zone.refresh_zone_info)
 
 
 if __name__ == "__main__":

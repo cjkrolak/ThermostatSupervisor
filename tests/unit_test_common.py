@@ -722,7 +722,7 @@ class PerformanceIntegrationTest(IntegrationTest):
         )
         # type: ignore[attr-defined]
         meas_data = self.Zone.measure_thermostat_repeatability(
-            measurements, func=self.timing_func
+            measurements, func=self.timing_func, measure_response_time=True
         )
         print("network timing stats (sec)")
         ppp = pprint.PrettyPrinter(indent=4)
@@ -732,7 +732,7 @@ class PerformanceIntegrationTest(IntegrationTest):
         self.assertLessEqual(
             meas_data["max"],
             self.timeout_limit,
-            f"max value observed ({meas_data['max']}) is greater than timout"
+            f"max value observed ({meas_data['max']}) is greater than timeout"
             f" setting ({self.timeout_limit})",
         )
 
@@ -741,7 +741,7 @@ class PerformanceIntegrationTest(IntegrationTest):
             meas_data["6sigma_upper"],
             self.timeout_limit,
             f"6 sigma timing margin ({meas_data['6sigma_upper']}) is greater "
-            f"than timout setting ({self.timeout_limit})",
+            f"than timeout setting ({self.timeout_limit})",
         )
 
     def test_temperature_repeatability(self):
