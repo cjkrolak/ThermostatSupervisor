@@ -113,6 +113,7 @@ class TestCliPathSecurity(unittest.TestCase):
                     check=False,
                 )
                 self.assertNotEqual(result.returncode, 0)
+                self.assertIn("outside the allowed directory", result.stderr)
         subprocess.run(
             [sys.executable, str(script), "input.sarif", "output"],
             cwd=self.base,
