@@ -50,7 +50,7 @@ class SelectDataTableTest(unittest.TestCase):
         )
         self.enterContext(
             unittest.mock.patch.dict(
-                api.SUPPORTED_THERMOSTATS, {"blink": {"zip_code": "00000"}}
+                api.SUPPORTED_THERMOSTATS, {"blink": {"zip_code": "10001"}}
             )
         )
         self.enterContext(unittest.mock.patch.object(api, "config_modules", []))

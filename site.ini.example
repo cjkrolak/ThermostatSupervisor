@@ -1,5 +1,23 @@
 # Copy this file to site.ini and replace the example values.
-# site.ini is ignored by Git; do not commit real site metadata.
+# site.ini is ignored by Git; do not commit credentials or site metadata.
+# Migrate credentials from any old supervisor-env.txt into the sections below.
+
+[email]
+# GMAIL_USERNAME = your.email@example.com
+# GMAIL_PASSWORD = your_app_password
+
+[flask]
+# SECRET_KEY = your_flask_secret
+# FLASK_LIMITER_STORAGE_URI = memory://
+
+[weather]
+# OPENWEATHER_API_KEY = your_api_key
+
+[tests]
+ENABLE_FUNCTIONAL_INTEGRATION_TESTS = true
+ENABLE_PERFORMANCE_INTEGRATION_TESTS = false
+ENABLE_SUPERVISE_INTEGRATION_TESTS = true
+ENABLE_FLASK_INTEGRATION_TESTS = true
 
 [deployment]
 timezone = Etc/UTC
@@ -9,24 +27,33 @@ max_scheduled_heat_allowed = 74
 min_scheduled_cool_allowed = 68
 
 [blink]
-zip_code = 00000
+# BLINK_USERNAME = your_blink_username
+# BLINK_PASSWORD = your_blink_password
+# BLINK_2FA = your_current_code
+# ENABLE_BLINK_TESTS = true
+# Values may contain % and = without escaping.
+zip_code = 10001
 
 [blink.zone.0]
 zone_name = Example Camera
-zip_code = 01234
+zip_code = 02108
 
 [blink.zone.1]
 zone_name = Example Remote Camera
-zip_code = 98765
+zip_code = 90210
 
 [honeywell]
-zip_code = 00000
+# TCC_USERNAME = your_tcc_username
+# TCC_PASSWORD = your_tcc_password
+# ENABLE_HONEYWELL_TESTS = true
+zip_code = 10001
 
 [honeywell.zone.0]
 zone_name = Example Thermostat
 
 [mmm50]
-zip_code = 00000
+# ENABLE_MMM_TESTS = true
+zip_code = 10001
 
 [mmm50.zone.0]
 zone_name = Example 3M50
@@ -37,7 +64,10 @@ zone_name = Example 3M50 2
 host_name = thermostat-2.example
 
 [kumocloud]
-zip_code = 00000
+# KUMO_USERNAME = your_kumo_username
+# KUMO_PASSWORD = your_kumo_password
+# ENABLE_KUMOCLOUD_TESTS = true
+zip_code = 10001
 max_heat_setpoint = 68
 min_cool_setpoint = 70
 
@@ -51,7 +81,9 @@ zone_name = Kitchen
 zone_name = Basement
 
 [kumolocal]
-zip_code = 00000
+# KUMO_USERNAME and KUMO_PASSWORD may also be placed here.
+# ENABLE_KUMOLOCAL_TESTS = true
+zip_code = 10001
 max_heat_setpoint = 68
 min_cool_setpoint = 70
 
@@ -68,7 +100,14 @@ zone_name = Basement
 ip_address = 192.0.2.3
 
 [nest]
-zip_code = 00000
+# GCLOUD_CLIENT_ID = your_google_client_id
+# GCLOUD_CLIENT_SECRET = your_google_client_secret
+# DAC_PROJECT_ID = your_device_access_project_id
+# NEST_ACCESS_TOKEN = your_access_token
+# NEST_REFRESH_TOKEN = your_refresh_token
+# NEST_TOKEN_EXPIRES_IN = 3600
+# ENABLE_NEST_TESTS = true
+zip_code = 10001
 max_heat_setpoint = 69
 min_cool_setpoint = 70
 safety_heat_temperature = 45
@@ -87,7 +126,7 @@ zone_name = Example Nest 3
 zone_name = Example Nest 4
 
 [emulator]
-zip_code = 00000
+zip_code = 10001
 max_heat_setpoint = 66
 min_cool_setpoint = 78
 
@@ -98,6 +137,7 @@ zone_name = Example Emulator
 zone_name = Example Emulator 2
 
 [sht31]
+# ENABLE_SHT31_TESTS = true
 noip_enabled = false
 i2c_bus = 1
 i2c_address = 0x45

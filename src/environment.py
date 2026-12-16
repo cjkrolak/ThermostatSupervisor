@@ -22,13 +22,12 @@ from src import (
     mmm_config,
     nest_config,
     sht31_config,
+    site_settings,
 )
 from src import utilities as util
 
 MIN_PYTHON_MAJOR_VERSION = 3  # minimum python major version required
 MIN_PYTHON_MINOR_VERSION = 7  # minimum python minor version required
-
-SUPERVISOR_ENV_FILE_NAME = "supervisor-env.txt"
 
 # all environment variables required by code should be registered here
 env_variables = {
@@ -43,58 +42,12 @@ env_variables.update(nest_config.env_variables)
 env_variables.update(sht31_config.env_variables)
 
 
-def _read_supervisor_env_file():
-    """
-    Read environment variables from supervisor-env.txt file.
-
-    Returns:
-        dict: Dictionary of environment variables from file, empty if file
-              doesn't exist or can't be read.
-    """
-    env_dict = {}
-    try:
-        # Prefer the current directory, then the project root when launched
-        # from a subdirectory such as src.
-        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        env_file_paths = [
-            os.path.join(os.getcwd(), SUPERVISOR_ENV_FILE_NAME),
-            os.path.join(project_root, SUPERVISOR_ENV_FILE_NAME),
-        ]
-        for env_file_path in dict.fromkeys(env_file_paths):
-            if not os.path.exists(env_file_path):
-                continue
-            with open(env_file_path, "r", encoding="utf-8-sig") as f:
-                for line_num, line in enumerate(f, 1):
-                    line = line.strip()
-                    # Skip empty lines and comments
-                    if not line or line.startswith("#"):
-                        continue
-                    # Parse KEY=VALUE format
-                    if "=" in line:
-                        key, value = line.split("=", 1)
-                        env_dict[key.strip()] = value.strip()
-                    else:
-                        util.log_msg(
-                            f"Invalid format in {SUPERVISOR_ENV_FILE_NAME} line "
-                            f"{line_num}: {line}",
-                            mode=util.DEBUG_LOG,
-                        )
-            break
-    except Exception as ex:
-        util.log_msg(
-            f"Error reading {SUPERVISOR_ENV_FILE_NAME}: {str(ex)}",
-            mode=util.DEBUG_LOG,
-        )
-    return env_dict
-
-
 def get_env_variable(env_key, default=None):
     """
     Get environment variable.
 
-    First attempts to read from supervisor-env.txt file, then falls back
-    to environment variables. Results will be logged but passwords will be
-    masked off.
+    Read site.ini credentials first, followed by the process environment.
+    Sensitive values are masked in logs.
 
     inputs:
        env_key(str): env variable of interest
@@ -137,24 +90,26 @@ def get_env_variable(env_key, default=None):
     return return_buffer
 
 
+def get_config_value(key: str, default: str = "") -> str:
+    """Return a configured value without logging when it is absent."""
+    try:
+        return _get_env_value_and_source(key)[0]
+    except KeyError:
+        return default
+
+
 def _get_env_value_and_source(env_key):
     """Return environment value and source for the provided key."""
     # unit test key is not required to be in env var list
     if env_key == sht31_config.UNIT_TEST_ENV_KEY:
         return get_local_ip(), "unit_test"
 
-    # First try to get from supervisor-env.txt file
-    file_env_vars = _read_supervisor_env_file()
-    # Handle None return from mocked function
-    if file_env_vars is None:
-        file_env_vars = {}
-    if env_key in file_env_vars:
-        util.log_msg(
-            f"Environment variable '{env_key}' loaded from "
-            f"{SUPERVISOR_ENV_FILE_NAME}",
-            mode=util.DEBUG_LOG,
-        )
-        return file_env_vars[env_key], SUPERVISOR_ENV_FILE_NAME
+    config_path = site_settings.DEFAULT_SITE_SETTINGS_PATH
+    if config_path.exists():
+        parser = site_settings._read_ini(config_path)
+        for section in site_settings.CREDENTIAL_SECTIONS.get(env_key.upper(), ()):
+            if parser.has_option(section, env_key):
+                return parser.get(section, env_key, raw=True), "site.ini"
 
     # Fall back to system environment variables
     return os.environ[env_key], "environment_variable"
