@@ -22,6 +22,45 @@ from src import utilities as util
 from tests import unit_test_common as utc
 
 
+class PerformanceTimingTest(unittest.TestCase):
+    """Verify the shared performance test evaluates response times."""
+
+    def setUp(self) -> None:
+        """Create a hardware-free performance test fixture."""
+        self.Zone = unittest.mock.Mock()
+        self.Zone.thermostat_type = "test"
+        self.Zone.zone_name = "test"
+        self.Thermostat = unittest.mock.Mock()
+        self.setup_thermostat_zone = unittest.mock.Mock(
+            return_value=(self.Thermostat, self.Zone)
+        )
+        self.timing_measurements = 30
+        self.timing_func = unittest.mock.Mock(return_value=87.25)
+        self.timeout_limit = 1
+
+    def test_timing_uses_elapsed_time(self) -> None:
+        """A high sensor value must not be interpreted as a long response."""
+        self.Zone.measure_thermostat_repeatability.return_value = {
+            "max": 0.1,
+            "6sigma_upper": 0.2,
+        }
+        utc.PerformanceIntegrationTest.test_network_timing(self)
+        self.Zone.measure_thermostat_repeatability.assert_called_once_with(
+            30, func=self.timing_func, measure_response_time=True
+        )
+
+    def test_slow_response_fails(self) -> None:
+        """Genuinely slow calls and poor timing margin still fail."""
+        for stats in (
+            {"max": 1.1, "6sigma_upper": 0.9},
+            {"max": 0.9, "6sigma_upper": 1.1},
+        ):
+            with self.subTest(stats=stats):
+                self.Zone.measure_thermostat_repeatability.return_value = stats
+                with self.assertRaises(AssertionError):
+                    utc.PerformanceIntegrationTest.test_network_timing(self)
+
+
 class SelectDataTableTest(unittest.TestCase):
     """Test zone table output without hardware or external API calls."""
 
