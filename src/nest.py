@@ -66,10 +66,10 @@ class ThermostatClass(tc.ThermostatCommon):
         self.refresh_token = None
         self.cache_period = nest_config.cache_period_sec
 
-        # get credentials from env vars
-        self.client_id = os.environ.get("GCLOUD_CLIENT_ID")
-        self.client_secret = os.environ.get("GCLOUD_CLIENT_SECRET")
-        self.project_id = os.environ.get("DAC_PROJECT_ID")
+        # Get credentials from site configuration or the environment.
+        self.client_id = env.get_config_value("GCLOUD_CLIENT_ID")
+        self.client_secret = env.get_config_value("GCLOUD_CLIENT_SECRET")
+        self.project_id = env.get_config_value("DAC_PROJECT_ID")
         self.credentials_from_env = (
             self.client_id and self.client_secret and self.project_id
         )
@@ -123,11 +123,10 @@ class ThermostatClass(tc.ThermostatCommon):
 
     def _create_token_cache_from_env_if_needed(self):
         """
-        Create token cache file from environment variables if it doesn't exist
-        and all required token environment variables are present.
+        Create the token cache from configured tokens if it does not exist.
 
         This allows automation of initial authorization by pre-seeding
-        the token cache from environment variables, eliminating the need
+        the token cache from configured tokens, eliminating the need
         for manual URL authorization prompts.
         """
         # Check if token cache file already exists
@@ -139,10 +138,10 @@ class ThermostatClass(tc.ThermostatCommon):
                 )
             return
 
-        # Get token data from environment variables
-        access_token = os.environ.get("NEST_ACCESS_TOKEN")
-        refresh_token = os.environ.get("NEST_REFRESH_TOKEN")
-        expires_in = os.environ.get("NEST_TOKEN_EXPIRES_IN")
+        # Get token data from the site configuration or environment.
+        access_token = env.get_config_value("NEST_ACCESS_TOKEN")
+        refresh_token = env.get_config_value("NEST_REFRESH_TOKEN")
+        expires_in = env.get_config_value("NEST_TOKEN_EXPIRES_IN")
 
         # Check if all required token environment variables are present
         if not (access_token and refresh_token):

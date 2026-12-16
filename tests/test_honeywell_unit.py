@@ -10,6 +10,7 @@ import logging
 import time
 import types
 import unittest
+from pathlib import Path
 from unittest import mock
 
 # third-party imports
@@ -23,6 +24,10 @@ from src import utilities as util
 from tests import unit_test_common as utc
 
 
+@mock.patch(
+    "src.site_settings.DEFAULT_SITE_SETTINGS_PATH",
+    Path(__file__).resolve().parent.parent / "site.ini.example",
+)
 class Test(utc.UnitTest):
     """Test functions in honeywell.py."""
 

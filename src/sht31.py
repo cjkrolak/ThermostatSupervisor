@@ -196,8 +196,8 @@ class ThermostatClass(tc.ThermostatCommon):
             error_msg = (
                 f"FATAL ERROR: Environment variable '{env_key}' is "
                 f"empty or missing. Server IP address cannot be blank. "
-                f"Please set '{env_key}' in supervisor-env.txt or as an "
-                f"environment variable."
+                f"Configure this address in site.ini under the matching "
+                f"[sht31.zone.<number>] section."
             )
             util.log_msg(
                 error_msg,

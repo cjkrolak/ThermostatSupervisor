@@ -112,6 +112,21 @@ Both workflows support the same environment variables for integration tests:
 Site-specific device names and network settings are provided through the
 untracked `site.ini` file, not environment variables.
 
+### Configure integration test suites
+
+The `[tests]` section of `site.ini` controls the general integration suites:
+
+| Setting | Default |
+| --- | --- |
+| `ENABLE_FUNCTIONAL_INTEGRATION_TESTS` | `true` |
+| `ENABLE_PERFORMANCE_INTEGRATION_TESTS` | `false` |
+| `ENABLE_SUPERVISE_INTEGRATION_TESTS` | `true` |
+| `ENABLE_FLASK_INTEGRATION_TESTS` | `true` |
+
+These settings are read when the tests are imported. Values in `site.ini`
+take precedence over environment variables; absent values use the defaults
+above. Physical endpoint tests still require their separate opt-ins below.
+
 ### Opt in to physical endpoint tests
 
 The regular unit tests and emulator integration tests run without physical
@@ -140,10 +155,9 @@ Configure each endpoint before enabling its tests:
   two-factor authentication is enabled.
 - Nest requires the credential and token variables listed above.
 
-For local runs, add the `ENABLE_*_TESTS` setting to the project-root
-`supervisor-env.txt`, or export it as an environment variable. Honeywell,
-KumoCloud, Kumo Local, and Nest read credentials and tokens from the process
-environment, not from `supervisor-env.txt`.
+For local runs, add each `ENABLE_*_TESTS` setting and credentials to its
+matching integration section in `site.ini` (for example, `[honeywell]`), or
+export them as environment variables.
 
 For example, run `export ENABLE_HONEYWELL_TESTS=true`,
 `export TCC_USERNAME=your_tcc_username`, and
@@ -155,10 +169,9 @@ Then run the matching integration module, for example:
 python -m unittest tests.test_honeywell_integration -v
 ```
 
-`supervisor-env.txt.example` lists the available endpoint settings and
-configuration keys. The environment file takes precedence over shell
-environment variables, so remove or update a local setting if it overrides a
-value supplied by CI.
+`site.ini.example` lists configuration keys. The INI file takes precedence
+over shell environment variables, so remove or update local settings if they
+override values supplied by CI.
 
 For GitHub Actions, create a repository **variable** for each endpoint you
 want to test and set its value to `true`. These are separate from the

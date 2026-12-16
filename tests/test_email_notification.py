@@ -6,7 +6,9 @@ Unit tes module for email_notification.py.
 # built-in imports
 import os
 import smtplib
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 # third-party imports
@@ -130,12 +132,13 @@ class Test(utc.UnitTest):
                 # Temporarily disable unit_test_mode to test environment error
                 # conditions
                 with mock.patch.object(util, "unit_test_mode", False):
-                    # Mock both os.environ and supervisor-env.txt file reading
-                    # to ensure the test doesn't get credentials from the file
-                    with mock.patch.dict(
+                    # Isolate both process and site credentials.
+                    with tempfile.TemporaryDirectory() as directory, mock.patch.dict(
                         os.environ, modified_environ, clear=True
-                    ), mock.patch(
-                        "src.environment._read_supervisor_env_file", return_value={}
+                    ), mock.patch.object(
+                        env.site_settings,
+                        "DEFAULT_SITE_SETTINGS_PATH",
+                        Path(directory) / "site.ini",
                     ):
                         return_status, return_status_msg = eml.send_email_alert(
                             to_address=to_address,

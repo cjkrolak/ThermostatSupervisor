@@ -30,9 +30,9 @@ from src import thermostat_common as tc
 from src import utilities as util
 
 
-def physical_tests_enabled(variable: str) -> bool:
-    """Enable physical tests only for explicit truthy configuration values."""
-    value = env.get_env_variable(variable, default="false")["value"]
+def integration_tests_enabled(variable: str, default: str = "false") -> bool:
+    """Read an integration test flag, using its default when absent."""
+    value = env.get_env_variable(variable, default=default)["value"]
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
@@ -46,18 +46,26 @@ NEST_INTEGRATION_TESTS_DISABLED = "Nest integration tests are disabled"
 
 
 # enable modes
-ENABLE_FUNCTIONAL_INTEGRATION_TESTS = True  # enable func int tests
-ENABLE_PERFORMANCE_INTEGRATION_TESTS = False  # enable performance int tests
-ENABLE_SUPERVISE_INTEGRATION_TESTS = True  # enable supervise int tests
-ENABLE_FLASK_INTEGRATION_TESTS = True  # enable flask int tests
-ENABLE_HONEYWELL_TESTS = physical_tests_enabled("ENABLE_HONEYWELL_TESTS")
-ENABLE_KUMOLOCAL_TESTS = physical_tests_enabled("ENABLE_KUMOLOCAL_TESTS")
-ENABLE_KUMOCLOUD_TESTS = physical_tests_enabled("ENABLE_KUMOCLOUD_TESTS")
-ENABLE_MMM_TESTS = physical_tests_enabled("ENABLE_MMM_TESTS")
+ENABLE_FUNCTIONAL_INTEGRATION_TESTS = integration_tests_enabled(
+    "ENABLE_FUNCTIONAL_INTEGRATION_TESTS", "true"
+)
+ENABLE_PERFORMANCE_INTEGRATION_TESTS = integration_tests_enabled(
+    "ENABLE_PERFORMANCE_INTEGRATION_TESTS"
+)
+ENABLE_SUPERVISE_INTEGRATION_TESTS = integration_tests_enabled(
+    "ENABLE_SUPERVISE_INTEGRATION_TESTS", "true"
+)
+ENABLE_FLASK_INTEGRATION_TESTS = integration_tests_enabled(
+    "ENABLE_FLASK_INTEGRATION_TESTS", "true"
+)
+ENABLE_HONEYWELL_TESTS = integration_tests_enabled("ENABLE_HONEYWELL_TESTS")
+ENABLE_KUMOLOCAL_TESTS = integration_tests_enabled("ENABLE_KUMOLOCAL_TESTS")
+ENABLE_KUMOCLOUD_TESTS = integration_tests_enabled("ENABLE_KUMOCLOUD_TESTS")
+ENABLE_MMM_TESTS = integration_tests_enabled("ENABLE_MMM_TESTS")
 ENABLE_SHT31_UNIT_TESTS = True  # unit tests use mocks, no hardware required
-ENABLE_SHT31_TESTS = physical_tests_enabled("ENABLE_SHT31_TESTS")
-ENABLE_BLINK_TESTS = physical_tests_enabled("ENABLE_BLINK_TESTS")
-ENABLE_NEST_TESTS = physical_tests_enabled("ENABLE_NEST_TESTS")
+ENABLE_SHT31_TESTS = integration_tests_enabled("ENABLE_SHT31_TESTS")
+ENABLE_BLINK_TESTS = integration_tests_enabled("ENABLE_BLINK_TESTS")
+ENABLE_NEST_TESTS = integration_tests_enabled("ENABLE_NEST_TESTS")
 
 # generic argv list for unit testing
 unit_test_emulator = emulator_config.argv

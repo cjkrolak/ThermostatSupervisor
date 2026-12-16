@@ -49,18 +49,35 @@ class TestWeatherIntegration(utc.UnitTest):
         zip_code = emulator_config.supported_configs.get("zip_code")
         self.assertIsNotNone(zip_code)
         self.assertIsInstance(zip_code, str)
-        self.assertEqual(zip_code, "00000")
+        self.assertEqual(zip_code, "10001")
 
     def test_blink_zone_zip_codes(self):
         """Verify Blink zones use the requested location-specific zip codes."""
-        self.assertEqual(blink_config.metadata[0]["zip_code"], "01234")
-        self.assertEqual(blink_config.metadata[1]["zip_code"], "98765")
+        self.assertEqual(blink_config.metadata[0]["zip_code"], "02108")
+        self.assertEqual(blink_config.metadata[1]["zip_code"], "90210")
+
+    def test_example_zip_in_weather_request(self) -> None:
+        """Forward the configured example ZIP to a mocked weather service."""
+        response = MagicMock()
+        response.json.return_value = {
+            "main": {"temp": 70, "humidity": 40},
+            "weather": [{"description": "sunny"}],
+        }
+        with (
+            patch.object(weather, "get_weather_api_key", return_value="test-key"),
+            patch("src.weather.requests.get", return_value=response) as request,
+        ):
+            result = tc._get_outdoor_weather_data("emulator", [0], True)
+
+        self.assertEqual(result["10001"]["outdoor_temp"], 70.0)
+        self.assertEqual(request.call_args.kwargs["params"]["zip"], "10001,US")
+        request.assert_called_once()
 
     def test_zone_weather_uses_zone_zip_and_global_fallback(self):
         """Use zone overrides while retaining defaults for other thermostat types."""
-        self.assertEqual(tc._get_zone_zip_code("blink", 1), "98765")
-        self.assertEqual(tc._get_zone_zip_code("blink", 0), "01234")
-        self.assertEqual(tc._get_zone_zip_code("emulator", 0), "00000")
+        self.assertEqual(tc._get_zone_zip_code("blink", 1), "90210")
+        self.assertEqual(tc._get_zone_zip_code("blink", 0), "02108")
+        self.assertEqual(tc._get_zone_zip_code("emulator", 0), "10001")
 
         zone_objects = []
         for zone in (0, 1):
@@ -96,13 +113,13 @@ class TestWeatherIntegration(utc.UnitTest):
 
         self.assertEqual(
             [call.args[0] for call in mock_get_weather.call_args_list],
-            ["01234", "98765"],
+            ["02108", "90210"],
         )
         output = "\n".join(call.args[0] for call in mock_print.call_args_list)
         self.assertIn("0    | zone 0 | 70.0 °F", output)
-        self.assertIn("outdoor(01234): 68.5°F", output)
+        self.assertIn("outdoor(02108): 68.5°F", output)
         self.assertIn("1    | zone 1 | 70.0 °F", output)
-        self.assertIn("outdoor(98765): 68.5°F", output)
+        self.assertIn("outdoor(90210): 68.5°F", output)
 
     @patch("src.weather.get_outdoor_weather")
     @patch("src.weather.get_weather_api_key")
@@ -129,11 +146,11 @@ class TestWeatherIntegration(utc.UnitTest):
         # Check that our modified configs have zip codes
         emulator_config_api = api.SUPPORTED_THERMOSTATS.get("emulator", {})
         self.assertIn("zip_code", emulator_config_api)
-        self.assertEqual(emulator_config_api["zip_code"], "00000")
+        self.assertEqual(emulator_config_api["zip_code"], "10001")
 
         honeywell_config_api = api.SUPPORTED_THERMOSTATS.get("honeywell", {})
         self.assertIn("zip_code", honeywell_config_api)
-        self.assertEqual(honeywell_config_api["zip_code"], "00000")
+        self.assertEqual(honeywell_config_api["zip_code"], "10001")
 
 
 if __name__ == "__main__":

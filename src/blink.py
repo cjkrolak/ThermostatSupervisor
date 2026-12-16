@@ -179,11 +179,8 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         Note: BLINK_2FA is optional and is not validated here; it is
         consumed directly by the async auth flow when present.
 
-        Common causes of a missing/blank value on Windows:
-        - The ``supervisor-env.txt`` file was saved with a UTF-8 BOM by
-          Notepad or another editor; the BOM prefix corrupts the first key
-          name so the lookup silently returns the sentinel default.
-        - The environment variable is not set in the shell or the file.
+        Common causes include a missing environment variable or an incorrectly
+        encoded ``site.ini`` file.
 
         raises:
             ValueError: with a specific message identifying which credential
@@ -199,12 +196,12 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             issues.append(
                 f"BLINK_USERNAME is blank or empty. "
                 f"Check that {self.BL_UNAME_KEY} is set in "
-                f"supervisor-env.txt or as an environment variable."
+                f"site.ini [blink] or as an environment variable."
             )
         elif self.bl_uname == uname_sentinel:
             issues.append(
                 f"BLINK_USERNAME is missing. "
-                f"Set {self.BL_UNAME_KEY} in supervisor-env.txt "
+                f"Set {self.BL_UNAME_KEY} in site.ini [blink] "
                 f"or as an environment variable."
             )
 
@@ -213,12 +210,12 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             issues.append(
                 f"BLINK_PASSWORD is blank or empty. "
                 f"Check that {self.BL_PASSWORD_KEY} is set in "
-                f"supervisor-env.txt or as an environment variable."
+                f"site.ini [blink] or as an environment variable."
             )
         elif self.bl_pwd == pwd_sentinel:
             issues.append(
                 f"BLINK_PASSWORD is missing. "
-                f"Set {self.BL_PASSWORD_KEY} in supervisor-env.txt "
+                f"Set {self.BL_PASSWORD_KEY} in site.ini [blink] "
                 f"or as an environment variable."
             )
 
@@ -227,7 +224,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             raise ValueError(
                 f"[Blink zone {self.zone_number}] Credential validation "
                 f"failed — authentication cannot proceed. {details} "
-                f"Tip: if supervisor-env.txt was saved on Windows, "
+                f"Tip: if site.ini was saved on Windows, "
                 f"ensure the file is encoded as UTF-8 WITHOUT BOM "
                 f"(in Notepad, choose 'Save As' and select 'UTF-8' "
                 f"instead of 'UTF-8 with BOM')."
@@ -246,8 +243,8 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         value = twofa_result.get("value", "")
 
         # Create source message
-        if source == "supervisor-env.txt":
-            source_msg = "using stored 2FA from supervisor-env.txt"
+        if source == "site.ini":
+            source_msg = "using stored 2FA from site.ini"
         elif source == "environment_variable":
             source_msg = "using stored 2FA from environment variable"
         elif source == "default":
@@ -427,7 +424,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
                 f"token refresh, likely due to an invalid or expired 2FA code. "
                 f"2FA codes from authenticator apps expire after 30-60 seconds. "
                 f"Please update your {self.BL_2FA_KEY} environment variable or "
-                f"supervisor-env.txt file with a fresh code from your "
+                f"site.ini [blink] with a fresh code from your "
                 f"authenticator app and restart the application. "
                 f"Error: {error_str}"
             )
@@ -495,7 +492,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         token is absent or has expired.
 
         The cache file intentionally does **not** store username or
-        password — those are already held in ``supervisor-env.txt``.
+        password — those are already held in ``site.ini`` or the environment.
 
         returns:
             (dict): Cached token data (may be empty if no valid cache).
@@ -533,7 +530,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         path instead of re-running the full PKCE web flow.
 
         Username and password are **not** saved — they are already stored
-        in ``supervisor-env.txt`` and are merged back when creating
+        in ``site.ini`` or the environment and are merged back when creating
         ``Auth`` for each run.
 
         Silently skips saving if ``self.blink`` or ``self.blink.auth`` is
@@ -725,7 +722,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             "  2. Sign into the official Blink mobile app to verify "
             "your account is accessible.",
             f"  3. When the lockout expires, update {self.BL_2FA_KEY} "
-            f"in supervisor-env.txt with a fresh 2FA code sent by Blink.",
+            f"in site.ini [blink] with a fresh 2FA code sent by Blink.",
             f"  4. Delete {TOKEN_CACHE_FILE} (if present) to force a "
             f"clean login on the next run.",
         ]
@@ -801,7 +798,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
                 f"{self.zone_number}. [{error_type}] {error_detail}."
                 f"{extra_hint}"
                 f"Recommended actions: "
-                f"(1) Ensure your credentials in supervisor-env.txt "
+                f"(1) Ensure your credentials in site.ini [blink] "
                 f"are correct (username, password). "
                 f"(2) Update {self.BL_2FA_KEY} with a fresh 2FA code "
                 f"received from Blink. "
@@ -839,7 +836,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             raise ValueError(
                 "2FA verification failed for password grant. "
                 "The stored 2FA code may be expired or incorrect. "
-                f"Please update {self.BL_2FA_KEY} in supervisor-env.txt "
+                f"Please update {self.BL_2FA_KEY} in site.ini [blink] "
                 "with a fresh code and restart the application."
             )
         finally:
@@ -1245,7 +1242,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
                 f"be expired or incorrect. 2FA codes from authenticator apps "
                 f"expire after 30-60 seconds. Please update your "
                 f"{self.BL_2FA_KEY} environment variable or "
-                f"supervisor-env.txt file with a fresh code from your "
+                f"site.ini [blink] with a fresh code from your "
                 f"authenticator app and restart the application. "
                 f"Error: {error_str}"
             )
@@ -1266,7 +1263,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             f"ERROR: Blink 2FA required but could not be completed for zone "
             f"{self.zone_number} ({auth_type} mode). Please ensure "
             f"{self.BL_2FA_KEY} is set in your environment or "
-            f"supervisor-env.txt with a valid, current 2FA code. "
+            f"site.ini [blink] with a valid, current 2FA code. "
             f"Error: {error_str}"
         )
 

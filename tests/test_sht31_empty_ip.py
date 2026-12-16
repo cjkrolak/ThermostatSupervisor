@@ -14,7 +14,6 @@ from unittest.mock import Mock, patch
 # third-party imports
 
 # local imports
-from src import environment as env
 from src import sht31
 from src import utilities as util
 from tests import unit_test_common as utc
@@ -45,12 +44,9 @@ class TestSHT31EmptyIP(utc.UnitTest):
                 try:
                     os.chdir(temp_dir)
 
-                    # Create supervisor-env.txt with empty value
-                    with open("supervisor-env.txt", "w") as f:
-                        f.write("SHT31_REMOTE_IP_ADDRESS_1=\n")
-
-                    tstat = sht31.ThermostatClass(1, verbose=False)
-                    self.assertEqual(tstat.ip_address, "192.0.2.3")
+                    with patch.dict(os.environ, {"SHT31_REMOTE_IP_ADDRESS_1": ""}):
+                        tstat = sht31.ThermostatClass(1, verbose=False)
+                        self.assertEqual(tstat.ip_address, "192.0.2.3")
                 finally:
                     # Change back to original directory before cleanup
                     os.chdir(self.original_cwd)
@@ -67,12 +63,9 @@ class TestSHT31EmptyIP(utc.UnitTest):
                 try:
                     os.chdir(temp_dir)
 
-                    # Create supervisor-env.txt with empty value
-                    with open("supervisor-env.txt", "w") as f:
-                        f.write("SHT31_REMOTE_IP_ADDRESS_1=\n")
-
                     # This should NOT fail in unit test mode
-                    tstat = sht31.ThermostatClass(1, verbose=False)
+                    with patch.dict(os.environ, {"SHT31_REMOTE_IP_ADDRESS_1": ""}):
+                        tstat = sht31.ThermostatClass(1, verbose=False)
 
                     # Verify the IP address fallback works
                     self.assertEqual(tstat.ip_address, "192.0.2.3")
@@ -95,18 +88,18 @@ class TestSHT31EmptyIP(utc.UnitTest):
             try:
                 os.chdir(temp_dir)
 
-                # Create a conflicting legacy value; site.ini remains authoritative.
-                with open("supervisor-env.txt", "w") as f:
-                    f.write("SHT31_REMOTE_IP_ADDRESS_1=192.168.1.100\n")
-
                 # Test in non-unit test mode
-                with patch.object(util, "unit_test_mode", False):
+                with patch.object(util, "unit_test_mode", False), patch.dict(
+                    os.environ, {"SHT31_REMOTE_IP_ADDRESS_1": "192.168.1.100"}
+                ):
                     tstat = sht31.ThermostatClass(1, verbose=False)
                     self.assertEqual(tstat.ip_address, "192.0.2.3")
                     self.assertIn("http://192.0.2.3:5000", tstat.url)
 
                 # Test in unit test mode
-                with patch.object(util, "unit_test_mode", True):
+                with patch.object(util, "unit_test_mode", True), patch.dict(
+                    os.environ, {"SHT31_REMOTE_IP_ADDRESS_1": "192.168.1.100"}
+                ):
                     tstat = sht31.ThermostatClass(1, verbose=False)
                     self.assertEqual(tstat.ip_address, "192.0.2.3")
                     self.assertIn("http://192.0.2.3:5000", tstat.url)
@@ -134,11 +127,7 @@ class TestSHT31EmptyIP(utc.UnitTest):
                 try:
                     os.chdir(temp_dir)
 
-                    # Keep the project-root fallback inside the empty fixture.
-                    with patch.object(
-                        env, "__file__", os.path.join(temp_dir, "src", "environment.py")
-                    ):
-                        tstat = sht31.ThermostatClass(1, verbose=False)
+                    tstat = sht31.ThermostatClass(1, verbose=False)
 
                     self.assertEqual(tstat.ip_address, "192.0.2.3")
                 finally:

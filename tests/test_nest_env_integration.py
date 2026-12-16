@@ -11,6 +11,7 @@ import json
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 # third-party imports
@@ -21,6 +22,10 @@ from src import utilities as util
 from tests import unit_test_common as utc
 
 
+@patch(
+    "src.site_settings.DEFAULT_SITE_SETTINGS_PATH",
+    Path(__file__).resolve().parent.parent / "site.ini.example",
+)
 class TestNestEnvIntegration(utc.UnitTest):
     """Integration test for nest environment variable automation."""
 
@@ -100,6 +105,33 @@ class TestNestEnvIntegration(utc.UnitTest):
 
             # Verify no cache file was created
             self.assertFalse(os.path.exists(self.cache_file_path))
+
+    def test_ini_tokens_create_cache(self) -> None:
+        """Seed the Nest token cache from the shared site INI."""
+        path = Path(self.temp_dir) / "site.ini"
+        path.write_text(
+            "[nest]\nNEST_ACCESS_TOKEN = access%token\n"
+            "NEST_REFRESH_TOKEN = refresh=token\nNEST_TOKEN_EXPIRES_IN = 60\n",
+            encoding="utf-8",
+        )
+        try:
+            with (
+                patch.object(
+                    nest.env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+                ),
+                patch.dict(os.environ, {}, clear=True),
+            ):
+                thermostat = nest.ThermostatClass.__new__(nest.ThermostatClass)
+                thermostat.access_token_cache_file = self.cache_file_path
+                thermostat.verbose = False
+                thermostat._create_token_cache_from_env_if_needed()
+                with open(self.cache_file_path, encoding="utf-8") as cache:
+                    token_data = json.load(cache)
+                self.assertEqual(token_data["access_token"], "access%token")
+                self.assertEqual(token_data["refresh_token"], "refresh=token")
+                self.assertEqual(token_data["expires_in"], 60)
+        finally:
+            path.unlink()
 
 
 if __name__ == "__main__":
