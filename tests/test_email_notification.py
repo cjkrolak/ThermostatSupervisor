@@ -174,7 +174,9 @@ class Test(utc.UnitTest):
                         env.site_settings,
                         "DEFAULT_SITE_SETTINGS_PATH",
                         Path(directory) / "site.ini",
-                    ), mock.patch.object(util, "log_msg") as mock_log:
+                    ), mock.patch.object(
+                        util, "log_msg"
+                    ) as mock_log:
                         return_status, return_status_msg = eml.send_email_alert(
                             to_address=to_address,
                             subject=f"test email alert with "
