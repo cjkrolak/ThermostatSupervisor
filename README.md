@@ -79,6 +79,9 @@ Gmail credentials go in `[email]`, Honeywell credentials in `[honeywell]`,
 Kumo credentials in `[kumocloud]` or `[kumolocal]`, Blink credentials in
 `[blink]`, and Nest credentials in `[nest]`. Environment variables remain
 supported as a fallback.<br/>
+The legacy `supervisor-env.txt` file is no longer read. When upgrading, manually
+move its credentials into the matching sections in `site.ini` (or configure
+them as process environment variables).
 * All configurations require the GMAIL keys in `[email]`:
   * 'GMAIL_USERNAME': email account to send notifications from (source) and to (destination)
   * 'GMAIL_PASSWORD': password for GMAIL_USERNAME

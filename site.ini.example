@@ -1,5 +1,6 @@
 # Copy this file to site.ini and replace the example values.
 # site.ini is ignored by Git; do not commit credentials or site metadata.
+# Migrate credentials from any old supervisor-env.txt into the sections below.
 
 [email]
 # GMAIL_USERNAME = your.email@example.com

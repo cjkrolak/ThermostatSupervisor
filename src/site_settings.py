@@ -102,7 +102,15 @@ def _read_ini(path: Path) -> configparser.ConfigParser:
     try:
         with path.open(encoding="utf-8") as settings_file:
             parser.read_file(settings_file, source=str(path))
-    except (OSError, UnicodeError, configparser.Error) as exc:
+    except configparser.Error as exc:
+        line_number = getattr(exc, "lineno", None)
+        if line_number is None and getattr(exc, "errors", None):
+            line_number = exc.errors[0][0]
+        location = f" at line {line_number}" if line_number is not None else ""
+        raise ValueError(
+            f"{path}: cannot parse site settings{location}"
+        ) from None
+    except (OSError, UnicodeError) as exc:
         raise ValueError(f"{path}: cannot read site settings: {exc}") from exc
     if parser.defaults():
         raise ValueError(f"{path}: [DEFAULT] values are not supported")

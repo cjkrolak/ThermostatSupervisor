@@ -63,6 +63,18 @@ class TestSiteSettings(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, message):
                 load_settings("nest", path)
 
+    def test_parser_error_redacts_malformed_password_value(self) -> None:
+        """Do not expose a malformed password line in parser errors or tracebacks."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            secret = "password-value-that-must-not-leak"
+            path.write_text(f"[honeywell]\nTCC_PASSWORD {secret}\n", encoding="utf-8")
+            with self.assertRaises(ValueError) as raised:
+                site_settings._read_ini(path)
+            self.assertIn("line 2", str(raised.exception))
+            self.assertNotIn(secret, str(raised.exception))
+            self.assertTrue(raised.exception.__suppress_context__)
+
     def test_zone_requirements_and_unknown_keys(self) -> None:
         """Require device-specific network settings and reject unknown keys."""
         with self.assertRaisesRegex(ValueError, "requires key 'ip_address'"):
