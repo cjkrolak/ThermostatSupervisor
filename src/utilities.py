@@ -12,6 +12,7 @@ import socket
 import sys
 import time
 import traceback
+from pathlib import Path
 
 # third-party imports
 # third-party libraries
@@ -66,6 +67,14 @@ MIN_WIFI_DBM = -70.0  # min viable WIFI signal strength
 # set unit test IP address, same as client
 unit_test_mode = False  # in unit test mode
 log_stdout_to_stderr = False  # in flask server mode
+
+
+def safe_cli_path(path: str) -> str:
+    """Resolve a CLI path and require it to remain in the working directory."""
+    resolved = Path(path).resolve()
+    if not resolved.is_relative_to(Path.cwd().resolve()):
+        raise ValueError(f"path {path!r} is outside the allowed directory")
+    return str(resolved)
 
 
 def get_function_name(stack_value=1):
@@ -1160,7 +1169,7 @@ class UserInputs:
         """
         input_file = input_file.strip()  # strip any whitespace
         config = configparser.ConfigParser()
-        result = config.read(os.path.join(os.getcwd(), input_file))
+        result = config.read(safe_cli_path(input_file))
         if not result:
             raise FileNotFoundError(f"file '{input_file}' was not found")
         sections = config.sections()

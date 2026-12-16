@@ -57,6 +57,23 @@ name = "Thermostatsupervisor"
 __version__ = "1.0.12"
 '''
 
+    def test_main_accepts_local_version_file(self) -> None:
+        """A local CLI version file is still passed to the update operation."""
+        with (
+            patch.object(
+                sys, "argv", ["version_increment.py", "--init-file", "src/__init__.py"]
+            ),
+            patch.object(
+                version_increment, "get_version_from_file", return_value="1.0.0"
+            ),
+            patch.object(
+                version_increment, "get_main_branch_version", return_value="1.0.0"
+            ),
+            patch.object(version_increment, "update_version_in_file") as update,
+        ):
+            version_increment.main()
+        update.assert_called_once_with("src/__init__.py", "1.0.1")
+
     def test_get_version_from_file_success(self):
         """Test successful version extraction from file."""
         with patch("builtins.open", mock_open(read_data=self.sample_init_content)):

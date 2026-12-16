@@ -96,6 +96,7 @@ class TestSplitSarifByCategory(utc.UnitTest):
                 patch.dict(
                     os.environ, {"GITHUB_OUTPUT": str(output_path)}, clear=False
                 ),
+                patch("os.getcwd", return_value=temp_dir),
                 redirect_stdout(stdout_buffer),
             ):
                 split_sarif_by_category.main()

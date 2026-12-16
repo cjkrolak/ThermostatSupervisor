@@ -54,6 +54,8 @@ python -m src.site_supervise --help
 - `--display-zones`: Display all zones and exit (no supervision)
 - `--display-temps`: Display current temperatures and exit (no supervision)
 
+Configuration paths must resolve within the current working directory.
+
 **Interrupting Supervision:**
 
 You can gracefully exit site supervision at any time by pressing `CTRL-C`. This will:
