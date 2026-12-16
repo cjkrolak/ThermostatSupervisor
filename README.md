@@ -137,6 +137,8 @@ runtime parameters can be specified to override defaults either via single dash 
 command line usage (unnamed):  "*python -m src.supervise \<thermostat type\> \<zone\> \<poll time\> \<connection time\> \<tolerance\> \<target mode\> \<measurements\>*".<br/>
 command line usage (named):  "*python -m src.supervise -t \<thermostat type\> -z \<zone\> -p \<poll time\> -c \<connection time\> -d \<tolerance\> -m \<target mode\> -n \<measurements\>*"
 
+The `-f` input file must resolve within the current working directory.
+
 ## Site-specific device configuration
 
 Copy `site.ini.example` to `site.ini` and replace its example credentials, zone names,

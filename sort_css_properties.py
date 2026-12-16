@@ -155,7 +155,9 @@ def main():
         sys.exit(1)
 
     for file_path in sys.argv[1:]:
-        path = Path(file_path)
+        path = Path(file_path).resolve()
+        if not path.is_relative_to(Path.cwd().resolve()):
+            raise ValueError(f"path {file_path!r} is outside the allowed directory")
         if not path.exists():
             print(f"Error: File {file_path} not found")
             continue

@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 from typing import Tuple
 
 # third-party imports
@@ -224,6 +225,11 @@ def main():
     )
 
     args = parser.parse_args()
+
+    init_path = Path(args.init_file).resolve()
+    if not init_path.is_relative_to(Path.cwd().resolve()):
+        parser.error(f"path {args.init_file!r} is outside the allowed directory")
+    args.init_file = os.path.relpath(init_path)
 
     # Ensure we're in a git repository
     if not os.path.exists(".git"):
