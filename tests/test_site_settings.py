@@ -67,12 +67,14 @@ class TestSiteSettings(unittest.TestCase):
         """Do not expose a malformed password line in parser errors or tracebacks."""
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "site.ini"
-            secret = "password-value-that-must-not-leak"
-            path.write_text(f"[honeywell]\nTCC_PASSWORD {secret}\n", encoding="utf-8")
+            marker = "invalid-line-marker"
+            path.write_text(
+                f"[honeywell]\nTCC_PASSWORD {marker}\n", encoding="utf-8"
+            )
             with self.assertRaises(ValueError) as raised:
                 site_settings._read_ini(path)
             self.assertIn("line 2", str(raised.exception))
-            self.assertNotIn(secret, str(raised.exception))
+            self.assertNotIn(marker, str(raised.exception))
             self.assertTrue(raised.exception.__suppress_context__)
 
     def test_zone_requirements_and_unknown_keys(self) -> None:
