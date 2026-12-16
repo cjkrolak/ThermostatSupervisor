@@ -233,6 +233,47 @@ MQswCQYDVQQGEwJBVTETMBEGA1UECAwKU29tZS1TdGF0ZTEhMB8GA1UECgwYSW50
             self.assertIn(ssl_certificate.PEM_END_CERTIFICATE_MARKER, content)
 
     @patch("src.ssl_certificate.subprocess.run")
+    def test_download_ssl_certificate_rejects_unsafe_inputs(self, mock_subprocess):
+        """Reject option-like, path-like, malformed, and nonnumeric inputs."""
+        invalid_servers = [
+            ("-exec", 443),
+            ("../outside", 443),
+            ("host/name", 443),
+            ("host\\name", 443),
+            ("host\n", 443),
+            ("host name", 443),
+            ("", 443),
+            ("a" * 254, 443),
+            (None, 443),
+            ("example.com", "-exec"),
+            ("example.com", 0),
+            ("example.com", 65536),
+            ("example.com", True),
+        ]
+        with patch("src.ssl_certificate.get_ssl_cert_directory") as get_directory:
+            for hostname, port in invalid_servers:
+                with self.subTest(hostname=hostname, port=port):
+                    with self.assertRaises(ValueError):
+                        ssl_certificate.download_ssl_certificate(hostname, port)
+            get_directory.assert_not_called()
+        mock_subprocess.assert_not_called()
+
+    @patch("src.ssl_certificate.subprocess.run")
+    def test_download_ssl_certificate_valid_server_arguments(self, mock_subprocess):
+        """Keep valid DNS and IPv4 hosts and port boundaries as single arguments."""
+        mock_subprocess.return_value.returncode = 0
+        mock_subprocess.return_value.stdout = (
+            "-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----"
+        )
+        for hostname, port in [("my-host.example.com", 1), ("127.0.0.1", 65535)]:
+            with self.subTest(hostname=hostname, port=port):
+                path = ssl_certificate.download_ssl_certificate(hostname, port)
+                self.assertEqual(path.name, f"{hostname}_{port}.crt")
+                command = mock_subprocess.call_args.args[0]
+                self.assertEqual(command[3], f"{hostname}:{port}")
+                self.assertEqual(command[5], hostname)
+
+    @patch("src.ssl_certificate.subprocess.run")
     def test_download_ssl_certificate_failure(self, mock_subprocess):
         """Test SSL certificate download failure handling."""
         # Mock failed openssl command
