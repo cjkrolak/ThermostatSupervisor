@@ -55,9 +55,11 @@ class Test(utc.UnitTest):
 
         # send message with no inputs, UTIL.NO_ERROR expected
         body = "this is a test of the email notification alert."
-        return_status, return_status_msg = eml.send_email_alert(
-            subject="test email alert (no inputs)", body=body
-        )
+        with mock.patch("smtplib.SMTP_SSL") as mock_smtp:
+            return_status, return_status_msg = eml.send_email_alert(
+                subject="test email alert (no inputs)", body=body
+            )
+        mock_smtp.assert_not_called()
 
         fail_msg = (
             f"send email with defaults failed for status code: "
@@ -72,10 +74,22 @@ class Test(utc.UnitTest):
         )
         # Mock SMTP_SSL to raise an OSError for bad port
         with mock.patch("smtplib.SMTP_SSL", side_effect=OSError("Connection refused")):
-            with mock.patch.object(util, "unit_test_mode", False):
+            with mock.patch.object(util, "unit_test_mode", False), mock.patch.object(
+                util, "log_msg"
+            ) as mock_log:
                 return_status, return_status_msg = eml.send_email_alert(
-                    server_port=13, subject="test email alert (bad port)", body=body
+                    to_address="test@example.invalid",
+                    from_address="test@example.invalid",
+                    from_password="testpass",
+                    server_port=13,
+                    subject="test email alert (bad port)",
+                    body=body,
                 )
+        mock_log.assert_any_call(
+            "exception during smtp connection: Connection refused",
+            mode=util.BOTH_LOG,
+            func_name=1,
+        )
         fail_msg = (
             f"send email with bad server port failed for status code: "
             f"{return_status}: {return_status_msg}"
@@ -94,10 +108,31 @@ class Test(utc.UnitTest):
             535, "Authentication failed"
         )
         with mock.patch("smtplib.SMTP_SSL", return_value=mock_server):
-            with mock.patch.object(util, "unit_test_mode", False):
+            with mock.patch.object(util, "unit_test_mode", False), mock.patch.object(
+                util, "log_msg"
+            ) as mock_log:
                 return_status, return_status_msg = eml.send_email_alert(
-                    subject="test email alert (bad auth)", body=body
+                    to_address="test@example.invalid",
+                    from_address="test@example.invalid",
+                    from_password="testpass",
+                    subject="test email alert (bad auth)",
+                    body=body,
                 )
+        self.assertTrue(
+            any(
+                "SMTPAuthenticationError" in call.args[0]
+                and call.kwargs == {"mode": util.BOTH_LOG, "func_name": 1}
+                for call in mock_log.call_args_list
+            )
+        )
+        mock_log.assert_any_call(
+            "exception during email account authorization for "
+            "account test@example.invalid: (535, 'Authentication failed')",
+            mode=util.BOTH_LOG,
+            func_name=1,
+        )
+        mock_server.login.assert_called_once_with("test@example.invalid", "testpass")
+        mock_server.close.assert_called_once()
 
         fail_msg = (
             f"send email with bad from address failed for status "
@@ -105,18 +140,18 @@ class Test(utc.UnitTest):
         )
         self.assertEqual(return_status, util.AUTHORIZATION_ERROR, fail_msg)
 
+    @mock.patch.dict(
+        os.environ, {"GMAIL_USERNAME": "test@gmail.com", "GMAIL_PASSWORD": "testpass"}
+    )
     def test_send_email_alert_no_env_key(self):
         """Test send_email_alerts() functionality without email address."""
-
-        # cache valid to_address
-        to_address_valid = env.get_env_variable("GMAIL_USERNAME")
 
         # send message with no inputs, UTIL.NO_ERROR expected
         for name_to_omit in ["GMAIL_USERNAME", "GMAIL_PASSWORD"]:
             # to and from address currently share the same env key so add
             # runs with a valid to_address to confirm branch coverage of
             # a missing from address.
-            for to_address in [None, to_address_valid]:
+            for to_address in [None, "recipient@example.invalid"]:
                 valid_msg = ["valid", "invalid"][bool(to_address is None)]
                 print(
                     f"testing send_email_alert() with env key "
@@ -139,13 +174,20 @@ class Test(utc.UnitTest):
                         env.site_settings,
                         "DEFAULT_SITE_SETTINGS_PATH",
                         Path(directory) / "site.ini",
-                    ):
+                    ), mock.patch.object(
+                        util, "log_msg"
+                    ) as mock_log:
                         return_status, return_status_msg = eml.send_email_alert(
                             to_address=to_address,
                             subject=f"test email alert with "
                             f"env key {name_to_omit} missing",
                             body=body,
                         )
+                    mock_log.assert_any_call(
+                        f"FATAL ERROR: required environment variable "
+                        f"'{name_to_omit}' is missing.",
+                        mode=util.STDOUT_LOG + util.DATA_LOG,
+                    )
 
                     fail_msg = (
                         f"send email with no email env key failed for "
@@ -195,11 +237,23 @@ class Test(utc.UnitTest):
                     f"type {str(exception)}."
                 )
                 # Disable unit test mode to test SMTP exceptions
-                with mock.patch.object(util, "unit_test_mode", False):
+                with mock.patch.object(
+                    util, "unit_test_mode", False
+                ), mock.patch.object(util, "log_msg") as mock_log:
                     return_status, return_status_msg = eml.send_email_alert(
+                        to_address="test@example.invalid",
+                        from_address="test@example.invalid",
+                        from_password="testpass",
                         subject=f"test email alert (mocked {str(exception)} exception)",
                         body=body,
                     )
+                self.assertTrue(
+                    any(
+                        "exception during mail send:" in call.args[0]
+                        for call in mock_log.call_args_list
+                    )
+                )
+                mock_server.close.assert_called_once()
                 fail_msg = (
                     f"send email with mocked SMTP exception returned "
                     f"status code: {return_status}: "
