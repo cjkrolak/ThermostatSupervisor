@@ -68,9 +68,7 @@ class TestSiteSettings(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "site.ini"
             marker = "invalid-line-marker"
-            path.write_text(
-                f"[honeywell]\nTCC_PASSWORD {marker}\n", encoding="utf-8"
-            )
+            path.write_text(f"[honeywell]\nTCC_PASSWORD {marker}\n", encoding="utf-8")
             with self.assertRaises(ValueError) as raised:
                 site_settings._read_ini(path)
             self.assertIn("line 2", str(raised.exception))
