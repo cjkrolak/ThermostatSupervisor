@@ -8,7 +8,6 @@ supervision with concurrent monitoring of multiple thermostats.
 # built-ins
 # built-in imports
 import argparse
-import os
 import sys
 
 # third-party imports
@@ -136,8 +135,7 @@ def load_site_config_from_file(config_path):
     """
     import json
 
-    # Resolve to an absolute, normalized path to prevent path traversal.
-    safe_path = os.path.realpath(os.path.abspath(config_path))
+    safe_path = util.safe_cli_path(config_path)
 
     try:
         with open(safe_path, "r", encoding="utf-8") as f:

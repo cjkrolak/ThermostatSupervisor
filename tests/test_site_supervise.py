@@ -144,7 +144,9 @@ class TestLoadSiteConfigFromFile(utc.UnitTest):
     def test_load_valid_config(self):
         """Verify loading a valid JSON configuration file."""
         # Create a temporary JSON config file
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".json", delete=False, dir=os.getcwd()
+        ) as f:
             test_config = {
                 "site_name": "test_site",
                 "thermostats": [
@@ -169,13 +171,15 @@ class TestLoadSiteConfigFromFile(utc.UnitTest):
     def test_load_missing_config_file(self):
         """Verify error handling for missing configuration file."""
         with self.assertRaises(SystemExit) as cm:
-            ss.load_site_config_from_file("/nonexistent/path/config.json")
+            ss.load_site_config_from_file("nonexistent/path/config.json")
         self.assertEqual(cm.exception.code, 1)
 
     def test_load_invalid_json_config(self):
         """Verify error handling for invalid JSON configuration."""
         # Create a temporary file with invalid JSON
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".json", delete=False, dir=os.getcwd()
+        ) as f:
             f.write("{ invalid json content }")
             temp_file = f.name
 
@@ -188,7 +192,9 @@ class TestLoadSiteConfigFromFile(utc.UnitTest):
 
     def test_load_empty_json_file(self):
         """Verify loading an empty JSON object."""
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".json", delete=False, dir=os.getcwd()
+        ) as f:
             json.dump({}, f)
             temp_file = f.name
 
@@ -240,7 +246,9 @@ class TestSiteSupervisor(utc.UnitTest):
     def test_site_supervisor_with_custom_config_file(self):
         """Verify site_supervisor with custom config file."""
         # Create a temporary config file
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".json", delete=False, dir=os.getcwd()
+        ) as f:
             test_config = {
                 "site_name": "test_site",
                 "thermostats": [
@@ -309,7 +317,9 @@ class TestSiteSupervisor(utc.UnitTest):
     def test_site_supervisor_with_errors(self):
         """Verify site_supervisor handles errors in results."""
         # Create a config with an invalid thermostat type that will error
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".json", delete=False, dir=os.getcwd()
+        ) as f:
             test_config = {
                 "site_name": "test_site",
                 "thermostats": [
@@ -421,7 +431,9 @@ class TestExecSiteSupervise(utc.UnitTest):
     def test_exec_site_supervise_with_config_file(self):
         """Verify exec_site_supervise with config file."""
         # Create a temporary config file
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".json", delete=False, dir=os.getcwd()
+        ) as f:
             test_config = {
                 "site_name": "test_site",
                 "thermostats": [
