@@ -19,6 +19,9 @@ on:
         type: string
 permissions:
   issues: write
+concurrency:
+  group: sync-sonarqube-issues
+  cancel-in-progress: false
 jobs:
   sync:
     runs-on: ubuntu-latest
