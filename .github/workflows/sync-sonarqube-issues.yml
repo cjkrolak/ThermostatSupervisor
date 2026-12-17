@@ -80,7 +80,13 @@ jobs:
               if grep -qF "sonar-issue-key:$key" "$existing_file"; then
                 continue
               fi
-              severity=$(echo "$issue" | jq -r '([.impacts[]?.severity] | first) // .severity // "UNKNOWN"')
+              severity=$(echo "$issue" | jq -r '
+                ([.impacts[]?.severity]
+                 | sort_by(
+                     {"INFO":0,"LOW":1,"MEDIUM":2,"HIGH":3,"BLOCKER":4}[.]
+                   )
+                 | last) // .severity // "UNKNOWN"
+              ')
               message=$(echo "$issue" | jq -r '.message')
               rule=$(echo "$issue" | jq -r '.rule')
               file=$(echo "$issue" | jq -r '.component | sub("^[^:]+:"; "")')
