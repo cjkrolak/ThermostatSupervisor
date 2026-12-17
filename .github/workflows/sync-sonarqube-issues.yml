@@ -92,9 +92,14 @@ jobs:
               file=$(echo "$issue" | jq -r '.component | sub("^[^:]+:"; "")')
               line=$(echo "$issue" | jq -r '.line // .textRange.startLine // "N/A"')
               title="[$severity] $message"
-              body=$(printf 'Rule: `%s`\nFile: `%s` (line %s)\nBranch: `%s`\n\nSonarQube Cloud: %s/project/issues?id=%s&branch=%s&open=%s\n\n<!-- sonar-issue-key:%s -->\n' \
-                "$rule" "$file" "$line" "$BRANCH" \
-                "$SONAR_HOST_URL" "$PROJECT_KEY" "$BRANCH" "$key" "$key")
+              issue_url="$SONAR_HOST_URL/project/issues?id=$PROJECT_KEY"
+              issue_url="$issue_url&branch=$BRANCH&open=$key"
+              body=$(printf '%s\n%s\n%s\n\n%s\n\n<!-- sonar-issue-key:%s -->\n' \
+                "Rule: \`$rule\`" \
+                "File: \`$file\` (line $line)" \
+                "Branch: \`$BRANCH\`" \
+                "SonarQube Cloud: $issue_url" \
+                "$key")
               gh issue create \
                 --repo "$GH_REPO" \
                 --title "$title" \
