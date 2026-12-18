@@ -9,7 +9,7 @@ import pprint
 import sys
 import time
 import traceback
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
 # third-party imports
 from aiohttp import ClientSession, TraceConfig
@@ -1532,8 +1532,8 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         inputs:
             zone(int, str): zone number, defaults to this thermostat's zone.
         returns:
-            (dict): signal values keyed by tc.SIGNAL_KEYS, None if a value
-                    is not available.
+            (dict): signal values keyed by blink_config.SIGNAL_KEYS, None if
+                    a value is not available.
         """
         if zone is None:
             zone = self.zone_number
@@ -1543,12 +1543,12 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         attributes = camera.attributes if camera is not None else {}
 
         attribute_fallbacks = {
-            tc.SIGNAL_LFR: blink_config.API_SYNC_SIGNAL_STRENGTH,
-            tc.SIGNAL_TEMP: blink_config.API_TEMPF_RAW,
-            tc.SIGNAL_BATTERY: blink_config.API_BATTERY_LEVEL,
+            blink_config.SIGNAL_LFR: blink_config.API_SYNC_SIGNAL_STRENGTH,
+            blink_config.SIGNAL_TEMP: blink_config.API_TEMPF_RAW,
+            blink_config.SIGNAL_BATTERY: blink_config.API_BATTERY_LEVEL,
         }
         signals = {}
-        for key in tc.SIGNAL_KEYS:
+        for key in blink_config.SIGNAL_KEYS:
             value = homescreen_signals.get(key)
             if value is None and key in attribute_fallbacks:
                 value = attributes.get(attribute_fallbacks[key])
@@ -1584,6 +1584,54 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             None, prints result to screen
         """
         self.exec_print_all_thermostat_metadata(self.get_all_metadata, [zone])
+
+
+def _is_signal_value(value: Any) -> bool:
+    """Return True if value is a reported (numeric, non-bool) signal value."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _format_signal_level(value: Any, max_level: int) -> str:
+    """Return a signal level as 'value/max', or 'N/A' if not reported."""
+    if not _is_signal_value(value):
+        return "N/A"
+    return f"{value:g}/{max_level}"
+
+
+def _format_signal_battery(value: Any) -> str:
+    """Return the battery health level with its meaning, e.g. '3/3 (ok)'."""
+    if not _is_signal_value(value):
+        return "N/A"
+    label = blink_config.SIGNAL_BATTERY_DISPLAY.get(value, "unknown")
+    return f"{_format_signal_level(value, blink_config.SIGNAL_BATTERY_MAX)} ({label})"
+
+
+def format_signals_display(signals: Optional[dict]) -> str:
+    """
+    Return string to display for camera signal data.
+
+    Values that are not reported are shown as 'N/A' so that one missing
+    value does not hide the rest of the signal data.
+
+    inputs:
+        signals(dict, None): signal data keyed by blink_config.SIGNAL_KEYS,
+                             see ThermostatClass.get_signals().
+    returns:
+        (str): e.g. 'LFR 5/5, Wi-Fi 4/5, temp 41 °F, battery 3/3 (ok)',
+               'N/A' if no signal data is available.
+    """
+    if not signals or not any(
+        _is_signal_value(signals.get(key)) for key in blink_config.SIGNAL_KEYS
+    ):
+        return "N/A"
+
+    temp = signals.get(blink_config.SIGNAL_TEMP)
+    temp_display = f"{temp:g} {tc.DEGREE_SIGN}F" if _is_signal_value(temp) else "N/A"
+    max_strength = blink_config.SIGNAL_STRENGTH_MAX
+    lfr = _format_signal_level(signals.get(blink_config.SIGNAL_LFR), max_strength)
+    wifi = _format_signal_level(signals.get(blink_config.SIGNAL_WIFI), max_strength)
+    battery = _format_signal_battery(signals.get(blink_config.SIGNAL_BATTERY))
+    return f"LFR {lfr}, Wi-Fi {wifi}, temp {temp_display}, battery {battery}"
 
 
 class ThermostatZone(tc.ThermostatCommonZone):
@@ -1818,10 +1866,22 @@ class ThermostatZone(tc.ThermostatCommonZone):
         inputs:
             None
         returns:
-            (dict): signal values keyed by tc.SIGNAL_KEYS, None if a value
-                    is not available.
+            (dict): signal values keyed by blink_config.SIGNAL_KEYS, None if
+                    a value is not available.
         """
         return self.Thermostat.get_signals(zone=self.zone_number)
+
+    def get_signals_display(self) -> str:
+        """
+        Return the camera signal data to display in the zone summary.
+
+        inputs:
+            None
+        returns:
+            (str): e.g. 'LFR 5/5, Wi-Fi 4/5, temp 41 °F, battery 3/3 (ok)',
+                   'N/A' if no signal data is available.
+        """
+        return format_signals_display(self.get_signals())
 
     def refresh_zone_info(self, force_refresh=False) -> None:
         """
