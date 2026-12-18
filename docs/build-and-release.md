@@ -42,6 +42,11 @@ flake8 --config=setup.cfg .
 yamllint --config-file .yamllint .github/
 ```
 
+The YAML lint and formatter workflows use
+[shared workflows](https://github.com/cjkrolak/shared_workflows/blob/develop/docs/yaml-quality-checks.md).
+The formatter passes the optional `THERMOSTATSUPERVISOR_PR` secret as its
+write-back token; without it, formatting is checked but not committed.
+
 ### 2. Unit and Integration Tests
 ```bash
 # Run comprehensive test suite with coverage
