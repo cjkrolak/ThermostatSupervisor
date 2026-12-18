@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 
 # third-party imports
+import yaml
 
 # local imports
 from src import utilities as util
@@ -63,6 +64,40 @@ class TestYamlLintWorkflow(utc.UnitTest):
         self.assertTrue(
             self.yaml_formatter_workflow.exists(),
             "yaml-formatter workflow file should exist",
+        )
+
+    def test_shared_yamllint_workflow_call(self) -> None:
+        """The push lint job calls the shared workflow with local configuration."""
+        workflow = yaml.load(
+            self.yamllint_workflow.read_text(encoding="utf-8"),
+            Loader=yaml.BaseLoader,
+        )
+        self.assertEqual(workflow["on"], ["push"])
+        self.assertEqual(
+            workflow["jobs"]["yamllint"]["uses"],
+            "cjkrolak/shared_workflows/.github/workflows/yamllint.yml@develop",
+        )
+
+    def test_shared_yaml_formatter_workflow_call(self) -> None:
+        """The formatter preserves its triggers and passes the optional token."""
+        workflow = yaml.load(
+            self.yaml_formatter_workflow.read_text(encoding="utf-8"),
+            Loader=yaml.BaseLoader,
+        )
+        self.assertEqual(
+            workflow["on"]["push"]["branches"],
+            ["develop", "feature/*", "bugfix/*", "hotfix/*"],
+        )
+        self.assertEqual(workflow["on"]["pull_request"]["branches"], ["develop"])
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        job = workflow["jobs"]["formatter_name"]
+        self.assertEqual(
+            job["uses"],
+            "cjkrolak/shared_workflows/.github/workflows/yaml-formatter.yml@develop",
+        )
+        self.assertEqual(
+            job["secrets"],
+            {"yaml_formatter_token": "${{ secrets.THERMOSTATSUPERVISOR_PR }}"},
         )
 
     def test_yamllint_config_is_valid(self):
