@@ -73,6 +73,7 @@ class TestYamlLintWorkflow(utc.UnitTest):
             Loader=yaml.BaseLoader,
         )
         self.assertEqual(workflow["on"], ["push"])
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
         self.assertEqual(
             workflow["jobs"]["yamllint"]["uses"],
             "cjkrolak/shared_workflows/.github/workflows/yamllint.yml@develop",
