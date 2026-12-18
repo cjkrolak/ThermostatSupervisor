@@ -897,6 +897,20 @@ class ThermostatCommonZone:
         """Return the battery status."""
         return util.BOGUS_BOOL  # placeholder
 
+    def get_signals_display(self) -> str:  # noqa R0201
+        """
+        Return the device signal data to display.
+
+        Thermostat types that report signal data (e.g. blink cameras)
+        override this method.
+
+        inputs:
+            None
+        returns:
+            (str): signal data to display, 'N/A' if not supported.
+        """
+        return "N/A"  # not supported by default
+
     def refresh_zone_info(self, force_refresh=False) -> None:
         """
         Refresh zone info.
@@ -1733,6 +1747,7 @@ def print_select_data_from_all_zones(
     display_wifi: bool = True,
     display_battery: bool = True,
     display_outdoor_weather: bool = True,
+    display_signals: bool = False,
 ) -> Tuple[Optional[ThermostatCommon], Optional[ThermostatCommonZone]]:
     """
     Print an aligned table with each zone followed by its selected data.
@@ -1745,6 +1760,8 @@ def print_select_data_from_all_zones(
         display_wifi(bool): display wifi status
         display_battery(bool): display battery status
         display_outdoor_weather(bool): display outdoor weather data
+        display_signals(bool): display device signal data (e.g. blink
+                               camera signals), shown after battery status
     returns:
         Thermostat(obj | None): Thermostat object or None if zone_lst is empty
         Zone(obj | None):  Zone object or None if zone_lst is empty
@@ -1765,6 +1782,8 @@ def print_select_data_from_all_zones(
         headers.append("Wi-Fi")
     if display_battery:
         headers.append("Battery")
+    if display_signals:
+        headers.append("Signals")
     has_weather_data = any(outdoor_weather_data.values())
     if has_weather_data:
         headers.append("Outdoor weather")
@@ -1787,7 +1806,12 @@ def print_select_data_from_all_zones(
             )
         rows.append(
             _build_zone_select_data_row(
-                zone, Zone, display_wifi, display_battery, weather_display
+                zone,
+                Zone,
+                display_wifi,
+                display_battery,
+                display_signals,
+                weather_display,
             )
         )
     _print_select_data_table(headers, rows)
@@ -1864,6 +1888,7 @@ def _build_zone_select_data_row(
     zone_obj: ThermostatCommonZone,
     display_wifi: bool,
     display_battery: bool,
+    display_signals: bool,
     weather_display: Optional[str],
 ) -> List[str]:
     """Build a table row without querying disabled optional fields."""
@@ -1880,6 +1905,9 @@ def _build_zone_select_data_row(
         battery_voltage = zone_obj.get_battery_voltage()
         battery_status = get_battery_status_display(zone_obj.get_battery_status())
         row.append(f"{battery_voltage:.2f} volts ({battery_status})")
+
+    if display_signals:
+        row.append(zone_obj.get_signals_display())
 
     if weather_display is not None:
         row.append(weather_display)
