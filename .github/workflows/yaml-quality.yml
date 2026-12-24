@@ -1,8 +1,6 @@
 ---
 name: YAML quality
 on:
-  push:
-    paths: ['**/*.yml', '**/*.yaml']
   pull_request:
     branches: [develop]
     paths: ['**/*.yml', '**/*.yaml']
@@ -16,9 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: >-
-            ${{ github.event_name == 'pull_request' &&
-                github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Detect YAML changes
@@ -26,12 +22,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [[ "$EVENT_NAME" != "pull_request" ]]; then
-            echo "yaml=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           files=$(git diff --name-only --no-renames --diff-filter=AM \
             "$BASE_SHA...$HEAD_SHA" -- '*.yml' '*.yaml')
           if [ -n "$files" ]; then
@@ -62,13 +53,7 @@ jobs:
       - uses: ./shared-workflows/actions/yamllint
   yamlfix:
     needs: changes
-    if: >-
-      needs.changes.outputs.yaml == 'true' &&
-      (github.event_name == 'pull_request' ||
-       github.ref_name == 'develop' ||
-       startsWith(github.ref_name, 'feature/') ||
-       startsWith(github.ref_name, 'bugfix/') ||
-       startsWith(github.ref_name, 'hotfix/'))
+    if: needs.changes.outputs.yaml == 'true'
     runs-on: ubuntu-latest
     concurrency:
       group: yaml-formatter-${{ github.head_ref || github.ref_name }}

@@ -81,26 +81,19 @@ class TestYamlLintWorkflow(utc.UnitTest):
                     steps[1]["uses"], f"./shared-workflows/actions/{action}"
                 )
 
-    def test_yaml_quality_workflow_preserves_triggers(self) -> None:
-        """Run quality checks for YAML changes and preserve formatter branches."""
+    def test_yaml_quality_workflow_pr_trigger(self) -> None:
+        """Run quality checks only for YAML changes in PRs into develop."""
         triggers = self.workflow["on"]
         yaml_paths = ["**/*.yml", "**/*.yaml"]
-        self.assertEqual(triggers["push"]["paths"], yaml_paths)
+        self.assertEqual(list(triggers), ["pull_request"])
         self.assertEqual(triggers["pull_request"]["branches"], ["develop"])
         self.assertEqual(triggers["pull_request"]["paths"], yaml_paths)
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
-        self.assertIn(
-            "startsWith(github.ref_name, 'feature/')",
-            self.workflow["jobs"]["yamlfix"]["if"],
-        )
-        self.assertIn(
-            "startsWith(github.ref_name, 'bugfix/')",
-            self.workflow["jobs"]["yamlfix"]["if"],
-        )
-        self.assertIn(
-            "startsWith(github.ref_name, 'hotfix/')",
-            self.workflow["jobs"]["yamlfix"]["if"],
-        )
+        for job in ("yamllint", "yamlfix"):
+            self.assertEqual(
+                self.workflow["jobs"][job]["if"],
+                "needs.changes.outputs.yaml == 'true'",
+            )
 
     def test_yaml_formatter_receives_existing_token(self) -> None:
         """Pass the existing formatter secret through the shared action input."""
@@ -114,15 +107,6 @@ class TestYamlLintWorkflow(utc.UnitTest):
         """Only added or modified YAML files enable checks on pull requests."""
         steps = self.workflow["jobs"]["changes"]["steps"]
         script = next(step["run"] for step in steps if step.get("id") == "changes")
-
-        with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / "output"
-            subprocess.run(
-                ["bash", "-e", "-c", script],
-                env=os.environ | {"EVENT_NAME": "push", "GITHUB_OUTPUT": str(output)},
-                check=True,
-            )
-            self.assertEqual(output.read_text(encoding="utf-8").strip(), "yaml=true")
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -167,7 +151,6 @@ class TestYamlLintWorkflow(utc.UnitTest):
                         cwd=root,
                         env=os.environ
                         | {
-                            "EVENT_NAME": "pull_request",
                             "BASE_SHA": base_sha,
                             "HEAD_SHA": head_sha,
                             "GITHUB_OUTPUT": str(output),
