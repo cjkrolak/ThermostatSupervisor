@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 # third-party imports
 import yaml
@@ -19,6 +20,7 @@ import yaml
 # local imports
 from src import utilities as util
 from tests import unit_test_common as utc
+from tests.test_fork_workflows import find_bash
 
 
 def _is_yamlfix_available():
@@ -26,8 +28,31 @@ def _is_yamlfix_available():
     return shutil.which("yamlfix") is not None
 
 
+class TestYamlWorkflowShellAvailability(unittest.TestCase):
+    """Verify shell-dependent workflow checks handle unavailable Bash."""
+
+    def test_shell_workflow_checks_skip_without_bash(self) -> None:
+        """Both shell-dependent checks skip when no working Bash is found."""
+        case = TestYamlLintWorkflow()
+        with patch(f"{__name__}.find_bash", return_value=None):
+            for check in (
+                case.test_detect_yaml_changes,
+                case.test_shared_action_branch_must_be_configured,
+            ):
+                with self.subTest(check=check.__name__):
+                    with self.assertRaises(unittest.SkipTest):
+                        check()
+
+
 class TestYamlLintWorkflow(utc.UnitTest):
     """Test YAML linting workflow functionality."""
+
+    def require_bash(self) -> str:
+        """Skip shell execution tests when no working Bash is available."""
+        bash = find_bash()
+        if bash is None:
+            self.skipTest("A working Bash is required to exercise workflow scripts")
+        return bash
 
     def setUp(self):
         """Set up test environment."""
@@ -105,6 +130,7 @@ class TestYamlLintWorkflow(utc.UnitTest):
 
     def test_detect_yaml_changes(self) -> None:
         """Only added or modified YAML files enable checks on pull requests."""
+        bash = self.require_bash()
         steps = self.workflow["jobs"]["changes"]["steps"]
         script = next(step["run"] for step in steps if step.get("id") == "changes")
 
@@ -144,15 +170,14 @@ class TestYamlLintWorkflow(utc.UnitTest):
                         path.write_text("value: new\n", encoding="utf-8")
                     git("add", "-A")
                     git("commit", "-qm", label)
-                    head_sha = git("rev-parse", "HEAD")
                     output = root / "output"
                     subprocess.run(
-                        ["bash", "-e", "-c", script],
+                        [bash, "-e", "-c", script],
                         cwd=root,
                         env=os.environ
                         | {
                             "BASE_SHA": base_sha,
-                            "HEAD_SHA": head_sha,
+                            "HEAD_SHA": git("rev-parse", "HEAD"),
                             "GITHUB_OUTPUT": str(output),
                         },
                         check=True,
@@ -165,6 +190,7 @@ class TestYamlLintWorkflow(utc.UnitTest):
 
     def test_shared_action_branch_must_be_configured(self) -> None:
         """Require an explicit trusted shared-action ref before running checks."""
+        bash = self.require_bash()
         steps = self.workflow["jobs"]["changes"]["steps"]
         script = next(
             step["run"]
@@ -174,7 +200,7 @@ class TestYamlLintWorkflow(utc.UnitTest):
         for branch, expected in (("", 1), ("develop", 0)):
             with self.subTest(branch=branch):
                 result = subprocess.run(
-                    ["bash", "-e", "-c", script],
+                    [bash, "-e", "-c", script],
                     env=os.environ | {"SHARED_ACTION_BRANCH": branch},
                     capture_output=True,
                     text=True,
