@@ -89,15 +89,18 @@ class TestYamlLintWorkflow(utc.UnitTest):
         self.assertEqual(triggers["pull_request"]["branches"], ["develop"])
         self.assertEqual(triggers["pull_request"]["paths"], yaml_paths)
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
-        self.assertIn("startsWith(github.ref_name, 'feature/')", self.workflow[
-            "jobs"
-        ]["yamlfix"]["if"])
-        self.assertIn("startsWith(github.ref_name, 'bugfix/')", self.workflow[
-            "jobs"
-        ]["yamlfix"]["if"])
-        self.assertIn("startsWith(github.ref_name, 'hotfix/')", self.workflow[
-            "jobs"
-        ]["yamlfix"]["if"])
+        self.assertIn(
+            "startsWith(github.ref_name, 'feature/')",
+            self.workflow["jobs"]["yamlfix"]["if"],
+        )
+        self.assertIn(
+            "startsWith(github.ref_name, 'bugfix/')",
+            self.workflow["jobs"]["yamlfix"]["if"],
+        )
+        self.assertIn(
+            "startsWith(github.ref_name, 'hotfix/')",
+            self.workflow["jobs"]["yamlfix"]["if"],
+        )
 
     def test_yaml_formatter_receives_existing_token(self) -> None:
         """Pass the existing formatter secret through the shared action input."""
@@ -116,8 +119,7 @@ class TestYamlLintWorkflow(utc.UnitTest):
             output = Path(directory) / "output"
             subprocess.run(
                 ["bash", "-e", "-c", script],
-                env=os.environ
-                | {"EVENT_NAME": "push", "GITHUB_OUTPUT": str(output)},
+                env=os.environ | {"EVENT_NAME": "push", "GITHUB_OUTPUT": str(output)},
                 check=True,
             )
             self.assertEqual(output.read_text(encoding="utf-8").strip(), "yaml=true")
