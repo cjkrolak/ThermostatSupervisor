@@ -130,11 +130,10 @@ class TestForkWorkflows(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("::error::", result.stdout)
 
-    def test_formatters_check_forks_without_writeback(self) -> None:
-        """Forks use the default token and a failing read-only format check."""
+    def test_black_checks_forks_without_writeback(self) -> None:
+        """Forks use the default token and a failing read-only Black check."""
         for filename, job, command in [
             ("black-reformatter.yml", "linter_name", "black --check"),
-            ("yaml-formatter.yml", "formatter_name", "yamlfix --check"),
         ]:
             with self.subTest(workflow=filename):
                 steps = load_steps(filename, job)

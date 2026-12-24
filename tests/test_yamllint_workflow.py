@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 
 # third-party imports
+import yaml
 
 # local imports
 from src import utilities as util
@@ -32,11 +33,12 @@ class TestYamlLintWorkflow(utc.UnitTest):
         """Set up test environment."""
         self.repo_root = Path(__file__).parent.parent
         self.yamllint_config = self.repo_root / ".yamllint"
-        self.yamllint_workflow = (
-            self.repo_root / ".github" / "workflows" / "yamllint.yml"
+        self.yaml_quality_workflow = (
+            self.repo_root / ".github" / "workflows" / "yaml-quality.yml"
         )
-        self.yaml_formatter_workflow = (
-            self.repo_root / ".github" / "workflows" / "yaml-formatter.yml"
+        self.workflow = yaml.load(
+            self.yaml_quality_workflow.read_text(encoding="utf-8"),
+            Loader=yaml.BaseLoader,
         )
         self.trigger_ado_workflow = (
             self.repo_root / ".github" / "workflows" / "trigger-ado-tests.yml"
@@ -52,18 +54,147 @@ class TestYamlLintWorkflow(utc.UnitTest):
             self.yamllint_config.exists(), "yamllint configuration file should exist"
         )
 
-    def test_yamllint_workflow_exists(self):
-        """Test that yamllint workflow file exists."""
+    def test_yaml_quality_workflow_exists(self):
+        """Test that the shared YAML quality workflow exists."""
         self.assertTrue(
-            self.yamllint_workflow.exists(), "yamllint workflow file should exist"
+            self.yaml_quality_workflow.exists(),
+            "yaml quality workflow file should exist",
         )
 
-    def test_yaml_formatter_workflow_exists(self):
-        """Test that yaml-formatter workflow file exists."""
-        self.assertTrue(
-            self.yaml_formatter_workflow.exists(),
-            "yaml-formatter workflow file should exist",
+    def test_shared_yaml_actions_use_configured_branch(self) -> None:
+        """Both jobs call the shared actions using a repository variable."""
+        for job, action in (
+            ("yamllint", "yamllint"),
+            ("yamlfix", "yaml-formatter"),
+        ):
+            with self.subTest(job=job):
+                steps = self.workflow["jobs"][job]["steps"]
+                self.assertEqual(
+                    steps[0]["with"]["repository"], "cjkrolak/shared_workflows"
+                )
+                self.assertEqual(
+                    steps[0]["with"]["ref"], "${{ vars.SHARED_ACTION_BRANCH }}"
+                )
+                self.assertEqual(steps[0]["with"]["path"], "shared-workflows")
+                self.assertEqual(steps[0]["with"]["persist-credentials"], "false")
+                self.assertEqual(
+                    steps[1]["uses"], f"./shared-workflows/actions/{action}"
+                )
+
+    def test_yaml_quality_workflow_preserves_triggers(self) -> None:
+        """Run quality checks for YAML changes and preserve formatter branches."""
+        triggers = self.workflow["on"]
+        yaml_paths = ["**/*.yml", "**/*.yaml"]
+        self.assertEqual(triggers["push"]["paths"], yaml_paths)
+        self.assertEqual(triggers["pull_request"]["branches"], ["develop"])
+        self.assertEqual(triggers["pull_request"]["paths"], yaml_paths)
+        self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+        self.assertIn("startsWith(github.ref_name, 'feature/')", self.workflow[
+            "jobs"
+        ]["yamlfix"]["if"])
+        self.assertIn("startsWith(github.ref_name, 'bugfix/')", self.workflow[
+            "jobs"
+        ]["yamlfix"]["if"])
+        self.assertIn("startsWith(github.ref_name, 'hotfix/')", self.workflow[
+            "jobs"
+        ]["yamlfix"]["if"])
+
+    def test_yaml_formatter_receives_existing_token(self) -> None:
+        """Pass the existing formatter secret through the shared action input."""
+        formatter = self.workflow["jobs"]["yamlfix"]["steps"][1]
+        self.assertEqual(
+            formatter["with"]["yaml_formatter_token"],
+            "${{ secrets.THERMOSTATSUPERVISOR_PR }}",
         )
+
+    def test_detect_yaml_changes(self) -> None:
+        """Only added or modified YAML files enable checks on pull requests."""
+        steps = self.workflow["jobs"]["changes"]["steps"]
+        script = next(step["run"] for step in steps if step.get("id") == "changes")
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            subprocess.run(
+                ["bash", "-e", "-c", script],
+                env=os.environ
+                | {"EVENT_NAME": "push", "GITHUB_OUTPUT": str(output)},
+                check=True,
+            )
+            self.assertEqual(output.read_text(encoding="utf-8").strip(), "yaml=true")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args: str) -> str:
+                return subprocess.check_output(
+                    ["git", *args], cwd=root, text=True, stderr=subprocess.PIPE
+                ).strip()
+
+            git("init", "-q")
+            git("config", "user.email", "test@example.invalid")
+            git("config", "user.name", "Test")
+            (root / "existing.yml").write_text("value: old\n", encoding="utf-8")
+            (root / "existing.txt").write_text("text\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "base")
+            base_sha = git("rev-parse", "HEAD")
+
+            cases = (
+                ("add YAML", "new.yaml", "add", "yaml=true"),
+                ("modify YAML", "existing.yml", "modify", "yaml=true"),
+                ("delete YAML", "existing.yml", "delete", "yaml=false"),
+                ("add text", "new.txt", "add", "yaml=false"),
+                ("rename to YAML", "new.yaml", "rename", "yaml=true"),
+            )
+            for label, name, operation, expected in cases:
+                with self.subTest(case=label):
+                    if operation == "delete":
+                        (root / name).unlink()
+                    elif operation == "rename":
+                        (root / "existing.txt").rename(root / name)
+                    else:
+                        path = root / name
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_text("value: new\n", encoding="utf-8")
+                    git("add", "-A")
+                    git("commit", "-qm", label)
+                    head_sha = git("rev-parse", "HEAD")
+                    output = root / "output"
+                    subprocess.run(
+                        ["bash", "-e", "-c", script],
+                        cwd=root,
+                        env=os.environ
+                        | {
+                            "EVENT_NAME": "pull_request",
+                            "BASE_SHA": base_sha,
+                            "HEAD_SHA": head_sha,
+                            "GITHUB_OUTPUT": str(output),
+                        },
+                        check=True,
+                    )
+                    self.assertEqual(
+                        output.read_text(encoding="utf-8").strip(), expected
+                    )
+                    git("reset", "--hard", base_sha)
+                    git("clean", "-fdq")
+
+    def test_shared_action_branch_must_be_configured(self) -> None:
+        """Require an explicit trusted shared-action ref before running checks."""
+        steps = self.workflow["jobs"]["changes"]["steps"]
+        script = next(
+            step["run"]
+            for step in steps
+            if step.get("name") == "Validate shared action branch"
+        )
+        for branch, expected in (("", 1), ("develop", 0)):
+            with self.subTest(branch=branch):
+                result = subprocess.run(
+                    ["bash", "-e", "-c", script],
+                    env=os.environ | {"SHARED_ACTION_BRANCH": branch},
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, expected)
 
     def test_yamllint_config_is_valid(self):
         """Test that yamllint configuration is valid YAML."""
@@ -87,8 +218,8 @@ class TestYamlLintWorkflow(utc.UnitTest):
             f"yamllint config should be valid:\n{output}",
         )
 
-    def test_yamllint_workflow_is_valid(self):
-        """Test that yamllint workflow file passes its own linting."""
+    def test_yaml_quality_workflow_is_valid(self):
+        """Test that the YAML quality workflow passes its own linting."""
         result = subprocess.run(
             [
                 "yamllint",
@@ -96,7 +227,7 @@ class TestYamlLintWorkflow(utc.UnitTest):
                 str(self.yamllint_config),
                 "--format",
                 "parsable",
-                str(self.yamllint_workflow),
+                str(self.yaml_quality_workflow),
             ],
             cwd=self.repo_root,
             capture_output=True,
@@ -106,29 +237,7 @@ class TestYamlLintWorkflow(utc.UnitTest):
         self.assertEqual(
             result.returncode,
             0,
-            f"yamllint workflow should pass linting:\n{output}",
-        )
-
-    def test_yaml_formatter_workflow_is_valid(self):
-        """Test that yaml-formatter workflow file passes its own linting."""
-        result = subprocess.run(
-            [
-                "yamllint",
-                "--config-file",
-                str(self.yamllint_config),
-                "--format",
-                "parsable",
-                str(self.yaml_formatter_workflow),
-            ],
-            cwd=self.repo_root,
-            capture_output=True,
-            text=True,
-        )
-        output = result.stdout + result.stderr
-        self.assertEqual(
-            result.returncode,
-            0,
-            f"yaml-formatter workflow should pass linting:\n{output}",
+            f"yaml quality workflow should pass linting:\n{output}",
         )
 
     def test_trigger_ado_workflow_exists(self):
