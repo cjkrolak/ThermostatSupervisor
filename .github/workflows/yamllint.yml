@@ -1,8 +1,0 @@
----
-name: YAML Lint
-on: [push]
-permissions:
-  contents: read
-jobs:
-  yamllint:
-    uses: cjkrolak/shared_workflows/.github/workflows/yamllint.yml@develop
