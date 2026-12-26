@@ -111,8 +111,7 @@ def _supervisor_command(runtime_args: List[str]) -> List[str]:
         if len(runtime_args) > len(options):
             raise ValueError("too many supervisor arguments")
         runtime_args = [
-            f"--{option[0]}={value}"
-            for option, value in zip(options, runtime_args)
+            f"--{option[0]}={value}" for option, value in zip(options, runtime_args)
         ]
     values = vars(parser.parse_args(runtime_args))
     _validate_supervisor_values(values)
