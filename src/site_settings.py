@@ -165,6 +165,41 @@ def _validate_zip(value: str, path: Path, section: str) -> None:
         )
 
 
+def _validate_sht31_host(host: str, path: Path, section: str) -> None:
+    """Validate an SHT31 host as an IP address or DNS hostname."""
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        if (
+            len(host) > 253
+            or not host
+            or any(
+                not re.fullmatch(
+                    r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?",
+                    label,
+                )
+                for label in host.removesuffix(".").split(".")
+            )
+        ):
+            raise ValueError(
+                f"{path}: [{section}] key 'host_name' is invalid"
+            ) from None
+
+
+def _validate_sht31_zone(zone: Dict[str, str], path: Path, section: str) -> None:
+    """Validate optional SHT31 host, port, and protocol values."""
+    if zone.get("host_name"):
+        _validate_sht31_host(zone["host_name"], path, section)
+    port = zone.get("port")
+    if port is not None and (
+        not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535
+    ):
+        raise ValueError(f"{path}: [{section}] key 'port' must be from 1 to 65535")
+    protocol = zone.get("protocol", "http").lower()
+    if protocol not in {"http", "https"}:
+        raise ValueError(f"{path}: [{section}] key 'protocol' must be http or https")
+
+
 def _validate_zone(alias: str, zone: Dict[str, str], path: Path, section: str) -> None:
     """Validate metadata fields required by each thermostat integration."""
     if not zone.get("zone_name"):
@@ -184,36 +219,8 @@ def _validate_zone(alias: str, zone: Dict[str, str], path: Path, section: str) -
         raise ValueError(f"{path}: [{section}] requires 'host_name' or 'ip_address'")
     if "zip_code" in zone:
         _validate_zip(zone["zip_code"], path, section)
-    if alias == "sht31" and zone.get("host_name"):
-        host = zone["host_name"]
-        try:
-            ipaddress.ip_address(host)
-        except ValueError:
-            if (
-                len(host) > 253
-                or not host
-                or any(
-                    not re.fullmatch(
-                        r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?",
-                        label,
-                    )
-                    for label in host.removesuffix(".").split(".")
-                )
-            ):
-                raise ValueError(
-                    f"{path}: [{section}] key 'host_name' is invalid"
-                ) from None
     if alias == "sht31":
-        port = zone.get("port")
-        if port is not None and (
-            not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535
-        ):
-            raise ValueError(f"{path}: [{section}] key 'port' must be from 1 to 65535")
-        protocol = zone.get("protocol", "http").lower()
-        if protocol not in {"http", "https"}:
-            raise ValueError(
-                f"{path}: [{section}] key 'protocol' must be http or https"
-            )
+        _validate_sht31_zone(zone, path, section)
 
 
 def _section_values(

@@ -93,6 +93,76 @@ class TestSiteSettings(unittest.TestCase):
                 "nest",
             )
 
+    def test_sht31_zone_endpoint_validation(self) -> None:
+        """Validate SHT31 hostnames, port boundaries, and HTTP protocols."""
+        for host in ("192.0.2.1", "2001:db8::1", "sensor.example.", "a" * 63):
+            with self.subTest(host=host):
+                zones, _, _ = self.load_text(
+                    f"[sht31]\n[sht31.zone.0]\nzone_name=Sensor\nhost_name={host}\n",
+                    "sht31",
+                )
+                self.assertEqual(zones[0]["host_name"], host)
+        for host in ("-sensor", "sensor..example", "a" * 64, "a." * 127 + "aa"):
+            with self.subTest(host=host):
+                with self.assertRaisesRegex(ValueError, r"\[sht31.zone.0\].*host_name"):
+                    self.load_text(
+                        f"[sht31]\n[sht31.zone.0]\nzone_name=Sensor\n"
+                        f"host_name={host}\n",
+                        "sht31",
+                    )
+
+        for port, protocol in (("1", "http"), ("65535", "HTTPS")):
+            with self.subTest(port=port, protocol=protocol):
+                zones, _, _ = self.load_text(
+                    "[sht31]\n[sht31.zone.0]\nzone_name=Sensor\n"
+                    f"ip_address=192.0.2.1\nport={port}\nprotocol={protocol}\n",
+                    "sht31",
+                )
+                self.assertEqual(zones[0]["port"], port)
+                self.assertEqual(zones[0]["protocol"], protocol)
+        for port in ("0", "65536", "123456", "abc", "-1"):
+            with self.subTest(port=port):
+                with self.assertRaisesRegex(ValueError, r"\[sht31.zone.0\].*'port'"):
+                    self.load_text(
+                        "[sht31]\n[sht31.zone.0]\nzone_name=Sensor\n"
+                        f"ip_address=192.0.2.1\nport={port}\n",
+                        "sht31",
+                    )
+        with self.assertRaisesRegex(ValueError, r"\[sht31.zone.0\].*'protocol'"):
+            self.load_text(
+                "[sht31]\n[sht31.zone.0]\nzone_name=Sensor\n"
+                "ip_address=192.0.2.1\nprotocol=ftp\n",
+                "sht31",
+            )
+
+    def test_zone_validation_order_and_ip_errors(self) -> None:
+        """Preserve shared validation and the order of SHT31 zone errors."""
+        for alias in ("kumolocal", "mmm50", "sht31"):
+            with self.subTest(alias=alias):
+                with self.assertRaisesRegex(ValueError, r"site.ini: \[.*\].*IP"):
+                    self.load_text(
+                        f"[{alias}]\n[{alias}.zone.0]\nzone_name=Room\n"
+                        "ip_address=bad\n",
+                        alias,
+                    )
+        zone = {
+            "zone_name": "Sensor",
+            "host_name": "-bad",
+            "zip_code": "1234",
+            "port": "0",
+            "protocol": "ftp",
+        }
+        for key in ("zip_code", "host_name", "port", "protocol"):
+            with self.subTest(key=key):
+                with self.assertRaisesRegex(ValueError, f"key '{key}'"):
+                    contents = "".join(
+                        f"{name}={value}\n" for name, value in zone.items()
+                    )
+                    self.load_text(f"[sht31]\n[sht31.zone.0]\n{contents}", "sht31")
+                del zone[key]
+                if key == "host_name":
+                    zone["ip_address"] = "192.0.2.1"
+
     def test_zip_and_duplicate_zone_validation(self) -> None:
         """Reject malformed ZIP codes and numeric duplicate zone identifiers."""
         with self.assertRaisesRegex(ValueError, "five US digits"):
