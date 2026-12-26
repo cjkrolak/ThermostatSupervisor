@@ -131,6 +131,72 @@ class TestSiteSettings(unittest.TestCase):
                 "sht31",
             )
 
+    def test_sht31_integer_ranges_and_formats(self) -> None:
+        """Accept inclusive boundaries and reject malformed or out-of-range values."""
+        ranges = (
+            ("i2c_bus", 0, 255),
+            ("i2c_address", 68, 69),
+            ("sda_pin", 0, 27),
+            ("scl_pin", 0, 27),
+            ("addr_pin", 0, 27),
+            ("alert_pin", 0, 27),
+            ("server_port", 1, 65535),
+        )
+        for key, minimum, maximum in ranges:
+            for value in (minimum, maximum):
+                with self.subTest(key=key, value=value):
+                    self.load_text(
+                        f"[sht31]\n{key}={value}\n"
+                        "[sht31.zone.0]\nzone_name=Sensor\nip_address=192.0.2.1\n",
+                        "sht31",
+                    )
+            for value in (minimum - 1, maximum + 1):
+                with self.subTest(key=key, value=value):
+                    with self.assertRaisesRegex(ValueError, f"key '{key}' must be"):
+                        self.load_text(
+                            f"[sht31]\n{key}={value}\n"
+                            "[sht31.zone.0]\nzone_name=Sensor\nip_address=192.0.2.1\n",
+                            "sht31",
+                        )
+        for value in ("0x44", "0X45"):
+            with self.subTest(value=value):
+                self.load_text(
+                    f"[sht31]\ni2c_address={value}\n"
+                    "[sht31.zone.0]\nzone_name=Sensor\nip_address=192.0.2.1\n",
+                    "sht31",
+                )
+        for key, value in (("i2c_address", "0xGG"), ("i2c_bus", "0x44")):
+            with self.subTest(key=key, value=value):
+                with self.assertRaisesRegex(ValueError, f"invalid integer for '{key}'"):
+                    self.load_text(
+                        f"[sht31]\n{key}={value}\n"
+                        "[sht31.zone.0]\nzone_name=Sensor\nip_address=192.0.2.1\n",
+                        "sht31",
+                    )
+
+    def test_sht31_validation_error_order(self) -> None:
+        """Validate No-IP first, integer settings second, and protocol last."""
+        values = {
+            "noip_enabled": "invalid",
+            "i2c_bus": "invalid",
+            "server_protocol": "invalid",
+        }
+        for key, message in (
+            ("noip_enabled", "noip_enabled must be true or false"),
+            ("i2c_bus", "invalid integer for 'i2c_bus'"),
+            ("server_protocol", "server_protocol' must be http or https"),
+        ):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, message):
+                settings = "".join(
+                    f"{name}={value}\n" for name, value in values.items()
+                )
+                self.load_text(
+                    f"[sht31]\n{settings}"
+                    "[sht31.zone.0]\nzone_name=Sensor\nip_address=192.0.2.1\n",
+                    "sht31",
+                )
+            del values[key]
+
     def test_temperature_policy_bounds_and_defaults(self) -> None:
         """Parse valid per-brand policies and reject out-of-range controls."""
         zones, _, policy = self.load_text(
