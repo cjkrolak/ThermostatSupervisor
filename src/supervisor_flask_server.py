@@ -173,8 +173,9 @@ def index():
         return Response("Invalid supervisor arguments", status=400)
 
     def run_supervise():
-        sup.argv = runtime_argv  # pass runtime overrides to supervise
-        api.uip = api.UserInputs(runtime_argv)
+        supervisor_argv = [runtime_argv[0]] + command[4:]
+        sup.argv = supervisor_argv
+        api.uip = api.UserInputs(supervisor_argv)
         thermostat_type = api.uip.get_user_inputs(
             api.uip.zone_name, api.input_flds.thermostat_type
         )
