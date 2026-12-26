@@ -105,8 +105,14 @@ class TestCliPathSecurity(unittest.TestCase):
         for path in ("nested/site.json", str(config)):
             with self.subTest(path=path):
                 result = subprocess.run(
-                    [sys.executable, "-m", "src.site_supervise",
-                     "--config", path, "--display-zones"],
+                    [
+                        sys.executable,
+                        "-m",
+                        "src.site_supervise",
+                        "--config",
+                        path,
+                        "--display-zones",
+                    ],
                     cwd=self.base,
                     env=env,
                     capture_output=True,
@@ -124,8 +130,14 @@ class TestCliPathSecurity(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 result = subprocess.run(
-                    [sys.executable, "-m", "src.site_supervise",
-                     "--config", path, "--display-zones"],
+                    [
+                        sys.executable,
+                        "-m",
+                        "src.site_supervise",
+                        "--config",
+                        path,
+                        "--display-zones",
+                    ],
                     cwd=self.base,
                     env=env,
                     capture_output=True,
