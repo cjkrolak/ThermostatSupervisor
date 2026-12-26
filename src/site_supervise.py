@@ -56,8 +56,8 @@ Examples:
         "--config",
         type=str,
         default=None,
-        help="Path to site configuration file (JSON format). If not "
-        "specified, uses default configuration.",
+        help="Path to site configuration file (JSON format), within the current "
+        "working directory. If not specified, uses default configuration.",
     )
 
     parser.add_argument(
@@ -128,10 +128,13 @@ def load_site_config_from_file(config_path):
     Load site configuration from JSON file.
 
     Args:
-        config_path (str): Path to configuration file.
+        config_path (str): Configuration path within the current working directory.
 
     Returns:
         dict: Site configuration dictionary.
+
+    Raises:
+        ValueError: If the resolved path is outside the working directory.
     """
     import json
 

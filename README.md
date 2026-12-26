@@ -168,7 +168,7 @@ Supports concurrent supervision with multi-threading, per-thermostat configurati
 See [Site Supervise Documentation](docs/SITE_SUPERVISE.md) for detailed configuration and usage information.<br/>
 Command-line options:
 * '-h' or '--help': Display help screen with all options
-* '-c' or '--config': Path to site configuration JSON file (default: uses built-in config)
+* '-c' or '--config': Path to site configuration JSON file within the current working directory (default: uses built-in config)
 * '-n' or '--measurements': Number of measurements per thermostat (overrides config)
 * '--threading': Enable multi-threading for parallel supervision (default)
 * '--no-threading': Disable multi-threading (run sequentially for debugging)
