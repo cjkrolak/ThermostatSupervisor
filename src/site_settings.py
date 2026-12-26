@@ -266,10 +266,8 @@ def _read_policy(
     return policy
 
 
-def _validate_sht31_values(values: Dict[str, str], path: Path) -> None:
-    """Check optional Raspberry Pi and SHT31 service settings."""
-    if values.get("noip_enabled", "false").lower() not in {"true", "false"}:
-        raise ValueError(f"{path}: [sht31] noip_enabled must be true or false")
+def _validate_sht31_integers(values: Dict[str, str], path: Path) -> None:
+    """Validate optional integer settings and their inclusive ranges."""
     integer_ranges = {
         "i2c_bus": (0, 255),
         "i2c_address": (0x44, 0x45),
@@ -292,6 +290,13 @@ def _validate_sht31_values(values: Dict[str, str], path: Path) -> None:
             raise ValueError(
                 f"{path}: [sht31] key '{key}' must be from {minimum} to {maximum}"
             )
+
+
+def _validate_sht31_values(values: Dict[str, str], path: Path) -> None:
+    """Check optional Raspberry Pi and SHT31 service settings."""
+    if values.get("noip_enabled", "false").lower() not in {"true", "false"}:
+        raise ValueError(f"{path}: [sht31] noip_enabled must be true or false")
+    _validate_sht31_integers(values, path)
     if values.get("server_protocol", "http").lower() not in {"http", "https"}:
         raise ValueError(f"{path}: [sht31] key 'server_protocol' must be http or https")
     if ("server_cert" in values) != ("server_key" in values):
