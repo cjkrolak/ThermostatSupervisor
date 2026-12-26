@@ -2,6 +2,7 @@
 
 # built-in imports
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -88,6 +89,52 @@ class TestCliPathSecurity(unittest.TestCase):
             check=True,
         )
         self.assertIn("background: blue; color: red", css.read_text())
+
+    def test_site_supervisor_cli_confines_config_path(self) -> None:
+        """The actual CLI accepts local configs and rejects paths outside cwd."""
+        nested = self.base / "nested"
+        nested.mkdir()
+        config = nested / "site.json"
+        config.write_text('{"site_name": "local", "thermostats": []}')
+        outside = self.outside / "site.json"
+        outside.write_text('{"site_name": "outside-marker", "thermostats": []}')
+        (self.base / "outside.json").symlink_to(outside)
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(ROOT)
+
+        for path in ("nested/site.json", str(config)):
+            with self.subTest(path=path):
+                result = subprocess.run(
+                    [sys.executable, "-m", "src.site_supervise",
+                     "--config", path, "--display-zones"],
+                    cwd=self.base,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Site: local", result.stdout)
+
+        for path in (
+            "../work-secret/site.json",
+            str(outside),
+            "escape/site.json",
+            "outside.json",
+        ):
+            with self.subTest(path=path):
+                result = subprocess.run(
+                    [sys.executable, "-m", "src.site_supervise",
+                     "--config", path, "--display-zones"],
+                    cwd=self.base,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("outside the allowed directory", result.stderr)
+                self.assertNotIn("outside-marker", result.stdout)
 
     def test_sarif_cli_confines_input_and_output(self) -> None:
         """SARIF CLI rejects escaping input and output and accepts local paths."""
