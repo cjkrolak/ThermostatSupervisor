@@ -1004,8 +1004,13 @@ class Sensors:
         with subprocess.Popen(
             cmd_lst, stdout=subprocess.PIPE, stderr=subprocess.PIPE
         ) as proc:
-            result = proc.stdout.read().decode("utf-8")  # type: ignore[union-attr]
-        return result
+            stdout, stderr = proc.communicate()
+        if proc.returncode and cmd_lst[:2] == ["sudo", "i2cdetect"]:
+            # Keep raw sudo diagnostics out of the HTTP response.
+            if b"Could not open file" in stderr and b"/dev/i2c" in stderr:
+                return "Error: could not open I2C bus"
+            return "Error: i2cdetect failed"
+        return stdout.decode("utf-8")
 
 
 class Controller(Resource):

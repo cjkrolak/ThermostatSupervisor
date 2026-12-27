@@ -522,7 +522,8 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
         """Test shell command execution."""
         with patch("subprocess.Popen") as mock_popen:
             mock_proc = MagicMock()
-            mock_proc.stdout.read.return_value = b"test\n"
+            mock_proc.communicate.return_value = (b"test\n", b"")
+            mock_proc.returncode = 0
             mock_proc.__enter__.return_value = mock_proc
             mock_popen.return_value = mock_proc
 
@@ -530,6 +531,21 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
 
             self.assertEqual(result, "test\n")
             mock_popen.assert_called_once()
+
+    def test_i2c_detect_missing_bus(self) -> None:
+        """Report an unavailable bus instead of a successful empty scan."""
+        with patch.object(sht31_fs.env, "is_windows_environment", return_value=False):
+            with patch("subprocess.Popen") as popen:
+                proc = popen.return_value.__enter__.return_value
+                proc.communicate.return_value = (
+                    b"",
+                    b"Error: Could not open file /dev/i2c-0: No such file or directory",
+                )
+                proc.returncode = 1
+                result = self.sensors.i2c_detect(0)
+
+        bus = result["i2c_detect"]["bus_0"]
+        self.assertEqual(bus["i2c_detect"]["error"], "Error: could not open I2C bus")
 
     def test_shell_cmd_error(self):
         """Test shell command execution with error."""
