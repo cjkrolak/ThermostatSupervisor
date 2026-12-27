@@ -10,6 +10,7 @@ import pprint
 import statistics
 import time
 import traceback
+from copy import deepcopy
 from typing import Any, List, Optional, Sequence, Tuple, Type, Union
 
 # third-party imports
@@ -146,6 +147,8 @@ class ThermostatCommonZone:
     tolerance_degrees_default = 2  # allowed override vs. the scheduled value.
 
     def __init__(self, *_, **__):
+        # Integrations customize these codes, including mutable lists of aliases.
+        self.system_switch_position = deepcopy(self.system_switch_position)
         self.verbose = False
         self.thermostat_type = "unknown"  # placeholder
         self.zone_number = util.BOGUS_INT  # placeholder
