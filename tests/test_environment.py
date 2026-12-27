@@ -445,6 +445,44 @@ class EnvironmentTests(utc.UnitTest):
             f"get_package_path() returned '{return_val}' which is not a .py file",
         )
 
+    def test_local_debug_path(self) -> None:
+        """Prefer the checkout to the working directory, but honor an explicit pkg."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            source = root / "Supervisor" / "src"
+            source.mkdir(parents=True)
+            # Like src/nest.py, the working directory can contain a namesake.
+            namesake = source / "debug_example.py"
+            namesake.write_text('__version__ = "0.0.0"\n', encoding="utf-8")
+            module = root / "checkout" / "debug_example" / "__init__.py"
+            module.parent.mkdir(parents=True)
+            module.write_text("from .api import __version__\n", encoding="utf-8")
+            module.with_name("api.py").write_text(
+                '__version__ = "1.0.0"\n', encoding="utf-8"
+            )
+
+            previous_cwd = os.getcwd()
+            try:
+                for cwd, pkg, expected in (
+                    (source, None, module),
+                    (root, None, module),
+                    (source, "src", namesake),
+                ):
+                    with (
+                        self.subTest(cwd=cwd, pkg=pkg),
+                        unittest.mock.patch.object(
+                            env, "__file__", str(source / "environment.py")
+                        ),
+                        unittest.mock.patch.object(sys, "path", ["", *sys.path]),
+                        unittest.mock.patch.dict(sys.modules),
+                    ):
+                        os.chdir(cwd)
+                        path = env.local_debug_path("checkout")
+                        loaded = env.dynamic_module_import("debug_example", path, pkg)
+                        self.assertEqual(Path(loaded.__file__).resolve(), expected)
+            finally:
+                os.chdir(previous_cwd)
+
     def test_dynamic_module_import_no_reimport(self):
         """
         Verify dynamic_module_import() doesn't re-import local modules.

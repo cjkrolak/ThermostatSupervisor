@@ -9,6 +9,9 @@ import platform
 import socket
 import sys
 import traceback
+from pathlib import Path
+from types import ModuleType
+from typing import Optional
 
 # third-party imports
 # third party libraries
@@ -321,6 +324,11 @@ def get_python_version(
     return (major_version, minor_version)
 
 
+def local_debug_path(repository: str) -> str:
+    """Resolve a sibling checkout relative to this project, regardless of launcher."""
+    return str(Path(__file__).resolve().parents[2] / repository)
+
+
 def _add_package_to_path(pkg, verbose=False):
     """Add package to sys.path if provided."""
     if pkg is None:
@@ -335,7 +343,9 @@ def _add_package_to_path(pkg, verbose=False):
         print(f"sys.path={sys.path}")
 
 
-def _import_from_path(name, path, verbose=False):
+def _import_from_path(
+    name: str, path: str, verbose: bool = False, *, path_index: int = 0
+) -> ModuleType:
     """Import module from specific path."""
     # check if module is already imported to avoid re-importing
     if name in sys.modules:
@@ -351,7 +361,7 @@ def _import_from_path(name, path, verbose=False):
     if verbose:
         print(f"target dir contents={os.listdir(path)}")
         print(f"adding '{path}' to system path")
-    sys.path.insert(1, path)
+    sys.path.insert(path_index, path)
     mod = importlib.import_module(name)
     if mod is None:
         raise ModuleNotFoundError(f"module '{name}' could not be found at {path}")
@@ -370,7 +380,12 @@ def _import_from_installed_packages(name, path):
     return mod
 
 
-def dynamic_module_import(name, path=None, pkg=None, verbose=False):
+def dynamic_module_import(
+    name: str,
+    path: Optional[str] = None,
+    pkg: Optional[str] = None,
+    verbose: bool = False,
+) -> ModuleType:
     """
     Find and load python module.
 
@@ -391,19 +406,17 @@ def dynamic_module_import(name, path=None, pkg=None, verbose=False):
     _add_package_to_path(pkg, verbose)
 
     try:
-        mod = _import_module_by_path(name, path, verbose)
+        if path:
+            # Only an explicit package should take precedence over the checkout.
+            mod = _import_from_path(
+                name, path, verbose, path_index=1 if pkg is not None else 0
+            )
+        else:
+            mod = _import_from_installed_packages(name, path)
         show_package_version(mod)
         return mod
     except Exception as ex:
         _handle_import_error(ex, name)
-
-
-def _import_module_by_path(name, path, verbose):
-    """Import module based on whether path is provided."""
-    if path:
-        return _import_from_path(name, path, verbose)
-    else:
-        return _import_from_installed_packages(name, path)
 
 
 def _handle_import_error(exception, module_name):
