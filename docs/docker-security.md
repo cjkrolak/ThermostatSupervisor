@@ -12,8 +12,8 @@ This document outlines the security improvements made to address CVE-2025-8194 a
 
 ### 2. SSL Certificate Handling
 - **Issue**: SSL certificate verification failures during package installation
-- **Fix**: Added ca-certificates package and --trusted-host flags for build environment
-- **Impact**: Mitigates man-in-the-middle attacks during build process
+- **Fix**: Install the ca-certificates package and keep pip's default TLS certificate verification enabled during dependency installation
+- **Impact**: Packages are verified against trusted certificate authorities, protecting the build against man-in-the-middle attacks
 
 ### 3. Build Tool Security
 - **Issue**: Build tools (gcc, python3-dev) left in final image
@@ -53,7 +53,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
 
 ## Production Recommendations
 
-1. **SSL Certificates**: Remove --trusted-host flags and ensure proper SSL certificate chain
+1. **SSL Certificates**: Keep pip's default TLS certificate verification enabled and ensure a proper certificate chain
 2. **Image Scanning**: Regular vulnerability scanning with Docker Scout
 3. **Base Image Updates**: Keep base Python image updated
 4. **Access Controls**: Implement proper container runtime security policies
@@ -66,7 +66,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
 - Minimal attack surface achieved
 
 ## CVE-2025-8194 Specific Mitigations
-- SSL certificate handling improved
+- TLS certificate verification kept enabled during package installation
 - Build-time security enhanced
 - Runtime privilege reduction implemented
 - Container hardening applied

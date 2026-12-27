@@ -29,11 +29,9 @@ RUN pip install --upgrade pip
 # list python packages before install
 RUN pip list
 
-# install dependencies 
-# CVE-2025-8194 mitigation: Temporary SSL workaround for build environment
-# Production deployments should use proper SSL certificate validation
+# install dependencies with pip's default TLS certificate verification
 COPY requirements.txt requirements.txt
-RUN pip install -r requirements.txt --trusted-host pypi.org --trusted-host pypi.python.org --trusted-host files.pythonhosted.org
+RUN pip install -r requirements.txt
 
 # remove build tools to minimize image size and attack surface
 RUN apt-get remove -y gcc libffi-dev python3-dev && apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*

@@ -45,9 +45,8 @@ RUN pip install --upgrade pip
 # Copy and install requirements
 COPY requirements.txt requirements.txt
 
-# Security: Install Python packages with proper SSL handling
-# CVE-2025-8194 mitigation: Handle SSL certificate validation properly
-RUN pip install -r requirements.txt --trusted-host pypi.org --trusted-host pypi.python.org --trusted-host files.pythonhosted.org
+# Security: Install Python packages with pip's default TLS verification
+RUN pip install -r requirements.txt
 
 # Security: Remove build tools to minimize attack surface
 RUN apt-get remove -y gcc libffi-dev python3-dev && \
