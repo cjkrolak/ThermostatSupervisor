@@ -10,7 +10,7 @@ This test module verifies that system_switch_position can handle:
 # built-in imports
 import unittest
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 # third-party imports
 
@@ -18,6 +18,47 @@ from unittest.mock import MagicMock
 from src import thermostat_common as tc
 from src import utilities as util
 from tests import unit_test_common as utc
+
+
+class TestSwitchPositionIsolation(unittest.TestCase):
+    """Mode mappings must not leak between thermostat instances."""
+
+    def test_auto_mode_survives_other_zone_configuration(self) -> None:
+        """A 3M50 AUTO code must not become an emulator DRY code."""
+        cls = tc.ThermostatCommonZone
+        # Restore the class mapping even when testing the unfixed implementation.
+        with patch.dict(cls.system_switch_position):
+            first = cls()
+            first.system_switch_position.update(
+                {cls.AUTO_MODE: 3, cls.DRY_MODE: util.BOGUS_INT}
+            )
+            with patch.object(first, "get_system_switch_position", return_value=3):
+                first.store_current_mode()
+                self.assertEqual(cls.AUTO_MODE, first.current_mode)
+
+                second = cls()
+                second.system_switch_position.update(
+                    {cls.AUTO_MODE: 4, cls.DRY_MODE: 3}
+                )
+                with patch.object(
+                    second, "get_system_switch_position", return_value=3
+                ):
+                    second.store_current_mode()
+                    self.assertEqual(cls.DRY_MODE, second.current_mode)
+
+                first.store_current_mode()
+                self.assertEqual(cls.AUTO_MODE, first.current_mode)
+
+    def test_list_modes_are_not_shared(self) -> None:
+        """A mutable multi-value mode list is also private to each zone."""
+        cls = tc.ThermostatCommonZone
+        with patch.dict(cls.system_switch_position, {cls.AUTO_MODE: [5, "auto"]}):
+            first = cls()
+            second = cls()
+            aliases = first.system_switch_position[cls.AUTO_MODE]
+            self.assertIsInstance(aliases, list)
+            aliases.append("autoHeat")
+            self.assertEqual([5, "auto"], second.system_switch_position[cls.AUTO_MODE])
 
 
 class TestSystemSwitchPositionMultiValues(utc.UnitTest):
