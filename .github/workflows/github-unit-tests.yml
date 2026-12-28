@@ -1,8 +1,6 @@
 ---
 name: GitHub Native Unit Tests
-# Conditional trigger based on repository variable
-# This workflow will only run if repository variable USE_GITHUB_UNIT_TESTS
-# is set to 'true'
+# Fork and Dependabot PRs always run secret-free tests.
 on:
   pull_request:
     branches: [develop]
@@ -21,12 +19,23 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       should-run: ${{ steps.check.outputs.should-run }}
+      untrusted: ${{ steps.check.outputs.untrusted }}
     steps:
       - name: Check if GitHub unit tests should run
         id: check
         env:
           USE_GITHUB_TESTS: ${{ vars.USE_GITHUB_UNIT_TESTS }}
+          UNTRUSTED_PR: >-
+            ${{ github.event_name == 'pull_request' &&
+                (github.event.pull_request.head.repo.full_name != github.repository ||
+                 github.actor == 'dependabot[bot]') }}
         run: |
+          echo "untrusted=${UNTRUSTED_PR}" >> "$GITHUB_OUTPUT"
+          if [[ "${UNTRUSTED_PR}" == "true" ]]; then
+            echo "should-run=true" >> "$GITHUB_OUTPUT"
+            echo "Running secret-free tests for an external pull request"
+            exit 0
+          fi
           # Check if repository variable USE_GITHUB_UNIT_TESTS is 'true'
           if [[ "${USE_GITHUB_TESTS}" != "true" &&
                 "${USE_GITHUB_TESTS}" != "false" ]]; then
@@ -77,29 +86,75 @@ jobs:
         timeout-minutes: 45
         env:
           # Integration test environment variables (same as Azure pipeline)
-          GMAIL_USERNAME: ${{ secrets.GMAIL_USERNAME }}
-          GMAIL_PASSWORD: ${{ secrets.GMAIL_PASSWORD }}
-          TCC_USERNAME: ${{ secrets.TCC_USERNAME }}
-          TCC_PASSWORD: ${{ secrets.TCC_PASSWORD }}
-          SHT31_REMOTE_IP_ADDRESS_1: ${{ secrets.SHT31_REMOTE_IP_ADDRESS_1 }}
-          KUMO_USERNAME: ${{ secrets.KUMO_USERNAME }}
-          KUMO_PASSWORD: ${{ secrets.KUMO_PASSWORD }}
-          BLINK_USERNAME: ${{ secrets.BLINK_USERNAME }}
-          BLINK_PASSWORD: ${{ secrets.BLINK_PASSWORD }}
-          BLINK_2FA: ${{ secrets.BLINK_2FA }}
-          GCLOUD_CLIENT_ID: ${{ secrets.GCLOUD_CLIENT_ID }}
-          GCLOUD_CLIENT_SECRET: ${{ secrets.GCLOUD_CLIENT_SECRET }}
-          DAC_PROJECT_ID: ${{ secrets.DAC_PROJECT_ID }}
-          NEST_ACCESS_TOKEN: ${{ secrets.NEST_ACCESS_TOKEN }}
-          NEST_REFRESH_TOKEN: ${{ secrets.NEST_REFRESH_TOKEN }}
-          NEST_TOKEN_EXPIRES_IN: ${{ secrets.NEST_TOKEN_EXPIRES_IN }}
-          ENABLE_HONEYWELL_TESTS: ${{ vars.ENABLE_HONEYWELL_TESTS }}
-          ENABLE_KUMOCLOUD_TESTS: ${{ vars.ENABLE_KUMOCLOUD_TESTS }}
-          ENABLE_KUMOLOCAL_TESTS: ${{ vars.ENABLE_KUMOLOCAL_TESTS }}
-          ENABLE_MMM_TESTS: ${{ vars.ENABLE_MMM_TESTS }}
-          ENABLE_SHT31_TESTS: ${{ vars.ENABLE_SHT31_TESTS }}
-          ENABLE_BLINK_TESTS: ${{ vars.ENABLE_BLINK_TESTS }}
-          ENABLE_NEST_TESTS: ${{ vars.ENABLE_NEST_TESTS }}
+          GMAIL_USERNAME: >-
+            ${{ needs.check-toggle.outputs.untrusted == 'true' &&
+                'ci@example.invalid' || secrets.GMAIL_USERNAME }}
+          GMAIL_PASSWORD: >-
+            ${{ needs.check-toggle.outputs.untrusted == 'true' &&
+                'unused-ci-placeholder' || secrets.GMAIL_PASSWORD }}
+          TCC_USERNAME: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.TCC_USERNAME || '' }}
+          TCC_PASSWORD: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.TCC_PASSWORD || '' }}
+          SHT31_REMOTE_IP_ADDRESS_1: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.SHT31_REMOTE_IP_ADDRESS_1 || '' }}
+          KUMO_USERNAME: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.KUMO_USERNAME || '' }}
+          KUMO_PASSWORD: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.KUMO_PASSWORD || '' }}
+          BLINK_USERNAME: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.BLINK_USERNAME || '' }}
+          BLINK_PASSWORD: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.BLINK_PASSWORD || '' }}
+          BLINK_2FA: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.BLINK_2FA || '' }}
+          GCLOUD_CLIENT_ID: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.GCLOUD_CLIENT_ID || '' }}
+          GCLOUD_CLIENT_SECRET: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.GCLOUD_CLIENT_SECRET || '' }}
+          DAC_PROJECT_ID: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.DAC_PROJECT_ID || '' }}
+          NEST_ACCESS_TOKEN: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.NEST_ACCESS_TOKEN || '' }}
+          NEST_REFRESH_TOKEN: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.NEST_REFRESH_TOKEN || '' }}
+          NEST_TOKEN_EXPIRES_IN: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.NEST_TOKEN_EXPIRES_IN || '' }}
+          ENABLE_HONEYWELL_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_HONEYWELL_TESTS || 'false' }}
+          ENABLE_KUMOCLOUD_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_KUMOCLOUD_TESTS || 'false' }}
+          ENABLE_KUMOLOCAL_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_KUMOLOCAL_TESTS || 'false' }}
+          ENABLE_MMM_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_MMM_TESTS || 'false' }}
+          ENABLE_SHT31_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_SHT31_TESTS || 'false' }}
+          ENABLE_BLINK_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_BLINK_TESTS || 'false' }}
+          ENABLE_NEST_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_NEST_TESTS || 'false' }}
         run: |
           # Run unit tests with coverage (matches Azure pipeline approach)
           python -m tests.unit_test_coverage
@@ -115,6 +170,7 @@ jobs:
       - name: Upload coverage to GitHub
         if: >-
           steps.lint.outcome == 'success' &&
+          github.actor != 'dependabot[bot]' &&
           (github.event_name != 'pull_request' ||
            github.event.pull_request.head.repo.full_name == github.repository)
         env:
@@ -197,6 +253,7 @@ jobs:
       - name: Trigger SonarQube workflow
         if: >-
           steps.lint.outcome == 'success' &&
+          github.actor != 'dependabot[bot]' &&
           (github.event_name != 'pull_request' ||
            github.event.pull_request.head.repo.full_name == github.repository)
         env:

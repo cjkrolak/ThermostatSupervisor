@@ -305,3 +305,17 @@ The documentation includes:
 - Examples and usage patterns
 - Supported thermostat types and configurations
 - Environment variable requirements
+
+## Fork pull request CI
+
+Fork and Dependabot pull requests run Black in read-only check mode and run the
+GitHub unit tests with coverage, even when the repository test toggle is off.
+Run `black .` locally and commit formatting changes if the Black check fails.
+CodeQL and Dependency Review also run; Dependency Review checks dependency
+changes rather than replacing a full Safety scan.
+
+Safety and Azure DevOps require secrets and are skipped for these pull requests.
+Tests requiring physical devices or external service credentials are disabled;
+maintainers should run those integrations and the Safety scan in a trusted
+environment before merging when needed. Never expose repository secrets to
+untrusted pull request code.

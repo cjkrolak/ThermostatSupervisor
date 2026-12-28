@@ -5,6 +5,10 @@ on:
     branches: [develop]
 jobs:
   security:
+    # Forks and Dependabot have no secrets; dependency review still runs.
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

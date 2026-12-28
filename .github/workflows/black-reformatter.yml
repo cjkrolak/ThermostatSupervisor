@@ -14,7 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          token: ${{ secrets.THERMOSTATSUPERVISOR_PR || github.token }}
+          token: >-
+            ${{ github.event_name == 'pull_request' &&
+                (github.event.pull_request.head.repo.full_name != github.repository ||
+                 github.actor == 'dependabot[bot]') && github.token ||
+                secrets.THERMOSTATSUPERVISOR_PR || github.token }}
           fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -25,12 +29,14 @@ jobs:
       - name: Check formatting on fork pull requests
         if: >-
           github.event_name == 'pull_request' &&
-          github.event.pull_request.head.repo.full_name != github.repository
+          (github.event.pull_request.head.repo.full_name != github.repository ||
+           github.actor == 'dependabot[bot]')
         run: black --check --diff --color .
       - name: Check Python files with black
         if: >-
           github.event_name != 'pull_request' ||
-          github.event.pull_request.head.repo.full_name == github.repository
+          (github.event.pull_request.head.repo.full_name == github.repository &&
+           github.actor != 'dependabot[bot]')
         run: |
           if black --check --diff --color .; then
             echo "formatted=false" >> $GITHUB_ENV
@@ -44,7 +50,8 @@ jobs:
       - name: Check Jupyter notebooks with black
         if: >-
           github.event_name != 'pull_request' ||
-          github.event.pull_request.head.repo.full_name == github.repository
+          (github.event.pull_request.head.repo.full_name == github.repository &&
+           github.actor != 'dependabot[bot]')
         run: |
           if find . -name "*.ipynb" -type f | head -1 | grep -q .; then
             echo "Found Jupyter notebooks, checking formatting..."
@@ -57,7 +64,8 @@ jobs:
         if: >-
           env.formatted == 'true' &&
           (github.event_name != 'pull_request' ||
-           github.event.pull_request.head.repo.full_name == github.repository)
+           (github.event.pull_request.head.repo.full_name == github.repository &&
+            github.actor != 'dependabot[bot]'))
         run: |
           black .
           black --include="\.ipynb$" .
@@ -65,7 +73,8 @@ jobs:
         if: >-
           env.formatted == 'true' && github.ref != 'refs/heads/develop' &&
           (github.event_name != 'pull_request' ||
-           github.event.pull_request.head.repo.full_name == github.repository)
+           (github.event.pull_request.head.repo.full_name == github.repository &&
+            github.actor != 'dependabot[bot]'))
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
@@ -80,7 +89,8 @@ jobs:
         if: >-
           env.formatted == 'true' && github.ref == 'refs/heads/develop' &&
           (github.event_name != 'pull_request' ||
-           github.event.pull_request.head.repo.full_name == github.repository)
+           (github.event.pull_request.head.repo.full_name == github.repository &&
+            github.actor != 'dependabot[bot]'))
         run: |
           BRANCH_NAME="black-format-${{ github.run_number }}"
           git checkout -b $BRANCH_NAME
