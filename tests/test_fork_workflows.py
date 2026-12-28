@@ -306,7 +306,9 @@ class TestForkWorkflows(unittest.TestCase):
     def test_safety_skips_external_prs(self) -> None:
         """Safety uses secrets only for trusted PRs; dependency review still runs."""
         with (WORKFLOWS / "safety-scan.yml").open(encoding="utf-8") as workflow:
-            condition = yaml.safe_load(workflow)["jobs"]["security"]["if"]
+            safety = yaml.safe_load(workflow)
+        self.assertEqual(safety["permissions"], {"contents": "read"})
+        condition = safety["jobs"]["security"]["if"]
         self.assertIn(FORK_CHECK, condition)
         self.assertIn("== github.repository", condition)
         self.assertIn("dependabot[bot]", condition)

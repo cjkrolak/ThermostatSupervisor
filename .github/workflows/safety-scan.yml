@@ -3,6 +3,8 @@ name: Safety Scan
 on:
   pull_request:
     branches: [develop]
+permissions:
+  contents: read
 jobs:
   security:
     # Forks and Dependabot have no secrets; dependency review still runs.
