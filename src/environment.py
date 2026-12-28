@@ -395,7 +395,7 @@ def dynamic_module_import(name, path=None, pkg=None, verbose=False):
         show_package_version(mod)
         return mod
     except Exception as ex:
-        _handle_import_error(ex, name)
+        _handle_import_error(ex, name, verbose=verbose)
 
 
 def _import_module_by_path(name, path, verbose):
@@ -406,10 +406,20 @@ def _import_module_by_path(name, path, verbose):
         return _import_from_installed_packages(name, path)
 
 
-def _handle_import_error(exception, module_name):
-    """Handle module import errors."""
-    util.log_msg(traceback.format_exc(), mode=util.BOTH_LOG, func_name=1)
-    util.log_msg("module load failed: " + module_name, mode=util.BOTH_LOG, func_name=1)
+def _handle_import_error(exception, module_name, verbose=False):
+    """Handle module import errors.
+
+    Only emit the full traceback when verbose is requested; otherwise log a
+    concise summary so expected import failures (e.g. optional plugins or
+    unit tests importing a nonexistent module) do not flood the log.
+    """
+    if verbose:
+        util.log_msg(traceback.format_exc(), mode=util.BOTH_LOG, func_name=1)
+    util.log_msg(
+        f"module load failed: {module_name} ({type(exception).__name__}: {exception})",
+        mode=util.BOTH_LOG,
+        func_name=1,
+    )
     raise exception
 
 

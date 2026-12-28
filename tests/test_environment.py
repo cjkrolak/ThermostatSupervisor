@@ -592,6 +592,20 @@ def get_import_count():
             # Restore original sys.path
             sys.path[:] = original_path
 
+    def test_dynamic_module_import_error_logs_summary_without_traceback(self):
+        """Expected import failures log a concise summary, not a full traceback (#1557)."""
+        with unittest.mock.patch("src.environment.util.log_msg") as mock_log:
+            with self.assertRaises(ModuleNotFoundError):
+                env.dynamic_module_import("src.bogus", None)
+
+            messages = [call.args[0] for call in mock_log.call_args_list]
+            self.assertTrue(
+                any("module load failed: src.bogus" in msg for msg in messages)
+            )
+            self.assertFalse(
+                any("Traceback (most recent call last)" in msg for msg in messages)
+            )
+
 
 if __name__ == "__main__":
     util.log_msg.debug = True  # type: ignore[attr-defined]
