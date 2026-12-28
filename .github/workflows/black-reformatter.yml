@@ -16,7 +16,8 @@ jobs:
         with:
           token: >-
             ${{ github.event_name == 'pull_request' &&
-                (github.event.pull_request.head.repo.full_name != github.repository ||
+                (github.event.pull_request.head.repo.full_name != github.repository
+            ||
                  github.actor == 'dependabot[bot]') && github.token ||
                 secrets.THERMOSTATSUPERVISOR_PR || github.token }}
           fetch-depth: 0

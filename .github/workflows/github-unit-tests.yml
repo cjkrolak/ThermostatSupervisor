@@ -27,7 +27,8 @@ jobs:
           USE_GITHUB_TESTS: ${{ vars.USE_GITHUB_UNIT_TESTS }}
           UNTRUSTED_PR: >-
             ${{ github.event_name == 'pull_request' &&
-                (github.event.pull_request.head.repo.full_name != github.repository ||
+                (github.event.pull_request.head.repo.full_name != github.repository
+            ||
                  github.actor == 'dependabot[bot]') }}
         run: |
           echo "untrusted=${UNTRUSTED_PR}" >> "$GITHUB_OUTPUT"

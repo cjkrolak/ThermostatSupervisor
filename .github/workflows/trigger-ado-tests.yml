@@ -30,7 +30,8 @@ jobs:
           USE_ADO_TESTS: ${{ vars.USE_ADO_UNIT_TESTS }}
           UNTRUSTED_PR: >-
             ${{ github.event_name == 'pull_request' &&
-                (github.event.pull_request.head.repo.full_name != github.repository ||
+                (github.event.pull_request.head.repo.full_name != github.repository
+            ||
                  github.actor == 'dependabot[bot]') }}
         run: |
           if [[ "${UNTRUSTED_PR}" == "true" ]]; then
