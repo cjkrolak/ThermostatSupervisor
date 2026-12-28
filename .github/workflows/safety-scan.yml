@@ -3,8 +3,14 @@ name: Safety Scan
 on:
   pull_request:
     branches: [develop]
+permissions:
+  contents: read
 jobs:
   security:
+    # Forks and Dependabot have no secrets; dependency review still runs.
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

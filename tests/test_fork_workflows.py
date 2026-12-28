@@ -91,6 +91,7 @@ class TestForkWorkflows(unittest.TestCase):
                     ) as directory:
                         env = os.environ | {
                             variable: value,
+                            "UNTRUSTED_PR": "false",
                             "GITHUB_OUTPUT": "output",
                         }
                         result = subprocess.run(
@@ -113,6 +114,42 @@ class TestForkWorkflows(unittest.TestCase):
                                     encoding="utf-8"
                                 ),
                             )
+
+    def test_external_prs_run_native_tests_and_skip_azure(self) -> None:
+        """External PR behavior does not depend on unavailable toggles."""
+        bash = self.require_bash()
+        cases = [
+            ("github-unit-tests.yml", "check-toggle", "USE_GITHUB_TESTS", "true"),
+            ("trigger-ado-tests.yml", "check-ado-toggle", "USE_ADO_TESTS", "false"),
+        ]
+        for filename, job, variable, expected in cases:
+            step = load_steps(filename, job)[0]
+            self.assertIn(FORK_CHECK, step["env"]["UNTRUSTED_PR"])
+            self.assertIn("dependabot[bot]", step["env"]["UNTRUSTED_PR"])
+            for value in ("", "true", "false", "invalid"):
+                with (
+                    self.subTest(workflow=filename, value=value),
+                    tempfile.TemporaryDirectory() as directory,
+                ):
+                    env = os.environ | {
+                        variable: value,
+                        "UNTRUSTED_PR": "true",
+                        "GITHUB_OUTPUT": "output",
+                    }
+                    result = subprocess.run(
+                        [bash, "-e", "-c", step["run"]],
+                        cwd=directory,
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    output = (Path(directory) / "output").read_text(encoding="utf-8")
+                    self.assertIn(f"should-run={expected}", output)
+                    if job == "check-toggle":
+                        self.assertIn("untrusted=true", output)
 
     def test_missing_azure_pat_fails(self) -> None:
         """Enabled Azure tests cannot silently succeed without their PAT."""
@@ -140,6 +177,7 @@ class TestForkWorkflows(unittest.TestCase):
                 self.assertIn("github.token", steps[0]["with"]["token"])
                 check = named_step(steps, "Check formatting on fork pull requests")
                 self.assertIn(FORK_CHECK, check["if"])
+                self.assertIn("dependabot[bot]", check["if"])
                 self.assertIn(command, check["run"])
                 self.assertNotIn("continue-on-error", check)
                 for step in steps:
@@ -148,6 +186,7 @@ class TestForkWorkflows(unittest.TestCase):
                     name = step.get("name", "")
                     if name.startswith(("Format ", "Commit ", "Create ")):
                         self.assertIn(FORK_CHECK, step["if"])
+                        self.assertIn("dependabot[bot]", step["if"])
 
     def test_black_check_distinguishes_changes_from_errors(self) -> None:
         """Only Black's formatting status enables auto-formatting."""
@@ -250,6 +289,43 @@ class TestForkWorkflows(unittest.TestCase):
         self.assertNotIn(FORK_CHECK, named_step(steps, "Upload coverage reports")["if"])
         for name in ("Upload coverage to GitHub", "Trigger SonarQube workflow"):
             self.assertIn(FORK_CHECK, named_step(steps, name)["if"])
+            self.assertIn("dependabot[bot]", named_step(steps, name)["if"])
+        env = named_step(steps, "Run unit tests with coverage")["env"]
+        flags = [value for key, value in env.items() if key.startswith("ENABLE_")]
+        self.assertEqual(len(flags), 7)
+        for flag in flags:
+            self.assertIn("needs.check-toggle.outputs.untrusted", flag)
+            self.assertIn("'false'", flag)
+        credentials = [value for value in env.values() if "secrets." in value]
+        self.assertEqual(len(credentials), 16)
+        for credential in credentials:
+            self.assertIn("needs.check-toggle.outputs.untrusted", credential)
+        self.assertIn("ci@example.invalid", env["GMAIL_USERNAME"])
+        self.assertIn("unused-ci-placeholder", env["GMAIL_PASSWORD"])
+
+    def test_dependency_changes_trigger_native_tests(self) -> None:
+        """Dependency-only pull requests run the native unit-test workflow."""
+        with (WORKFLOWS / "github-unit-tests.yml").open(
+            encoding="utf-8"
+        ) as workflow:
+            config = yaml.load(workflow, Loader=yaml.BaseLoader)
+        paths = config["on"]["pull_request"]["paths"]
+        self.assertIn("requirements.txt", paths)
+        self.assertIn("requirements_dev.txt", paths)
+
+    def test_safety_skips_external_prs(self) -> None:
+        """Safety uses secrets only for trusted PRs; dependency review still runs."""
+        with (WORKFLOWS / "safety-scan.yml").open(encoding="utf-8") as workflow:
+            safety = yaml.safe_load(workflow)
+        self.assertEqual(safety["permissions"], {"contents": "read"})
+        condition = safety["jobs"]["security"]["if"]
+        self.assertIn(FORK_CHECK, condition)
+        self.assertIn("== github.repository", condition)
+        self.assertIn("dependabot[bot]", condition)
+        steps = load_steps("dependency-review.yml", "dependency-review")
+        self.assertTrue(
+            any("dependency-review-action@" in step.get("uses", "") for step in steps)
+        )
 
     def test_fork_version_and_package_steps_are_read_only(self) -> None:
         """Fork version checks do not commit, and PR builds do not publish."""
