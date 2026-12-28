@@ -40,9 +40,7 @@ class TestSwitchPositionIsolation(unittest.TestCase):
                 second.system_switch_position.update(
                     {cls.AUTO_MODE: 4, cls.DRY_MODE: 3}
                 )
-                with patch.object(
-                    second, "get_system_switch_position", return_value=3
-                ):
+                with patch.object(second, "get_system_switch_position", return_value=3):
                     second.store_current_mode()
                     self.assertEqual(cls.DRY_MODE, second.current_mode)
 
