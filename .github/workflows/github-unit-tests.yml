@@ -6,6 +6,8 @@ on:
     branches: [develop]
     paths:
       - '**/*.py'
+      - requirements.txt
+      - requirements_dev.txt
       - .github/workflows/github-unit-tests.yml
       - .github/workflows/sonarqube.yml
   workflow_dispatch:  # Allow manual triggering

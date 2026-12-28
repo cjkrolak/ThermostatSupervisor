@@ -303,6 +303,16 @@ class TestForkWorkflows(unittest.TestCase):
         self.assertIn("ci@example.invalid", env["GMAIL_USERNAME"])
         self.assertIn("unused-ci-placeholder", env["GMAIL_PASSWORD"])
 
+    def test_dependency_changes_trigger_native_tests(self) -> None:
+        """Dependency-only pull requests run the native unit-test workflow."""
+        with (WORKFLOWS / "github-unit-tests.yml").open(
+            encoding="utf-8"
+        ) as workflow:
+            config = yaml.load(workflow, Loader=yaml.BaseLoader)
+        paths = config["on"]["pull_request"]["paths"]
+        self.assertIn("requirements.txt", paths)
+        self.assertIn("requirements_dev.txt", paths)
+
     def test_safety_skips_external_prs(self) -> None:
         """Safety uses secrets only for trusted PRs; dependency review still runs."""
         with (WORKFLOWS / "safety-scan.yml").open(encoding="utf-8") as workflow:
