@@ -29,6 +29,14 @@ def load_module_settings(
             index: zone
             for index, zone in enumerate(metadata[key] for key in sorted(metadata))
         }
+        config["configured_zone_names"].clear()
+        config["configured_zone_names"].update(
+            {
+                index: zone["zone_name"]
+                for index, zone in metadata.items()
+                if zone.get("zone_name")
+            }
+        )
     config["metadata"].clear()
     config["metadata"].update(metadata)
     if alias == "mmm50":

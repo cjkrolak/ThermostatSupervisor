@@ -69,9 +69,12 @@ class ThermostatClass(tc.ThermostatCommon):
 
         # configure zone info
         self.zone_number = int(zone)
-        self.zone_name = kumocloud_config.metadata.get(
-            self.zone_number, {"zone_name": f"Zone {self.zone_number}"}
-        )["zone_name"]
+        self.zone_name = kumocloud_config.configured_zone_names.get(
+            self.zone_number,
+            kumocloud_config.metadata.get(
+                self.zone_number, {"zone_name": f"Zone {self.zone_number}"}
+            )["zone_name"],
+        )
         self.device_id = self.get_target_zone_id(self.zone_name)
         self.serial_number = None  # will be populated when unit is queried.
         self.zone_info = {}
