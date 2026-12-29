@@ -304,12 +304,6 @@ class Test(utc.UnitTest):
         """
         Verify store_current_mode() runs without error.
         """
-        backup_func = None
-
-        def dummy_true():
-            """Return 1."""
-            return 1
-
         test_cases = [
             ["is_heat_mode", self.Zone.HEAT_MODE],  # type: ignore[attr-defined]
             ["is_cool_mode", self.Zone.COOL_MODE],  # type: ignore[attr-defined]
@@ -323,13 +317,25 @@ class Test(utc.UnitTest):
         # type: ignore[attr-defined]
         print(f"thermostat_type={self.Zone.thermostat_type}")
 
+        predicate_names = [case[0] for case in test_cases]
         for test_case in test_cases:
             print(f"testing {test_case[0]}")
+            backups = {name: getattr(self.Zone, name) for name in predicate_names}
             try:
-                # mock up the is_X_mode() functions
-                if test_case[0]:
-                    backup_func = getattr(self.Zone, test_case[0])
-                    setattr(self.Zone, test_case[0], dummy_true)
+                # Mock all is_X_mode() predicates so only the one under test
+                # returns True. Leaving the others real lets an earlier branch
+                # in store_current_mode() win (e.g. is_dry_mode() before
+                # is_auto_mode()), which caused the AUTO_MODE failure (#441).
+                for name in predicate_names:
+                    setattr(
+                        self.Zone,
+                        name,
+                        (
+                            lambda n=name, target=test_case[0]: 1
+                            if n == target
+                            else 0
+                        ),
+                    )
                 # type: ignore[attr-defined]
                 print(f"current mode(pre)={self.Zone.current_mode}")
 
@@ -363,9 +369,9 @@ class Test(utc.UnitTest):
                     "True, should have returned False",
                 )
             finally:
-                # restore mocked function
-                if test_case[0]:
-                    setattr(self.Zone, test_case[0], backup_func)
+                # restore mocked functions
+                for name, func in backups.items():
+                    setattr(self.Zone, name, func)
 
     def test_check_return_types(self):
         """
