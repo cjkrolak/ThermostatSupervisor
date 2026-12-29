@@ -43,18 +43,9 @@ def supervisor(thermostat_type, zone_str):
     measurement = 1
     thermostat_obj = None
     zone_obj = None
-    max_total_time_sec, supervisor_start_time = _get_supervisor_timeout_limits()
 
     # outer loop: sessions
     while not api.uip.max_measurement_count_exceeded(measurement):
-        if _supervisor_timed_out(
-            max_total_time_sec,
-            supervisor_start_time,
-            measurement,
-            session_count,
-        ):
-            break
-
         zone_num = api.uip.get_user_inputs(api.uip.zone_name, api.input_flds.zone)
         thermostat_obj, zone_obj = _initialize_supervisor_session(
             mod, zone_num, session_count, debug
@@ -76,55 +67,6 @@ def supervisor(thermostat_type, zone_str):
 
     # clean-up sessions and delete packages if necessary
     _cleanup_supervisor_objects(thermostat_obj, zone_obj, mod)
-
-
-def _get_supervisor_timeout_limits():
-    """Return configured supervisor timeout settings."""
-    max_measurements = api.uip.get_user_inputs(
-        api.uip.parent_keys[0], api.input_flds.measurements
-    )
-    if not max_measurements:
-        return None, None
-
-    poll_time = api.uip.get_user_inputs(
-        api.uip.parent_keys[0], api.input_flds.poll_time
-    )
-    # Allow generous time: (measurements * poll_time * 2) +
-    # (measurements * 600s buffer) Max of 2 sessions
-    max_total_time_sec = (max_measurements * poll_time * 2) + (max_measurements * 600)
-    max_total_time_sec = min(max_total_time_sec, 7200)  # Cap at 2 hours max
-    supervisor_start_time = time.time()
-    util.log_msg(
-        f"supervisor: max_total_time={max_total_time_sec}s "
-        f"for {max_measurements} measurements",
-        mode=util.DUAL_STREAM_LOG,
-        func_name=1,
-    )
-    return max_total_time_sec, supervisor_start_time
-
-
-def _supervisor_timed_out(
-    max_total_time_sec,
-    supervisor_start_time,
-    measurement,
-    session_count,
-) -> bool:
-    """Return whether the overall supervisor runtime limit has been exceeded."""
-    if not max_total_time_sec or not supervisor_start_time:
-        return False
-
-    elapsed_time = time.time() - supervisor_start_time
-    if elapsed_time <= max_total_time_sec:
-        return False
-
-    util.log_msg(
-        f"supervisor: exceeded max total time "
-        f"({elapsed_time:.1f}s > {max_total_time_sec}s), "
-        f"exiting at measurement {measurement}, session {session_count}",
-        mode=util.BOTH_LOG,
-        func_name=1,
-    )
-    return True
 
 
 def _initialize_supervisor_session(mod, zone_num, session_count, debug):
