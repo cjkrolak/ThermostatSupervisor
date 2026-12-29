@@ -75,7 +75,7 @@ class ThermostatClass(tc.ThermostatCommon):
         self.url = (
             protocol
             + "://"
-            + ip_addr
+            + (f"[{ip_addr}]" if ":" in ip_addr else ip_addr)
             + ":"
             + self.port
             + self.path
