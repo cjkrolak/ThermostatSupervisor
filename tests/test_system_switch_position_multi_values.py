@@ -26,8 +26,17 @@ class TestSwitchPositionIsolation(unittest.TestCase):
     def test_auto_mode_survives_other_zone_configuration(self) -> None:
         """A 3M50 AUTO code must not become an emulator DRY code."""
         cls = tc.ThermostatCommonZone
-        # Restore the class mapping even when testing the unfixed implementation.
-        with patch.dict(cls.system_switch_position):
+        baseline_mapping = {
+            cls.UNKNOWN_MODE: util.BOGUS_INT,
+            cls.HEAT_MODE: util.BOGUS_INT - 1,
+            cls.COOL_MODE: util.BOGUS_INT - 2,
+            cls.AUTO_MODE: util.BOGUS_INT - 3,
+            cls.DRY_MODE: util.BOGUS_INT - 4,
+            cls.FAN_MODE: util.BOGUS_INT - 5,
+            cls.OFF_MODE: util.BOGUS_INT - 6,
+            cls.ECO_MODE: util.BOGUS_INT - 7,
+        }
+        with patch.dict(cls.system_switch_position, baseline_mapping, clear=True):
             first = cls()
             first.system_switch_position.update(
                 {cls.AUTO_MODE: 3, cls.DRY_MODE: util.BOGUS_INT}
