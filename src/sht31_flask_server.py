@@ -45,6 +45,7 @@ from str2bool import str2bool
 # local imports
 from src import environment as env
 from src import flask_generic as flg
+from src import site_config
 from src import sht31_config
 from src import utilities as util
 
@@ -1275,6 +1276,8 @@ class UserInputs(util.UserInputs):
 
 if __name__ == "__main__":
     print("SHT31 sensor Flask server")
+
+    site_config.ensure_module_settings(vars(sht31_config))
 
     # enable logging to STDERR for Flask
     util.log_stdout_to_stderr = True
