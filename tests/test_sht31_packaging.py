@@ -11,6 +11,7 @@ from pathlib import Path
 # third-party imports
 
 # local imports
+from src import utilities as util
 
 
 class TestSht31Packaging(unittest.TestCase):
@@ -35,3 +36,8 @@ class TestSht31Packaging(unittest.TestCase):
                 matches = [r for r in requirements if r.startswith(name + ">=")]
                 self.assertEqual(len(matches), 1)
                 self.assertIn('extra == "sht31"', matches[0])
+
+
+if __name__ == "__main__":
+    util.log_msg.debug = True  # type: ignore[attr-defined]
+    unittest.main(verbosity=2)
