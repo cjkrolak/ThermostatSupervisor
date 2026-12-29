@@ -42,6 +42,9 @@ supported_configs = {
 # `host_name` is informational; `serial_number` is populated from the API.
 metadata = {}
 
+# Stable configured zone IDs mapped to the names loaded from site settings.
+configured_zone_names = {}
+
 
 def get_available_zones():
     """

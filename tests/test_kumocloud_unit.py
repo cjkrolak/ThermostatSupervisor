@@ -817,11 +817,18 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
         super().setUp()
         self.print_test_name()
         self.original_metadata = copy.deepcopy(kumocloud_config.metadata)
+        self.original_configured_zone_names = copy.deepcopy(
+            kumocloud_config.configured_zone_names
+        )
 
     def tearDown(self):
         """Cleanup after unit tests."""
         kumocloud_config.metadata.clear()
         kumocloud_config.metadata.update(self.original_metadata)
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update(
+            self.original_configured_zone_names
+        )
         super().tearDown()
 
     def test_build_zone_name_mapping(self):
@@ -927,6 +934,34 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
             thermostat._apply_configured_zone_mapping({"Office": 0})
         self.assertEqual(kumocloud_config.metadata, before)
 
+    def test_new_instances_keep_configured_zone_identity_after_reordering(self):
+        """Resolve every configured ID by its original zone name."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(
+            {
+                0: {"zone_name": "Living Room", "serial_number": None},
+                1: {"zone_name": "Kitchen", "serial_number": None},
+            }
+        )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update(
+            {0: "Living Room", 1: "Kitchen"}
+        )
+
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_update_zone_assignments",
+            lambda thermostat: thermostat._apply_configured_zone_mapping(
+                {"Kitchen": 0, "Living Room": 1}
+            ),
+        ):
+            first = kumocloud.ThermostatClass(zone=0, verbose=False)
+            second = kumocloud.ThermostatClass(zone=0, verbose=False)
+
+        self.assertEqual(first.zone_name, "Living Room")
+        self.assertEqual(second.zone_name, "Living Room")
+        self.assertEqual(second.zone_number, 1)
+
     @patch("src.kumocloud.requests.Session")
     def test_update_zone_assignments_api_error(self, mock_session_class):
         """Test zone assignment handles API errors gracefully."""
@@ -969,11 +1004,18 @@ class GetMetadataUnitTest(utc.UnitTest):
         super().setUp()
         self.print_test_name()
         self.original_metadata = copy.deepcopy(kumocloud_config.metadata)
+        self.original_configured_zone_names = copy.deepcopy(
+            kumocloud_config.configured_zone_names
+        )
 
     def tearDown(self):
         """Cleanup after unit tests."""
         kumocloud_config.metadata.clear()
         kumocloud_config.metadata.update(self.original_metadata)
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update(
+            self.original_configured_zone_names
+        )
         super().tearDown()
 
     @patch("src.kumocloud.requests.Session")
@@ -1052,6 +1094,10 @@ class GetMetadataUnitTest(utc.UnitTest):
                 1: {"zone_name": "Basement"},
             }
         )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update(
+            {0: "Kitchen", 1: "Basement"}
+        )
 
         with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
@@ -1071,6 +1117,8 @@ class GetMetadataUnitTest(utc.UnitTest):
                 0: {"zone_name": "Kitchen"},
             }
         )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Kitchen"})
 
         with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
@@ -1900,11 +1948,18 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         super().setUp()
         self.print_test_name()
         self.original_metadata = copy.deepcopy(kumocloud_config.metadata)
+        self.original_configured_zone_names = copy.deepcopy(
+            kumocloud_config.configured_zone_names
+        )
 
     def tearDown(self):
         """Cleanup after unit tests."""
         kumocloud_config.metadata.clear()
         kumocloud_config.metadata.update(self.original_metadata)
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update(
+            self.original_configured_zone_names
+        )
         super().tearDown()
 
     def test_get_target_zone_id(self):
@@ -1940,6 +1995,8 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         kumocloud_config.metadata.update(
             {0: {"zone_name": "Kitchen", "serial_number": "SERIAL1"}}
         )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Kitchen"})
 
         # Mock authentication
         auth_response = Mock()
@@ -2004,6 +2061,10 @@ class ErrorHandlingUnitTest(utc.UnitTest):
                 0: {"zone_name": "Zone 0", "serial_number": None},
                 1: {"zone_name": "Zone 1", "serial_number": None},
             }
+        )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update(
+            {0: "Zone 0", 1: "Zone 1"}
         )
 
         with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
@@ -2131,6 +2192,8 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         kumocloud_config.metadata.update(
             {0: {"zone_name": "Living Room", "serial_number": None}}
         )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Living Room"})
 
         # Mock request to raise exception
         mock_session.request.side_effect = requests.exceptions.RequestException(
@@ -2216,6 +2279,8 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         kumocloud_config.metadata.update(
             {0: {"zone_name": "Zone 0", "serial_number": None}}
         )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Zone 0"})
 
         # Mock sites to return None (causes TypeError)
         sites_response = Mock()
