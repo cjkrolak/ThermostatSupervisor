@@ -378,12 +378,19 @@ class EnvironmentTests(utc.UnitTest):
         del sys.modules[package_name]
         del pkg
 
-        # test failing case
-        with self.assertRaises(ImportError):
-            print("attempting to open bogus package name, expect exception...")
-            pkg = env.dynamic_module_import(util.PACKAGE_NAME + "." + "bogus")
-            print(f"'bogus' module returned package type {type(pkg)}")
-        print("test passed")
+    def test_dynamic_module_import_missing_module(self) -> None:
+        """Check the expected import failure without writing it to the test logs."""
+        module_name = f"{util.PACKAGE_NAME}.bogus"
+        with (
+            unittest.mock.patch.object(util, "log_msg") as log_msg,
+            self.assertRaises(ModuleNotFoundError) as error,
+        ):
+            env.dynamic_module_import(module_name)
+
+        self.assertIn(module_name, str(error.exception))
+        log_msg.assert_any_call(
+            f"module load failed: {module_name}", mode=util.BOTH_LOG, func_name=1
+        )
 
     def test_get_parent_path(self):
         """
