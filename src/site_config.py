@@ -31,6 +31,9 @@ def load_module_settings(
         }
     config["metadata"].clear()
     config["metadata"].update(metadata)
+    if alias == "mmm50":
+        for zone in config["metadata"].values():
+            zone.setdefault("host_name", zone.get("ip_address", ""))
     if alias == "kumolocal":
         for zone in config["metadata"].values():
             zone.setdefault("local_net_available", None)
