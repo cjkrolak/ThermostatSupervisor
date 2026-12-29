@@ -210,6 +210,11 @@ Default poll time is currently set to 1 minute.<br/><br/>
 command line usage:  "*python -m src.sht31 \<thermostat type\> \<zone\>*"
 
 ## sht31_flask_server.py:
+On a Raspberry Pi, install the server and its GPIO and I2C drivers with
+`python -m pip install '.[sht31]'` from the project directory. For releases
+that include this extra, use `python -m pip install 'Thermostatsupervisor[sht31]'`.
+The default package installation does not require the Pi drivers.
+
 This module will render sht31 sensor output on an HTML page using Flask.<br/>
 Port is currently hard-coded to 5000.<br/>
 Production data is at /data, subfolders provide additional commands:<br/>
