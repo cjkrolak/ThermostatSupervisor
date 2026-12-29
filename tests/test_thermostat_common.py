@@ -330,11 +330,7 @@ class Test(utc.UnitTest):
                     setattr(
                         self.Zone,
                         name,
-                        (
-                            lambda n=name, target=test_case[0]: 1
-                            if n == target
-                            else 0
-                        ),
+                        (lambda n=name, target=test_case[0]: 1 if n == target else 0),
                     )
                 # type: ignore[attr-defined]
                 print(f"current mode(pre)={self.Zone.current_mode}")
