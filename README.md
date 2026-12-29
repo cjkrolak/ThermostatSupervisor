@@ -305,3 +305,44 @@ The documentation includes:
 - Examples and usage patterns
 - Supported thermostat types and configurations
 - Environment variable requirements
+
+## Fork pull request CI
+
+Fork and Dependabot pull requests run Black in read-only check mode and run the
+GitHub unit tests with coverage, even when the repository test toggle is off.
+Run `black .` locally and commit formatting changes if the Black check fails.
+CodeQL and Dependency Review also run; Dependency Review checks dependency
+changes rather than replacing a full Safety scan.
+
+Safety and Azure DevOps require secrets and are skipped for these pull requests.
+Tests requiring physical devices or external service credentials are disabled;
+maintainers should run those integrations and the Safety scan in a trusted
+environment before merging when needed. Never expose repository secrets to
+untrusted pull request code.
+
+### Running full CI on a reviewed fork contribution
+
+A repository owner can run the trusted-PR workflows by reviewing the fork
+changes, copying them to a branch in this repository, and opening a PR from
+that branch to `develop`. For example:
+
+```sh
+git fetch origin develop
+git switch -c ci-validation/1590 origin/develop
+git fetch https://github.com/<contributor>/ThermostatSupervisor.git <branch>
+git merge --no-ff FETCH_HEAD
+git push origin ci-validation/1590
+```
+
+Open a PR from `ci-validation/1590` to `develop` in this repository. Since its
+head branch is in the same repository, the trusted-PR workflows can access
+configured repository secrets and variables. The GitHub and Azure test toggles
+must be enabled, and credentials and integration-test flags must be configured
+for the corresponding checks to run; disabled or unconfigured integrations
+will still be skipped.
+
+Only do this after reviewing the fork's code and workflow changes. Same-repo
+PR workflows can expose configured secrets to the submitted code. Use
+least-privilege, temporary credentials where possible, and revoke them after
+the run. Do not copy unreviewed code into a trusted branch merely to bypass
+fork restrictions.

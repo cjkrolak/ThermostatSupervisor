@@ -28,7 +28,17 @@ jobs:
         id: check
         env:
           USE_ADO_TESTS: ${{ vars.USE_ADO_UNIT_TESTS }}
+          UNTRUSTED_PR: >-
+            ${{ github.event_name == 'pull_request' &&
+                (github.event.pull_request.head.repo.full_name != github.repository
+            ||
+                 github.actor == 'dependabot[bot]') }}
         run: |
+          if [[ "${UNTRUSTED_PR}" == "true" ]]; then
+            echo "should-run=false" >> "$GITHUB_OUTPUT"
+            echo "Azure tests are unavailable for external pull requests"
+            exit 0
+          fi
           # Check if repository variable USE_ADO_UNIT_TESTS is 'true'
           if [[ "${USE_ADO_TESTS}" != "true" &&
                 "${USE_ADO_TESTS}" != "false" ]]; then
