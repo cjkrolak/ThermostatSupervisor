@@ -575,6 +575,7 @@ class TestSiteSettings(unittest.TestCase):
         """The standalone entry point must start Flask with configured settings."""
         with (
             patch.object(site_config, "ensure_module_settings") as validate,
+            patch.object(util, "log_stdout_to_stderr", False),
             patch("src.environment.get_python_version"),
             patch("src.environment.is_raspberrypi_environment", return_value=True),
             patch(
