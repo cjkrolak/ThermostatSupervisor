@@ -61,6 +61,25 @@ class Test(utc.UnitTest):
 class SupervisorTimeoutTest(unittest.TestCase):
     """Test supervisor behavior across long-running sessions."""
 
+    def test_kumocloud_metadata_uses_configured_zone_id(self) -> None:
+        """Print Kumo metadata using the configured zone ID."""
+        mod = mock.Mock()
+        mod.ALIAS = "kumocloud"
+        thermostat = mock.Mock()
+        zone = mock.Mock()
+        mod.ThermostatClass.return_value = thermostat
+        mod.ThermostatZone.return_value = zone
+
+        with mock.patch.object(sup.util, "log_msg"):
+            result = sup._initialize_supervisor_session(
+                mod, zone_num=1, session_count=1, debug=True
+            )
+
+        self.assertEqual(result, (thermostat, zone))
+        thermostat.print_all_thermostat_metadata.assert_called_once_with(
+            1, configured_zone_id=True
+        )
+
     def test_supervisor_continues_after_two_hours(self) -> None:
         """Continue reconnecting until the requested measurements are complete."""
         inputs = mock.Mock()

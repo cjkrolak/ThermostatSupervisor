@@ -1641,7 +1641,12 @@ def create_thermostat_instance(
     # create Thermostat object
     Thermostat = ThermostatClass(zone, verbose=verbose)
     if verbose:
-        Thermostat.print_all_thermostat_metadata(zone)
+        if thermostat_type == "kumocloud":
+            Thermostat.print_all_thermostat_metadata(
+                zone, configured_zone_id=True
+            )
+        else:
+            Thermostat.print_all_thermostat_metadata(zone)
 
     # create Zone object
     Zone = ThermostatZone(Thermostat, verbose=verbose)

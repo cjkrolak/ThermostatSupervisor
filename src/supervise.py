@@ -80,7 +80,12 @@ def _initialize_supervisor_session(mod, zone_num, session_count, debug):
     # dump all meta data
     if debug:
         util.log_msg("thermostat meta data:", mode=util.BOTH_LOG, func_name=1)
-        thermostat_obj.print_all_thermostat_metadata(zone_num)
+        if mod.ALIAS == "kumocloud":
+            thermostat_obj.print_all_thermostat_metadata(
+                zone_num, configured_zone_id=True
+            )
+        else:
+            thermostat_obj.print_all_thermostat_metadata(zone_num)
 
     # get Zone object based on deviceID
     zone_obj = mod.ThermostatZone(thermostat_obj)  # type: ignore[attr-defined]

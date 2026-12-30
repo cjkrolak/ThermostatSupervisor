@@ -2388,20 +2388,45 @@ class ErrorHandlingUnitTest(utc.UnitTest):
             self.assertEqual(result["label"], "Kitchen")
 
     def test_print_all_thermostat_metadata(self):
-        """Test print_all_thermostat_metadata doesn't raise."""
-        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ), patch.object(
-            kumocloud.ThermostatClass, "get_all_metadata"
-        ) as mock_metadata, patch.object(
-            kumocloud.ThermostatClass,
-            "exec_print_all_thermostat_metadata",
+        """Test API-index default and explicit configured-ID metadata lookup."""
+        with (
+            patch.object(kumocloud.ThermostatClass, "_authenticate"),
+            patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"),
+            patch.object(
+                kumocloud.ThermostatClass,
+                "exec_print_all_thermostat_metadata",
+            ) as mock_print,
         ):
-            mock_metadata.return_value = {"test": "data"}
-            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+            with (
+                patch.dict(
+                    kumocloud_config.metadata,
+                    {
+                        0: {"zone_name": "Kitchen"},
+                        1: {"zone_name": "Living Room"},
+                    },
+                    clear=True,
+                ),
+                patch.dict(
+                    kumocloud_config.configured_zone_names,
+                    {1: "Kitchen"},
+                    clear=True,
+                ),
+            ):
+                thermostat = kumocloud.ThermostatClass(zone=1, verbose=False)
 
-            # Should not raise
-            thermostat.print_all_thermostat_metadata(0)
+                thermostat.print_all_thermostat_metadata(1)
+                self.assertEqual(
+                    mock_print.call_args.args[1],
+                    [1],
+                )
+
+                thermostat.print_all_thermostat_metadata(
+                    1, configured_zone_id=True
+                )
+                self.assertEqual(
+                    mock_print.call_args.args[1],
+                    [0],
+                )
 
     @patch("src.kumocloud.requests.Session")
     def test_assign_serials_sequentially(self, mock_session_class):

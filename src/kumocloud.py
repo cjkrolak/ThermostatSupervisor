@@ -1115,15 +1115,20 @@ class ThermostatClass(tc.ThermostatCommon):
             return self._get_mock_parameter_value(parameter, zone)
         return result
 
-    def print_all_thermostat_metadata(self, zone):
+    def print_all_thermostat_metadata(self, zone, configured_zone_id=False):
         """Print all metadata for zone to the screen.
 
         inputs:
             zone(int): specified zone, if None will print all zones.
+            configured_zone_id(bool): interpret zone as a configured zone ID.
         returns:
             None, prints result to screen
         """
-        configured_name = kumocloud_config.configured_zone_names.get(zone)
+        configured_name = (
+            kumocloud_config.configured_zone_names.get(zone)
+            if configured_zone_id
+            else None
+        )
         if configured_name is not None:
             normalized_name = configured_name.strip().casefold()
             api_zone = next(
