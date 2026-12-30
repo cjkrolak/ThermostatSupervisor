@@ -361,7 +361,6 @@ class ThermostatClass(tc.ThermostatCommon):
 
         kumocloud_config.metadata.clear()
         kumocloud_config.metadata.update(discovered_metadata)
-        kumocloud_config.supported_configs["zones"] = sorted(discovered_metadata)
 
     def _update_zone_assignments(self) -> None:
         """

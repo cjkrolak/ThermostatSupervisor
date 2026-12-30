@@ -25,10 +25,7 @@ def load_module_settings(
     if alias == "sht31":
         metadata[99] = {"zone_name": "unittest", "host_name": "none"}
     if alias == "kumocloud":
-        metadata = {
-            index: zone
-            for index, zone in enumerate(metadata[key] for key in sorted(metadata))
-        }
+        metadata = dict(sorted(metadata.items()))
         config["configured_zone_names"].clear()
         config["configured_zone_names"].update(
             {
@@ -46,9 +43,7 @@ def load_module_settings(
         for zone in config["metadata"].values():
             zone.setdefault("local_net_available", None)
     supported = config["supported_configs"]
-    supported["zones"] = (
-        list(range(len(metadata))) if alias == "kumocloud" else list(metadata)
-    )
+    supported["zones"] = list(metadata)
     supported["zip_code"] = values.get("zip_code")
     config["site_section_values"] = values
     config["temperature_policy"] = policy
@@ -62,7 +57,7 @@ def load_module_settings(
     if alias == "sht31":
         _apply_sht31_settings(config, values)
 
-    default_zone = 0 if alias == "kumocloud" else next(iter(metadata))
+    default_zone = next(iter(metadata))
     config["default_zone"] = default_zone
     config["default_zone_name"] = metadata.get(default_zone, {}).get(
         "zone_name", f"{alias}_{default_zone}"

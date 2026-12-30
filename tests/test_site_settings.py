@@ -373,6 +373,33 @@ class TestSiteSettings(unittest.TestCase):
             ):
                 self.assertEqual(zone.get_schedule_heat_sp(), 63)
 
+    def test_kumocloud_config_preserves_sparse_zone_ids(self) -> None:
+        """Use INI section numbers for the lookup, public zones, and default."""
+        for sections, expected in (
+            (
+                "[kumocloud.zone.3]\nzone_name=Kitchen\n"
+                "[kumocloud.zone.1]\nzone_name=Living Room\n",
+                {1: "Living Room", 3: "Kitchen"},
+            ),
+            ("[kumocloud.zone.9]\nzone_name=Only Room\n", {9: "Only Room"}),
+        ):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "site.ini"
+                path.write_text("[kumocloud]\n" + sections, encoding="utf-8")
+                config = {
+                    "ALIAS": "kumocloud",
+                    "metadata": {},
+                    "configured_zone_names": {},
+                    "supported_configs": {},
+                    "argv": ["supervise.py", "kumocloud", "0"],
+                }
+                site_config.load_module_settings(config, path)
+                self.assertEqual(config["configured_zone_names"], expected)
+                self.assertEqual(config["supported_configs"]["zones"], list(expected))
+                self.assertEqual(config["default_zone"], min(expected))
+                self.assertEqual(config["default_zone_name"], expected[min(expected)])
+                self.assertEqual(config["argv"][2], str(min(expected)))
+
     def test_kumocloud_policy_follows_zone_name_after_reordering(self) -> None:
         """A remapped cloud index must not select another device's policy."""
         zone = tc.ThermostatCommonZone()

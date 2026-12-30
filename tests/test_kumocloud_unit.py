@@ -7,7 +7,9 @@ to ensure serial numbers are correctly matched to zones by name.
 
 # built-in imports
 import copy
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
@@ -20,6 +22,7 @@ from src import utilities as util
 try:
     from src import kumocloud
     from src import kumocloud_config
+    from src import site_config
     from src import thermostat_common as tc
 
     kumocloud_import_error = None
@@ -959,6 +962,55 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
         self.assertEqual(first.zone_name, "Living Room")
         self.assertEqual(second.zone_name, "Living Room")
         self.assertEqual(second.zone_number, 1)
+
+    def test_sparse_configured_ids_survive_discovery_and_reordering(self) -> None:
+        """Construct configured zones across changing API orders and extra zones."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text(
+                "[kumocloud]\n"
+                "[kumocloud.zone.1]\nzone_name=Living Room\n"
+                "max_heat_setpoint=65\n"
+                "[kumocloud.zone.3]\nzone_name=Kitchen\n"
+                "max_heat_setpoint=60\n",
+                encoding="utf-8",
+            )
+            isolated = {
+                "metadata": {},
+                "configured_zone_names": {},
+                "supported_configs": {},
+                "argv": ["supervise.py", "kumocloud", "0"],
+            }
+            orders = [
+                ([], [{"name": "Kitchen"}, {"name": "Living Room"}]),
+                ([], [{"name": "Extra"}, {"name": "Living Room"}, {"name": "Kitchen"}]),
+                ([], [{"name": "Kitchen"}, {"name": "Living Room"}]),
+            ]
+            with (
+                patch.dict(kumocloud_config.__dict__, isolated),
+                patch.object(kumocloud.ThermostatClass, "_authenticate"),
+                patch.object(
+                    kumocloud.ThermostatClass,
+                    "_get_sites_and_zones",
+                    side_effect=orders,
+                ),
+            ):
+                site_config.load_module_settings(kumocloud_config.__dict__, path)
+                for configured_id, name, index in (
+                    (1, "Living Room", 1),
+                    (3, "Kitchen", 2),
+                    (1, "Living Room", 1),
+                ):
+                    thermostat = kumocloud.ThermostatClass(configured_id, False)
+                    self.assertEqual(thermostat.zone_name, name)
+                    self.assertEqual(thermostat.zone_number, index)
+                    self.assertEqual(
+                        kumocloud_config.supported_configs["zones"], [1, 3]
+                    )
+                    self.assertEqual(
+                        kumocloud_config.metadata[index]["max_heat_setpoint"],
+                        "65" if configured_id == 1 else "60",
+                    )
 
     @patch("src.kumocloud.requests.Session")
     def test_update_zone_assignments_api_error(self, mock_session_class):
