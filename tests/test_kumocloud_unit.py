@@ -926,9 +926,7 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
             }
         )
         kumocloud_config.configured_zone_names.clear()
-        kumocloud_config.configured_zone_names.update(
-            {0: "Office", 1: "OFFICE"}
-        )
+        kumocloud_config.configured_zone_names.update({0: "Office", 1: "OFFICE"})
 
         try:
             with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(

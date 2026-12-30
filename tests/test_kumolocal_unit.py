@@ -608,9 +608,7 @@ class TargetZoneIdResolutionUnitTest(utc.UnitTest):
             self.assertIsNone(
                 thermostat._resolve_zone_number_for_device("office", None)
             )
-            self.assertIsNone(
-                thermostat._resolve_zone_number_for_device("!!!", None)
-            )
+            self.assertIsNone(thermostat._resolve_zone_number_for_device("!!!", None))
 
     def test_get_target_zone_id_normalizes_zone_name(self):
         """Test get_target_zone_id matches zone names with format differences."""
