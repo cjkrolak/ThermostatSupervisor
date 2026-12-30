@@ -985,6 +985,11 @@ class ThermostatClass(
         ]
         if len(normalized_matches) == 1:
             return normalized_matches[0]
+        if len(normalized_matches) > 1:
+            raise KeyError(
+                f"Configured zone name '{self.zone_name}' is ambiguous in "
+                f"kumolocal zones: {[name for name, _ in normalized_matches]}"
+            )
 
         return self.zone_name, None
 
