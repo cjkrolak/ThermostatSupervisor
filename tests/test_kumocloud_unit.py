@@ -1048,6 +1048,7 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
                 patch.object(tc.api, "verify_required_env_variables"),
                 patch.object(tc.api, "load_hardware_library"),
                 patch.object(tc.api, "uip", Mock()),
+                patch.object(util, "log_msg"),
             ):
                 site_config.load_module_settings(kumocloud_config.__dict__, path)
                 tc.create_thermostat_instance(
