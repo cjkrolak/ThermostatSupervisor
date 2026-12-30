@@ -5,6 +5,7 @@ Integration tests for weather functionality with thermostat reporting.
 # built-in imports
 import inspect
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 # third-party imports
@@ -76,7 +77,10 @@ class TestWeatherIntegration(utc.UnitTest):
 
     def test_kumocloud_sparse_zone_zip_after_discovery(self) -> None:
         """Resolve a configured sparse ID after metadata uses API indices."""
-        metadata = {0: {"zone_name": "Only Room", "zip_code": "55760"}}
+        metadata = {
+            0: {"zone_name": "only room", "zip_code": "55760"},
+            9: {"zone_name": "Other Room", "zip_code": "10001"},
+        }
         with (
             patch.object(kumocloud_config, "metadata", metadata),
             patch.object(
@@ -87,6 +91,42 @@ class TestWeatherIntegration(utc.UnitTest):
             patch.object(api, "config_modules", [kumocloud_config]),
         ):
             self.assertEqual(tc._get_zone_zip_code("kumocloud", 9), "55760")
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", "9"), "55760")
+            with (
+                patch.object(weather, "get_weather_api_key", return_value=None),
+                patch.object(
+                    weather, "get_outdoor_weather", return_value={"outdoor_temp": 70}
+                ) as get_weather,
+            ):
+                result = tc._get_outdoor_weather_data("kumocloud", [9], True)
+            self.assertEqual(result, {"55760": {"outdoor_temp": 70}})
+            get_weather.assert_called_once_with("55760", None)
+
+    def test_kumocloud_zone_zip_fallbacks(self) -> None:
+        """Retain numeric metadata and thermostat default fallbacks."""
+        metadata = {
+            0: {"zone_name": "Room A"},
+            1: {"zone_name": "Room B", "zip_code": "90210"},
+        }
+        with (
+            patch.object(kumocloud_config, "metadata", metadata),
+            patch.object(kumocloud_config, "configured_zone_names", {9: "Room A"}),
+            patch.object(api, "config_modules", [kumocloud_config]),
+            patch.dict(api.SUPPORTED_THERMOSTATS, {"kumocloud": {"zip_code": "10001"}}),
+        ):
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", 9), "10001")
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", "1"), "90210")
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", 5), "10001")
+
+    def test_generic_zone_metadata_resolver(self) -> None:
+        """Allow other integrations to resolve metadata without a special case."""
+        resolver = MagicMock(return_value={"zip_code": "02108"})
+        config = SimpleNamespace(
+            ALIAS="example", metadata={}, get_zone_metadata=resolver
+        )
+        with patch.object(api, "config_modules", [config]):
+            self.assertEqual(tc._get_zone_zip_code("example", 2), "02108")
+        resolver.assert_called_once_with(2)
 
     def test_zone_weather_uses_zone_zip_and_global_fallback(self):
         """Use zone overrides while retaining defaults for other thermostat types."""
