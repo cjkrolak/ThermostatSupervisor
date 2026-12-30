@@ -1071,6 +1071,18 @@ class ThermostatClass(tc.ThermostatCommon):
         returns:
             None, prints result to screen
         """
+        configured_name = kumocloud_config.configured_zone_names.get(zone)
+        if configured_name is not None:
+            configured_name = configured_name.strip().casefold()
+            zone = next(
+                (
+                    index
+                    for index, metadata in kumocloud_config.metadata.items()
+                    if metadata.get("zone_name", "").strip().casefold()
+                    == configured_name
+                ),
+                self.zone_number,
+            )
         self.exec_print_all_thermostat_metadata(self.get_all_metadata, [zone])
 
 
