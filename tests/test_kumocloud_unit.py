@@ -1168,6 +1168,53 @@ class GetMetadataUnitTest(utc.UnitTest):
 
         self.assertEqual(thermostat.get_zone_index_from_name(), 2)
 
+    def test_get_zone_index_prefers_exact_name(self) -> None:
+        """Exact matches win even when other names normalize identically."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(
+            {0: {"zone_name": "Office"}, 1: {"zone_name": "OFFICE"}}
+        )
+        thermostat = kumocloud.ThermostatClass.__new__(kumocloud.ThermostatClass)
+        thermostat.verbose = False
+        for name, expected in (("Office", 0), ("OFFICE", 1)):
+            with self.subTest(name=name):
+                thermostat.zone_name = name
+                self.assertEqual(thermostat.get_zone_index_from_name(), expected)
+
+    def test_get_zone_index_rejects_ambiguous_normalized_name(self) -> None:
+        """Do not choose arbitrarily when normalized names collide."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(
+            {0: {"zone_name": "Office"}, 1: {"zone_name": " OFFICE "}}
+        )
+        thermostat = kumocloud.ThermostatClass.__new__(kumocloud.ThermostatClass)
+        thermostat.verbose = False
+        thermostat.zone_name = "office"
+
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            thermostat.get_zone_index_from_name()
+
+    def test_get_zone_index_skips_invalid_labels(self) -> None:
+        """Ignore missing and non-string labels for exact and normalized lookup."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(
+            {
+                0: {"zone_name": None},
+                1: {"zone_name": 123},
+                2: {},
+                3: {"zone_name": "Office"},
+            }
+        )
+        thermostat = kumocloud.ThermostatClass.__new__(kumocloud.ThermostatClass)
+        thermostat.verbose = False
+        for name in ("Office", " office "):
+            with self.subTest(name=name):
+                thermostat.zone_name = name
+                self.assertEqual(thermostat.get_zone_index_from_name(), 3)
+        thermostat.zone_name = "Missing"
+        with self.assertRaisesRegex(ValueError, "not found"):
+            thermostat.get_zone_index_from_name()
+
     def test_process_raw_data_with_parameter(self):
         """Test _process_raw_data extracts specific parameter."""
         raw_json = {

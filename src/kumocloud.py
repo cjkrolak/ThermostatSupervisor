@@ -640,7 +640,7 @@ class ThermostatClass(tc.ThermostatCommon):
 
     def get_zone_index_from_name(self) -> int:
         """
-        Return the zone index using a stripped, case-insensitive zone name.
+        Return the exact zone index, or a unique normalized name match.
 
         inputs:
             None
@@ -650,27 +650,33 @@ class ThermostatClass(tc.ThermostatCommon):
         if self.verbose:
             print(f"getting index for zone_name={self.zone_name}...")
             print(f"metadata dict={kumocloud_config.metadata}")
-        try:
-            zone_index = [
-                i
-                for i in kumocloud_config.metadata
-                if kumocloud_config.metadata[i]["zone_name"].strip().casefold()
-                == self.zone_name.strip().casefold()
-            ][0]
-        except IndexError:
-            # Create a helpful error message with valid zone names
-            valid_zone_names = [
-                kumocloud_config.metadata[i]["zone_name"]
-                for i in kumocloud_config.metadata
-            ]
-            error_msg = (
-                f"zone_name='{self.zone_name}' not found in kumocloud metadata. "
-                f"Valid zone names are: {valid_zone_names}. "
-                f"Available zone indices are: "
-                f"{list(kumocloud_config.metadata.keys())}"
+        names = {
+            index: zone.get("zone_name")
+            for index, zone in kumocloud_config.metadata.items()
+            if isinstance(zone.get("zone_name"), str)
+        }
+        for index, name in names.items():
+            if name == self.zone_name:
+                return index
+
+        matches = [
+            index
+            for index, name in names.items()
+            if isinstance(self.zone_name, str)
+            and name.strip().casefold() == self.zone_name.strip().casefold()
+        ]
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            raise ValueError(
+                f"zone_name='{self.zone_name}' is ambiguous in kumocloud metadata. "
+                f"Matching zone indices are: {matches}"
             )
-            raise ValueError(error_msg) from None
-        return zone_index
+        raise ValueError(
+            f"zone_name='{self.zone_name}' not found in kumocloud metadata. "
+            f"Valid zone names are: {list(names.values())}. "
+            f"Available zone indices are: {list(kumocloud_config.metadata.keys())}"
+        )
 
     def get_all_metadata(self, zone=None, retry=False):
         """Get all thermostat meta data for zone from kumocloud.
