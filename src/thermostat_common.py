@@ -201,20 +201,13 @@ class ThermostatCommonZone:
             return float(default)
         thermostat = getattr(self, "Thermostat", None)
         number = getattr(thermostat, "zone_number", self.zone_number)
-        if self.thermostat_type == "emulator":
-            number = getattr(thermostat, "zone_name", number)
         metadata = getattr(config, "metadata", {})
-        zone = metadata.get(number, {})
-        if self.thermostat_type == "kumocloud" and thermostat is not None:
-            name = getattr(thermostat, "zone_name", None)
-            zone = next(
-                (
-                    entry
-                    for entry in metadata.values()
-                    if entry.get("zone_name") == name
-                ),
-                {},
-            )
+        metadata_resolver = getattr(config, "get_temperature_policy_metadata", None)
+        zone = (
+            metadata_resolver(thermostat, number)
+            if metadata_resolver is not None
+            else metadata.get(number, {})
+        )
         policy = getattr(config, "temperature_policy", {})
         return float(zone.get(key, policy.get(key, default)))
 
@@ -1847,14 +1840,18 @@ def _get_zone_zip_code(thermostat_type: str, zone: int | str) -> str | None:
         (module for module in api.config_modules if module.ALIAS == thermostat_type),
         None,
     )
-    zone_metadata = getattr(config_module, "metadata", {}).get(zone, {})
+    metadata = getattr(config_module, "metadata", {})
+    metadata_resolver = getattr(config_module, "get_zone_metadata", None)
+    if metadata_resolver is not None:
+        zone_metadata = metadata_resolver(zone)
+        return zone_metadata.get("zip_code") or thermostat_config.get("zip_code")
+
+    zone_metadata = metadata.get(zone, {})
     if not zone_metadata:
         zone_metadata = next(
             (
-                metadata
-                for metadata_zone, metadata in getattr(
-                    config_module, "metadata", {}
-                ).items()
+                zone_data
+                for metadata_zone, zone_data in metadata.items()
                 if str(metadata_zone) == str(zone)
             ),
             {},
