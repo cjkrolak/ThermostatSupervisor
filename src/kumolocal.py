@@ -371,12 +371,29 @@ class ThermostatClass(
                 if zone_meta.get("ip_address") == local_address:
                     return zone_number
 
+        if not isinstance(device_name, str) or not device_name.strip():
+            return None
+
+        exact_matches = [
+            zone_number
+            for zone_number, zone_meta in kumolocal_config.metadata.items()
+            if zone_meta.get("zone_name") == device_name
+        ]
+        if len(exact_matches) == 1:
+            return exact_matches[0]
+
         normalized_device_name = self._normalize_zone_name(device_name)
-        for zone_number, zone_meta in kumolocal_config.metadata.items():
-            if self._normalize_zone_name(zone_meta.get("zone_name")) == (
-                normalized_device_name
-            ):
-                return zone_number
+        if not normalized_device_name:
+            return None
+
+        normalized_matches = [
+            zone_number
+            for zone_number, zone_meta in kumolocal_config.metadata.items()
+            if self._normalize_zone_name(zone_meta.get("zone_name"))
+            == normalized_device_name
+        ]
+        if len(normalized_matches) == 1:
+            return normalized_matches[0]
 
         return None
 
@@ -945,11 +962,35 @@ class ThermostatClass(
         return self.zone_name, None
 
     def _get_device_by_normalized_zone_name(self, kumos):
-        """Return a matching zone using normalized zone labels."""
+        """Return an exact or uniquely normalized match for the configured zone."""
+        if not isinstance(self.zone_name, str) or not self.zone_name.strip():
+            return self.zone_name, None
+
+        exact_matches = [
+            (candidate_zone_name, candidate_device_id)
+            for candidate_zone_name, candidate_device_id in kumos.items()
+            if candidate_zone_name == self.zone_name
+        ]
+        if len(exact_matches) == 1:
+            return exact_matches[0]
+
         target_zone_name = self._normalize_zone_name(self.zone_name)
-        for candidate_zone_name, candidate_device_id in kumos.items():
-            if self._normalize_zone_name(candidate_zone_name) == target_zone_name:
-                return candidate_zone_name, candidate_device_id
+        if not target_zone_name:
+            return self.zone_name, None
+
+        normalized_matches = [
+            (candidate_zone_name, candidate_device_id)
+            for candidate_zone_name, candidate_device_id in kumos.items()
+            if self._normalize_zone_name(candidate_zone_name) == target_zone_name
+        ]
+        if len(normalized_matches) == 1:
+            return normalized_matches[0]
+        if len(normalized_matches) > 1:
+            raise KeyError(
+                f"Configured zone name '{self.zone_name}' is ambiguous in "
+                f"kumolocal zones: {[name for name, _ in normalized_matches]}"
+            )
+
         return self.zone_name, None
 
     def _raise_zone_lookup_error(self, kumos, zone) -> None:
