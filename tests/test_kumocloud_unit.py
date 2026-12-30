@@ -1217,6 +1217,54 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
         self.assertEqual(second.device_id, 1)
         self.assertEqual(kumocloud_config.metadata[1]["zone_name"], "LIVING ROOM")
 
+    def test_factory_prints_metadata_for_sparse_configured_zone(self) -> None:
+        """Translate a sparse configured ID in the verbose factory path."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text(
+                "[kumocloud]\n[kumocloud.zone.9]\nzone_name=Only Room\n",
+                encoding="utf-8",
+            )
+            isolated = {
+                "metadata": {},
+                "configured_zone_names": {},
+                "supported_configs": {},
+                "argv": ["supervise.py", "kumocloud", "0"],
+            }
+
+            class TestZone:
+                """Minimal zone object for the thermostat factory."""
+
+                def __init__(self, _thermostat, verbose=True):
+                    self.verbose = verbose
+
+                def update_runtime_parameters(self):
+                    """No runtime parameters are required for this regression."""
+
+            with (
+                patch.dict(kumocloud_config.__dict__, isolated),
+                patch.object(kumocloud.ThermostatClass, "_authenticate"),
+                patch.object(
+                    kumocloud.ThermostatClass,
+                    "_get_sites_and_zones",
+                    return_value=([{"id": "site"}], [{"name": "Only Room"}]),
+                ),
+                patch.object(kumocloud.ThermostatClass, "get_all_metadata") as metadata,
+                patch.object(tc.api, "verify_required_env_variables"),
+                patch.object(tc.api, "load_hardware_library"),
+                patch.object(tc.api, "uip", Mock()),
+            ):
+                site_config.load_module_settings(kumocloud_config.__dict__, path)
+                tc.create_thermostat_instance(
+                    "kumocloud",
+                    9,
+                    kumocloud.ThermostatClass,
+                    TestZone,
+                    verbose=True,
+                )
+
+            metadata.assert_called_once_with(0)
+
     @patch("src.kumocloud.requests.Session")
     def test_update_zone_assignments_api_error(self, mock_session_class):
         """Test zone assignment handles API errors gracefully."""
