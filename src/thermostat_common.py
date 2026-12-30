@@ -1847,18 +1847,21 @@ def _get_zone_zip_code(thermostat_type: str, zone: int | str) -> str | None:
         (module for module in api.config_modules if module.ALIAS == thermostat_type),
         None,
     )
-    zone_metadata = getattr(config_module, "metadata", {}).get(zone, {})
-    if not zone_metadata:
-        zone_metadata = next(
-            (
-                metadata
-                for metadata_zone, metadata in getattr(
-                    config_module, "metadata", {}
-                ).items()
-                if str(metadata_zone) == str(zone)
-            ),
-            {},
-        )
+    metadata = getattr(config_module, "metadata", {})
+    resolve_metadata = getattr(config_module, "get_zone_metadata", None)
+    if resolve_metadata:
+        zone_metadata = resolve_metadata(zone)
+    else:
+        zone_metadata = metadata.get(zone, {})
+        if not zone_metadata:
+            zone_metadata = next(
+                (
+                    metadata
+                    for metadata_zone, metadata in metadata.items()
+                    if str(metadata_zone) == str(zone)
+                ),
+                {},
+            )
     return zone_metadata.get("zip_code") or thermostat_config.get("zip_code")
 
 

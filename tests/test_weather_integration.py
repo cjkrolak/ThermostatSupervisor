@@ -5,6 +5,7 @@ Integration tests for weather functionality with thermostat reporting.
 # built-in imports
 import inspect
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 # third-party imports
@@ -72,6 +73,16 @@ class TestWeatherIntegration(utc.UnitTest):
         self.assertEqual(result["10001"]["outdoor_temp"], 70.0)
         self.assertEqual(request.call_args.kwargs["params"]["zip"], "10001,US")
         request.assert_called_once()
+
+    def test_generic_zone_metadata_resolver(self) -> None:
+        """Allow other integrations to resolve metadata without a special case."""
+        resolver = MagicMock(return_value={"zip_code": "02108"})
+        config = SimpleNamespace(
+            ALIAS="example", metadata={}, get_zone_metadata=resolver
+        )
+        with patch.object(api, "config_modules", [config]):
+            self.assertEqual(tc._get_zone_zip_code("example", 2), "02108")
+        resolver.assert_called_once_with(2)
 
     def test_zone_weather_uses_zone_zip_and_global_fallback(self):
         """Use zone overrides while retaining defaults for other thermostat types."""

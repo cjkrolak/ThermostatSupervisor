@@ -3,6 +3,7 @@ kumocloud config file for the KumoCloud v3 API.
 """
 
 # built-in imports
+from typing import Any, Dict
 
 # third-party imports
 
@@ -44,6 +45,28 @@ metadata = {}
 
 # Stable configured zone IDs mapped to the names loaded from site settings.
 configured_zone_names = {}
+
+
+def get_zone_metadata(zone: int | str) -> Dict[str, Any]:
+    """Resolve configured zone IDs to metadata keyed by the current API index."""
+    configured_name = next(
+        (
+            name
+            for configured_zone, name in configured_zone_names.items()
+            if str(configured_zone) == str(zone)
+        ),
+        None,
+    )
+    if not configured_name:
+        return {}
+    return next(
+        (
+            item
+            for item in metadata.values()
+            if str(item.get("zone_name", "")).casefold() == configured_name.casefold()
+        ),
+        {},
+    )
 
 
 def get_available_zones():
