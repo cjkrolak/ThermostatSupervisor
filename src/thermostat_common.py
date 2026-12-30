@@ -201,20 +201,13 @@ class ThermostatCommonZone:
             return float(default)
         thermostat = getattr(self, "Thermostat", None)
         number = getattr(thermostat, "zone_number", self.zone_number)
-        if self.thermostat_type == "emulator":
-            number = getattr(thermostat, "zone_name", number)
         metadata = getattr(config, "metadata", {})
-        zone = metadata.get(number, {})
-        if self.thermostat_type == "kumocloud" and thermostat is not None:
-            name = getattr(thermostat, "zone_name", None)
-            zone = next(
-                (
-                    entry
-                    for entry in metadata.values()
-                    if entry.get("zone_name") == name
-                ),
-                {},
-            )
+        metadata_resolver = getattr(config, "get_temperature_policy_metadata", None)
+        zone = (
+            metadata_resolver(thermostat, number)
+            if metadata_resolver is not None
+            else metadata.get(number, {})
+        )
         policy = getattr(config, "temperature_policy", {})
         return float(zone.get(key, policy.get(key, default)))
 
@@ -1848,34 +1841,13 @@ def _get_zone_zip_code(thermostat_type: str, zone: int | str) -> str | None:
         None,
     )
     metadata = getattr(config_module, "metadata", {})
-    configured_zone_name = None
-    if thermostat_type == "kumocloud":
-        configured_zone_names = getattr(config_module, "configured_zone_names", {})
-        configured_zone_name = configured_zone_names.get(zone)
-        if configured_zone_name is None:
-            configured_zone_name = next(
-                (
-                    name
-                    for configured_zone, name in configured_zone_names.items()
-                    if str(configured_zone) == str(zone)
-                ),
-                None,
-            )
-    zone_metadata = {}
-    if configured_zone_name:
-        configured_name = configured_zone_name.strip().casefold()
-        zone_metadata = next(
-            (
-                zone_data
-                for zone_data in metadata.values()
-                if (zone_data.get("zone_name") or "").strip().casefold()
-                == configured_name
-            ),
-            {},
-        )
-    if not zone_metadata and not configured_zone_name:
-        zone_metadata = metadata.get(zone, {})
-    if not zone_metadata and not configured_zone_name:
+    metadata_resolver = getattr(config_module, "get_zone_metadata", None)
+    if metadata_resolver is not None:
+        zone_metadata = metadata_resolver(zone)
+        return zone_metadata.get("zip_code") or thermostat_config.get("zip_code")
+
+    zone_metadata = metadata.get(zone, {})
+    if not zone_metadata:
         zone_metadata = next(
             (
                 zone_data

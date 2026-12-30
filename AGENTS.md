@@ -8,6 +8,17 @@ This project is a **Thermostat Supervisor** application that:
 - Runs on Raspberry Pi and standard Linux systems
 - Uses Python 3.13 as the primary development version
 
+### Thermostat Architecture
+- Keep `src/thermostat_common.py` thermostat-brand independent: do not add
+  brand-specific imports, alias checks, or metadata-resolution rules.
+- Put brand-specific behavior in the corresponding thermostat or configuration
+  module. Common code should use generic interfaces or optional hooks, such as
+  `get_zone_metadata(zone)` or
+  `get_temperature_policy_metadata(thermostat, zone)` on configuration modules,
+  with brand-neutral defaults.
+- A metadata hook returning an empty dictionary is authoritative; do not retry
+  positional lookup, which could select a different zone after API reordering.
+
 ### Python Instructions
 - **Python Version**: This project uses Python 3.13. Ensure all code is
   compatible.
