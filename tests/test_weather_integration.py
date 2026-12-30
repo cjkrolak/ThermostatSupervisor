@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 
 # local imports
 from src import blink_config, emulator_config
+from src import kumocloud_config
 from src import thermostat_api as api
 from src import thermostat_common as tc
 from src import utilities as util
@@ -72,6 +73,20 @@ class TestWeatherIntegration(utc.UnitTest):
         self.assertEqual(result["10001"]["outdoor_temp"], 70.0)
         self.assertEqual(request.call_args.kwargs["params"]["zip"], "10001,US")
         request.assert_called_once()
+
+    def test_kumocloud_sparse_zone_zip_after_discovery(self) -> None:
+        """Resolve a configured sparse ID after metadata uses API indices."""
+        metadata = {0: {"zone_name": "Only Room", "zip_code": "55760"}}
+        with (
+            patch.object(kumocloud_config, "metadata", metadata),
+            patch.object(
+                kumocloud_config,
+                "configured_zone_names",
+                {9: "Only Room"},
+            ),
+            patch.object(api, "config_modules", [kumocloud_config]),
+        ):
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", 9), "55760")
 
     def test_zone_weather_uses_zone_zip_and_global_fallback(self):
         """Use zone overrides while retaining defaults for other thermostat types."""

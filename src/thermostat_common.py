@@ -1847,14 +1847,37 @@ def _get_zone_zip_code(thermostat_type: str, zone: int | str) -> str | None:
         (module for module in api.config_modules if module.ALIAS == thermostat_type),
         None,
     )
-    zone_metadata = getattr(config_module, "metadata", {}).get(zone, {})
+    metadata = getattr(config_module, "metadata", {})
+    zone_metadata = {}
+    if thermostat_type == "kumocloud":
+        configured_names = getattr(config_module, "configured_zone_names", {})
+        configured_name = configured_names.get(zone)
+        if configured_name is None:
+            configured_name = next(
+                (
+                    name
+                    for configured_zone, name in configured_names.items()
+                    if str(configured_zone) == str(zone)
+                ),
+                None,
+            )
+        if configured_name:
+            zone_metadata = next(
+                (
+                    item
+                    for item in metadata.values()
+                    if str(item.get("zone_name", "")).casefold()
+                    == configured_name.casefold()
+                ),
+                {},
+            )
+    if not zone_metadata:
+        zone_metadata = metadata.get(zone, {})
     if not zone_metadata:
         zone_metadata = next(
             (
                 metadata
-                for metadata_zone, metadata in getattr(
-                    config_module, "metadata", {}
-                ).items()
+                for metadata_zone, metadata in metadata.items()
                 if str(metadata_zone) == str(zone)
             ),
             {},
