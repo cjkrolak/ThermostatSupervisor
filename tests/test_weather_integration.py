@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 # third-party imports
 
 # local imports
-from src import blink_config, emulator_config
+from src import blink_config, emulator_config, kumocloud_config
 from src import thermostat_api as api
 from src import thermostat_common as tc
 from src import utilities as util
@@ -120,6 +120,26 @@ class TestWeatherIntegration(utc.UnitTest):
         self.assertIn("outdoor(02108): 68.5°F", output)
         self.assertIn("1    | zone 1 | 70.0 °F", output)
         self.assertIn("outdoor(90210): 68.5°F", output)
+
+    def test_kumocloud_zone_weather_follows_configured_zone_names(self):
+        """Resolve Kumo ZIP codes by stable names after API index reordering."""
+        with (
+            patch.dict(
+                kumocloud_config.configured_zone_names,
+                {0: "Kitchen", 1: "Living Room"},
+                clear=True,
+            ),
+            patch.dict(
+                kumocloud_config.metadata,
+                {
+                    0: {"zone_name": "Living Room", "zip_code": "11111"},
+                    1: {"zone_name": "Kitchen", "zip_code": "22222"},
+                },
+                clear=True,
+            ),
+        ):
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", 0), "22222")
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", "1"), "11111")
 
     @patch("src.weather.get_outdoor_weather")
     @patch("src.weather.get_weather_api_key")
