@@ -334,26 +334,30 @@ class ThermostatClass(tc.ThermostatCommon):
         self, zone_name_to_index: Dict[str, int]
     ) -> None:
         """Map API-assigned indices onto configured metadata by exact zone name."""
-        configured_by_name = {
-            metadata["zone_name"].strip().casefold(): metadata
+        configured_metadata = [
+            metadata
             for metadata in kumocloud_config.metadata.values()
             if metadata.get("zone_name")
-        }
+        ]
+        selected_metadata = self._find_configured_zone_metadata(
+            self.zone_name, configured_metadata
+        )
         discovered_metadata = {}
+        selected_zone_found = False
         for zone_name, index in zone_name_to_index.items():
-            configured = configured_by_name.get(zone_name.strip().casefold())
+            configured = self._find_configured_zone_metadata(
+                zone_name, configured_metadata
+            )
             if configured is not None:
                 discovered_metadata[index] = {
                     **configured,
                     "zone_name": zone_name,
                 }
-                if self.zone_name.strip().casefold() == zone_name.strip().casefold():
+                if configured is selected_metadata:
                     self.zone_name = zone_name
+                    selected_zone_found = True
 
-        selected_name = self.zone_name.strip().casefold()
-        if not any(
-            name.strip().casefold() == selected_name for name in zone_name_to_index
-        ):
+        if not selected_zone_found:
             raise ValueError(
                 f"Configured KumoCloud zone {self.zone_name!r} was not found "
                 "in the API zone list"
@@ -362,6 +366,23 @@ class ThermostatClass(tc.ThermostatCommon):
         kumocloud_config.metadata.clear()
         kumocloud_config.metadata.update(discovered_metadata)
         kumocloud_config.supported_configs["zones"] = sorted(discovered_metadata)
+
+    @staticmethod
+    def _find_configured_zone_metadata(
+        zone_name: str, configured_metadata: List[Dict[str, Any]]
+    ) -> Dict[str, Any] | None:
+        """Return an exact zone match or a uniquely normalized match."""
+        for metadata in configured_metadata:
+            if metadata["zone_name"] == zone_name:
+                return metadata
+
+        normalized_name = zone_name.strip().casefold()
+        matches = [
+            metadata
+            for metadata in configured_metadata
+            if metadata["zone_name"].strip().casefold() == normalized_name
+        ]
+        return matches[0] if len(matches) == 1 else None
 
     def _update_zone_assignments(self) -> None:
         """
