@@ -2,6 +2,7 @@
 
 # built-in imports
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from src import (
     emulator,
     emulator_config,
     kumocloud_config,
+    sht31_config,
     sht31_start,
     site_config,
     site_settings,
@@ -553,6 +555,51 @@ class TestSiteSettings(unittest.TestCase):
         validate.assert_called_once_with(vars(sht31_start.sht31_config))
         noip_enabled.assert_not_called()
         server.assert_not_called()
+
+    def test_sht31_entry_point_rejects_invalid_settings(self) -> None:
+        """The standalone entry point must not call app.run for invalid settings."""
+        with (
+            patch.object(
+                site_config,
+                "ensure_module_settings",
+                side_effect=ValueError("invalid SHT31 settings"),
+            ) as validate,
+            patch("flask.Flask.run") as run,
+        ):
+            with self.assertRaisesRegex(ValueError, "invalid SHT31 settings"):
+                runpy.run_module("src.sht31_flask_server", run_name="__main__")
+        validate.assert_called_once()
+        run.assert_not_called()
+
+    def test_sht31_entry_point_runs_with_valid_settings(self) -> None:
+        """The standalone entry point must start Flask with configured settings."""
+        with (
+            patch.object(site_config, "ensure_module_settings") as validate,
+            patch("src.environment.get_python_version"),
+            patch("src.environment.is_raspberrypi_environment", return_value=True),
+            patch(
+                "src.utilities.UserInputs.get_user_inputs",
+                return_value=False,
+            ),
+            patch("src.flask_generic.schedule_ipban_block_list_report"),
+            patch.object(sht31_config, "FLASK_PORT", 9443),
+            patch.object(
+                sht31_config,
+                "FLASK_SSL_CERT",
+                ("cert.pem", "key.pem"),
+            ),
+            patch("flask.Flask.run") as run,
+        ):
+            runpy.run_module("src.sht31_flask_server", run_name="__main__")
+
+        validate.assert_called_once_with(vars(sht31_config))
+        run.assert_called_once_with(
+            host="0.0.0.0",
+            port=9443,
+            debug=False,
+            threaded=True,
+            ssl_context=("cert.pem", "key.pem"),
+        )
 
 
 if __name__ == "__main__":
