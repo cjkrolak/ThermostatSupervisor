@@ -5,12 +5,13 @@ Integration tests for weather functionality with thermostat reporting.
 # built-in imports
 import inspect
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 # third-party imports
 
 # local imports
-from src import blink_config, emulator_config
+from src import blink_config, emulator_config, kumocloud_config
 from src import thermostat_api as api
 from src import thermostat_common as tc
 from src import utilities as util
@@ -120,6 +121,76 @@ class TestWeatherIntegration(utc.UnitTest):
         self.assertIn("outdoor(02108): 68.5°F", output)
         self.assertIn("1    | zone 1 | 70.0 °F", output)
         self.assertIn("outdoor(90210): 68.5°F", output)
+
+    def test_kumocloud_zone_weather_follows_configured_zone_names(self):
+        """Resolve Kumo ZIP codes by stable names after API index reordering."""
+        with (
+            patch.dict(
+                kumocloud_config.configured_zone_names,
+                {0: "Kitchen", 1: "Living Room"},
+                clear=True,
+            ),
+            patch.dict(
+                kumocloud_config.metadata,
+                {
+                    0: {"zone_name": "Living Room", "zip_code": "11111"},
+                    1: {"zone_name": "Kitchen", "zip_code": "22222"},
+                },
+                clear=True,
+            ),
+        ):
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", 0), "22222")
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", "1"), "11111")
+
+    def test_kumocloud_metadata_resolution_fallbacks(self) -> None:
+        """Normalize names and IDs without falling back from a missing name."""
+        cases = [
+            ({0: " kitchen "}, {1: {"zone_name": "KITCHEN"}}, "0", 1),
+            ({"0": "Kitchen"}, {1: {"zone_name": "Kitchen"}}, 0, 1),
+            ({0: "Missing"}, {0: {"zone_name": "Kitchen"}}, 0, None),
+            ({0: "Kitchen"}, {0: {"zone_name": None}}, 0, None),
+            ({}, {0: {"zone_name": "Kitchen"}}, 0, 0),
+            ({}, {"0": {"zone_name": "Kitchen"}}, 0, "0"),
+            ({0: ""}, {0: {"zone_name": "Kitchen"}}, "0", 0),
+            ({}, {}, 0, None),
+        ]
+        for names, metadata, zone, expected_key in cases:
+            with (
+                self.subTest(names=names, metadata=metadata, zone=zone),
+                patch.dict(kumocloud_config.configured_zone_names, names, clear=True),
+                patch.dict(kumocloud_config.metadata, metadata, clear=True),
+            ):
+                self.assertEqual(
+                    kumocloud_config.get_zone_metadata(zone),
+                    metadata.get(expected_key, {}),
+                )
+
+    def test_zone_weather_uses_generic_metadata_hook(self) -> None:
+        """Honor any config's metadata hook, including an authoritative miss."""
+        resolver = MagicMock()
+        config = SimpleNamespace(
+            ALIAS="emulator",
+            metadata={0: {"zip_code": "99999"}},
+            get_zone_metadata=resolver,
+        )
+        for resolved, expected in [
+            ({"zip_code": "22222"}, "22222"),
+            ({}, "10001"),
+            ({"zip_code": None}, "10001"),
+        ]:
+            with (
+                self.subTest(resolved=resolved),
+                patch.object(api, "config_modules", [config]),
+            ):
+                resolver.return_value = resolved
+                self.assertEqual(tc._get_zone_zip_code("emulator", 0), expected)
+                resolver.assert_called_with(0)
+
+    def test_zone_weather_without_metadata_hook(self) -> None:
+        """Retain numeric/string ID matching and unknown-thermostat defaults."""
+        self.assertEqual(tc._get_zone_zip_code("blink", "1"), "90210")
+        self.assertEqual(tc._get_zone_zip_code("emulator", 999), "10001")
+        self.assertIsNone(tc._get_zone_zip_code("unknown", 0))
 
     @patch("src.weather.get_outdoor_weather")
     @patch("src.weather.get_weather_api_key")

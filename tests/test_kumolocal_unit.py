@@ -541,6 +541,77 @@ class KeyErrorHandlingUnitTest(utc.UnitTest):
 class TargetZoneIdResolutionUnitTest(utc.UnitTest):
     """Unit tests for kumolocal target zone ID resolution."""
 
+    def test_get_target_zone_id_prefers_exact_name_in_normalized_collision(self):
+        """Exact name should win even when another device normalizes identically."""
+        thermostat = kumolocal.ThermostatClass.__new__(kumolocal.ThermostatClass)
+        thermostat.zone_name = "OFFICE"
+
+        matched_name, device = thermostat._get_device_by_normalized_zone_name(
+            {"Office": "first", "OFFICE": "exact"}
+        )
+
+        self.assertEqual((matched_name, device), ("OFFICE", "exact"))
+
+    def test_get_target_zone_id_rejects_ambiguous_normalized_name(self):
+        """Do not select the first device when normalized labels collide."""
+        thermostat = kumolocal.ThermostatClass.__new__(kumolocal.ThermostatClass)
+        thermostat.zone_name = "office"
+
+        matched_name, device = thermostat._get_device_by_normalized_zone_name(
+            {"Office": "first", " OFFICE ": "second"}
+        )
+
+        self.assertEqual(matched_name, "office")
+        self.assertIsNone(device)
+
+    def test_get_target_zone_id_ignores_empty_normalized_labels(self):
+        """Empty normalized labels cannot match each other."""
+        thermostat = kumolocal.ThermostatClass.__new__(kumolocal.ThermostatClass)
+        thermostat.zone_name = "---"
+
+        matched_name, device = thermostat._get_device_by_normalized_zone_name(
+            {"!!!": "invalid"}
+        )
+
+        self.assertEqual(matched_name, "---")
+        self.assertIsNone(device)
+
+    def test_resolve_zone_number_prefers_exact_name(self):
+        """Exact zone labels win before case-insensitive normalized matching."""
+        thermostat = kumolocal.ThermostatClass.__new__(kumolocal.ThermostatClass)
+
+        with mock.patch.dict(
+            kumolocal_config.metadata,
+            {
+                0: {"zone_name": "Office", "ip_address": "10.0.0.1"},
+                1: {"zone_name": "OFFICE", "ip_address": "10.0.0.2"},
+            },
+            clear=True,
+        ):
+            self.assertEqual(
+                thermostat._resolve_zone_number_for_device("OFFICE", None), 1
+            )
+
+    def test_resolve_zone_number_rejects_ambiguous_and_empty_names(self):
+        """Ambiguous or empty normalized names do not identify a configured zone."""
+        thermostat = kumolocal.ThermostatClass.__new__(kumolocal.ThermostatClass)
+
+        with mock.patch.dict(
+            kumolocal_config.metadata,
+            {
+                0: {"zone_name": "Office", "ip_address": "10.0.0.1"},
+                1: {"zone_name": " OFFICE ", "ip_address": "10.0.0.2"},
+                2: {"zone_name": "---", "ip_address": "10.0.0.3"},
+            },
+            clear=True,
+        ):
+            self.assertIsNone(
+                thermostat._resolve_zone_number_for_device("office", None)
+            )
+            self.assertIsNone(
+                thermostat._resolve_zone_number_for_device("!!!", None)
+            )
+
     def test_get_target_zone_id_normalizes_zone_name(self):
         """Test get_target_zone_id matches zone names with format differences."""
         thermostat = kumolocal.ThermostatClass.__new__(kumolocal.ThermostatClass)
