@@ -638,9 +638,9 @@ class ThermostatClass(tc.ThermostatCommon):
         """
         return zone
 
-    def get_zone_index_from_name(self):
+    def get_zone_index_from_name(self) -> int:
         """
-        Return zone index for specified zone_name.
+        Return the zone index using a stripped, case-insensitive zone name.
 
         inputs:
             None
@@ -654,7 +654,8 @@ class ThermostatClass(tc.ThermostatCommon):
             zone_index = [
                 i
                 for i in kumocloud_config.metadata
-                if kumocloud_config.metadata[i]["zone_name"] == self.zone_name
+                if kumocloud_config.metadata[i]["zone_name"].strip().casefold()
+                == self.zone_name.strip().casefold()
             ][0]
         except IndexError:
             # Create a helpful error message with valid zone names
