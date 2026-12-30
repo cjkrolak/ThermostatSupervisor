@@ -1076,9 +1076,7 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
             }
         )
         kumocloud_config.configured_zone_names.clear()
-        kumocloud_config.configured_zone_names.update(
-            {0: "Living Room", 1: "Kitchen"}
-        )
+        kumocloud_config.configured_zone_names.update({0: "Living Room", 1: "Kitchen"})
 
         with patch.dict(kumocloud_config.supported_configs, {"zones": [0, 1]}):
             with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
