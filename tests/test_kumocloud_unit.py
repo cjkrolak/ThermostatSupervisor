@@ -913,6 +913,40 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
         self.assertEqual(kumocloud_config.metadata[1]["zone_name"], "Kitchen")
         self.assertEqual(kumocloud_config.metadata[2]["zone_name"], "Basement")
 
+    def test_construction_preserves_exact_zone_name_with_case_collision(self):
+        """Resolve the configured exact name when API names differ only by case."""
+        original_configured_names = copy.deepcopy(
+            kumocloud_config.configured_zone_names
+        )
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(
+            {
+                0: {"zone_name": "Office", "serial_number": None},
+                1: {"zone_name": "OFFICE", "serial_number": None},
+            }
+        )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update(
+            {0: "Office", 1: "OFFICE"}
+        )
+
+        try:
+            with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+                kumocloud.ThermostatClass,
+                "_get_sites_and_zones",
+                return_value=(
+                    [{"id": "site1"}],
+                    [{"name": "Office"}, {"name": "OFFICE"}],
+                ),
+            ):
+                thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+
+            self.assertEqual(thermostat.zone_name, "Office")
+            self.assertEqual(thermostat.zone_number, 0)
+        finally:
+            kumocloud_config.configured_zone_names.clear()
+            kumocloud_config.configured_zone_names.update(original_configured_names)
+
     def test_api_zone_mapping_preserves_configured_metadata_identity(self) -> None:
         """Reorder API indices without inferring names or dropping metadata."""
         kumocloud_config.metadata[0]["serial_number"] = "living-room-serial"
