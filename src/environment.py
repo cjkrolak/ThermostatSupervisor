@@ -9,6 +9,7 @@ import platform
 import socket
 import sys
 import traceback
+from pathlib import Path
 
 # third-party imports
 # third party libraries
@@ -319,6 +320,12 @@ def get_python_version(
         )
 
     return (major_version, minor_version)
+
+
+def get_sibling_checkout_path(*parts: str) -> str:
+    """Resolve a local dependency beside this checkout, independent of the IDE."""
+    workspace = Path(__file__).resolve().parents[2]
+    return str(workspace.joinpath(*parts))
 
 
 def _add_package_to_path(pkg, verbose=False):

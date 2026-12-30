@@ -31,9 +31,7 @@ from src import utilities as util
 # Installing python-nest package will corrupt the python-google-nest install
 NEST_DEBUG = False  # debug uses local nest repo instead of pkg
 if NEST_DEBUG and not env.is_azure_environment():
-    mod_path = "..\\python-nest\\nest"
-    if env.is_interactive_environment():
-        mod_path = "..\\" + mod_path
+    mod_path = env.get_sibling_checkout_path("python-nest", "nest")
     nest = env.dynamic_module_import("nest", mod_path)
 else:
     import nest  # python-google-nest

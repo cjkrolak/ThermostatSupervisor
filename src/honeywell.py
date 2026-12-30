@@ -26,9 +26,7 @@ from src import utilities as util
 # honeywell import
 HONEYWELL_DEBUG = False  # debug uses local pyhtcc repo instead of pkg
 if HONEYWELL_DEBUG and not env.is_azure_environment():
-    mod_path = "..\\pyhtcc\\pyhtcc"
-    if env.is_interactive_environment():
-        mod_path = "..\\" + mod_path
+    mod_path = env.get_sibling_checkout_path("pyhtcc", "pyhtcc")
     pyhtcc = env.dynamic_module_import("pyhtcc", mod_path)
 else:
     import pyhtcc  # noqa E402, from path / site packages

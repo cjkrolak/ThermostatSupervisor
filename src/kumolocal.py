@@ -20,9 +20,7 @@ from src import utilities as util
 # pykumo
 PYKUMO_DEBUG = False  # debug uses local pykumo repo instead of pkg
 if PYKUMO_DEBUG and not env.is_azure_environment():
-    mod_path = "..\\pykumo\\pykumo"
-    if env.is_interactive_environment():
-        mod_path = "..\\" + mod_path
+    mod_path = env.get_sibling_checkout_path("pykumo", "pykumo")
     pykumo = env.dynamic_module_import("pykumo", mod_path)
 else:
     import pykumo  # noqa E402, from path / site packages
