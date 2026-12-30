@@ -80,7 +80,7 @@ def _initialize_supervisor_session(mod, zone_num, session_count, debug):
     # dump all meta data
     if debug:
         util.log_msg("thermostat meta data:", mode=util.BOTH_LOG, func_name=1)
-        if mod.ALIAS == "kumocloud":
+        if thermostat_obj.thermostat_type == "kumocloud":
             thermostat_obj.print_all_thermostat_metadata(
                 zone_num, configured_zone_id=True
             )
