@@ -1050,9 +1050,7 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
             }
         )
         kumocloud_config.configured_zone_names.clear()
-        kumocloud_config.configured_zone_names.update(
-            {0: "Living Room", 1: "Kitchen"}
-        )
+        kumocloud_config.configured_zone_names.update({0: "Living Room", 1: "Kitchen"})
 
         with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass,
@@ -1201,9 +1199,7 @@ class GetMetadataUnitTest(utc.UnitTest):
             }
         )
         kumocloud_config.configured_zone_names.clear()
-        kumocloud_config.configured_zone_names.update(
-            {0: "Kitchen", 1: "Basement"}
-        )
+        kumocloud_config.configured_zone_names.update({0: "Kitchen", 1: "Basement"})
 
         with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
@@ -2230,9 +2226,7 @@ class ErrorHandlingUnitTest(utc.UnitTest):
             }
         )
         kumocloud_config.configured_zone_names.clear()
-        kumocloud_config.configured_zone_names.update(
-            {0: "Zone 0", 1: "Zone 1"}
-        )
+        kumocloud_config.configured_zone_names.update({0: "Zone 0", 1: "Zone 1"})
 
         with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
