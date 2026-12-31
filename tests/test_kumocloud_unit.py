@@ -1066,32 +1066,39 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
         self.assertEqual(second.zone_name, "Living Room")
         self.assertEqual(second.zone_number, 1)
 
-    def test_new_instance_resolves_name_when_sites_are_unavailable(self) -> None:
-        """Retain the reordered index when later discovery returns no sites."""
+    def test_api_unconfigured_zone_does_not_replace_configured_zone_ids(self):
+        """Enumerate configured zones when an unknown API zone comes first."""
         kumocloud_config.metadata.clear()
         kumocloud_config.metadata.update(
-            {0: {"zone_name": "Living Room"}, 1: {"zone_name": "Kitchen"}}
+            {
+                0: {"zone_name": "Living Room", "serial_number": None},
+                1: {"zone_name": "Kitchen", "serial_number": None},
+            }
         )
         kumocloud_config.configured_zone_names.clear()
         kumocloud_config.configured_zone_names.update({0: "Living Room", 1: "Kitchen"})
 
-        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
-            kumocloud.ThermostatClass,
-            "_get_sites",
-            side_effect=[[{"id": "site"}], []],
-        ), patch.object(
-            kumocloud.ThermostatClass,
-            "_get_zones",
-            return_value=[{"name": "Kitchen"}, {"name": "LIVING ROOM"}],
-        ):
-            first = kumocloud.ThermostatClass(zone=0, verbose=False)
-            second = kumocloud.ThermostatClass(zone=0, verbose=False)
+        with patch.dict(kumocloud_config.supported_configs, {"zones": [0, 1]}):
+            with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+                kumocloud.ThermostatClass,
+                "_update_zone_assignments",
+                lambda thermostat: thermostat._apply_configured_zone_mapping(
+                    {"Basement": 0, "Living Room": 1, "Kitchen": 2}
+                ),
+            ):
+                kumocloud.ThermostatClass(zone=0, verbose=False)
+                available_zones = kumocloud_config.get_available_zones()
+                thermostats = [
+                    kumocloud.ThermostatClass(zone=zone, verbose=False)
+                    for zone in available_zones
+                ]
 
-        self.assertEqual(first.zone_number, 1)
-        self.assertEqual(second.zone_name, "Living Room")
-        self.assertEqual(second.zone_number, 1)
-        self.assertEqual(second.device_id, 1)
-        self.assertEqual(kumocloud_config.metadata[1]["zone_name"], "LIVING ROOM")
+        self.assertEqual(available_zones, [0, 1])
+        self.assertEqual(
+            [thermostat.zone_name for thermostat in thermostats],
+            ["Living Room", "Kitchen"],
+        )
+        self.assertEqual([thermostat.zone_number for thermostat in thermostats], [1, 2])
 
     @patch("src.kumocloud.requests.Session")
     def test_update_zone_assignments_api_error(self, mock_session_class):
