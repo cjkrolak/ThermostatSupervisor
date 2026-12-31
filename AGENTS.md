@@ -258,6 +258,13 @@ This project is a **Thermostat Supervisor** application that:
   - Handle missing hardware-specific libraries (e.g., RPi.GPIO, smbus) gracefully in tests
   - Use proper mocking strategies to simulate hardware behavior
   - Ensure tests can run in CI/CD environments without physical hardware dependencies
+  - Never use `site.ini.example` network addresses for live integration requests.
+    Keep opted-in endpoint configuration separate from shared unit-test fixtures,
+    restore configuration mutations with test cleanups, and verify inherited
+    integration tests after configuration migrations.
+  - When migrating endpoint configuration, test both local INI settings and
+    existing CI endpoint inputs. Mock HTTP calls and assert the selected host,
+    port, and path; selecting `/unit` alone does not isolate a remote host.
 - **Zero test failures policy**: Address ALL test failures before committing - no exceptions.
 - Run a focused test suite on modified code areas before running the full test suite.
 
