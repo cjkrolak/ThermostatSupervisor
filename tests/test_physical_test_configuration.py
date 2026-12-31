@@ -58,7 +58,6 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
             child_env = os.environ.copy()
             for flag in (*FLAGS, *SUITE_FLAGS):
                 child_env.pop(flag, None)
-            child_env["ENABLE_SHT31_TESTS"] = "true"
             child_env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
             cases = (
                 ("", {}, [True, False, True, True]),
@@ -182,11 +181,6 @@ class PhysicalTestConfigurationTest(unittest.TestCase):
             (
                 "sht31_flask_server",
                 "IntegrationTest",
-                "SHT31 integration tests are disabled",
-            ),
-            (
-                "sht31_flask_server",
-                "TestSht31FlaskClientAzure",
                 "SHT31 integration tests are disabled",
             ),
             (

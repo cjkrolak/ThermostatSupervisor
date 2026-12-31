@@ -1,12 +1,13 @@
 """
 Integration test module for sht31_flask_server.py.
 
-These tests require a working SHT31 endpoint and are controlled by the
-ENABLE_FLASK_INTEGRATION_TESTS flag.
+The physical integration tests require a working SHT31 endpoint. Flask client
+tests mock the hardware and run when ENABLE_FLASK_INTEGRATION_TESTS is enabled.
 """
 
 # built-in imports
 import unittest
+from unittest.mock import MagicMock, call, patch
 
 # third-party imports
 
@@ -178,10 +179,6 @@ class IntegrationTest(utc.UnitTest):
 
 
 @unittest.skipIf(
-    not utc.ENABLE_SHT31_TESTS,
-    utc.SHT31_INTEGRATION_TESTS_DISABLED,
-)
-@unittest.skipIf(
     not utc.ENABLE_FLASK_INTEGRATION_TESTS, "flask integration tests are disabled"
 )
 class TestSht31FlaskClientAzure(utc.UnitTest):
@@ -192,69 +189,98 @@ class TestSht31FlaskClientAzure(utc.UnitTest):
     making them suitable for Azure Pipelines environments.
     """
 
-    def setUp(self):
+    def setUp(self) -> None:
+        """Create a client with deterministic hardware and system dependencies."""
         super().setUp()
+        self.bus = MagicMock()
+        self.bus.read_i2c_block_data.side_effect = (
+            lambda address, register, length: {
+                3: [0x00, 0x00, 0x81],
+                6: [0x4A, 0xEA, 0xFC, 0x4A, 0x9B, 0x35],
+            }[length]
+        )
+        mock_smbus = MagicMock()
+        mock_smbus.SMBus.return_value = self.bus
+        mock_gpio = MagicMock()
+        mock_gpio.input.return_value = 1
+        patches = (
+            patch.object(sht31_fs, "smbus2", mock_smbus, create=True),
+            patch.object(sht31_fs, "GPIO", mock_gpio),
+            patch.object(sht31_fs, "pi_library_exception", None),
+            patch.object(sht31_fs.time, "sleep"),
+            patch.object(sht31_fs.Sensors, "shell_cmd", return_value=""),
+            patch.object(
+                sht31_fs.Sensors, "get_iwconfig_wifi_strength", return_value=-40
+            ),
+        )
+        for sensor_patch in patches:
+            sensor_patch.start()
+            self.addCleanup(sensor_patch.stop)
         self.app = sht31_fs.create_app()
         self.client = self.app.test_client()
         self.app.config["TESTING"] = True
         # Initialize IP ban for testing
         self.ip_ban = flg.initialize_ipban(self.app)
 
-    def test_sht31_flask_server_endpoints_response(self):
+    def test_sht31_flask_server_endpoints_response(self) -> None:
         """Test that SHT31 Flask server endpoints return valid responses."""
-        # Define endpoints that should return 200 status
         test_endpoints = [
-            ("/data", "production"),
-            ("/unit", "unit_test"),
-            ("/diag", "diag"),
-            ("/clear_diag", "clear_diag"),
-            ("/enable_heater", "enable_heater"),
-            ("/disable_heater", "disable_heater"),
-            ("/soft_reset", "soft_reset"),
+            ("/data", "measurements"),
+            ("/unit", "measurements"),
+            ("/diag", "raw_binary"),
+            ("/clear_diag", "raw_binary"),
+            ("/enable_heater", "raw_binary"),
+            ("/disable_heater", "raw_binary"),
+            ("/soft_reset", "raw_binary"),
             ("/i2c_detect", "i2c_detect"),
-            ("/i2c_detect/0", "i2c_detect_0"),
-            ("/i2c_detect/1", "i2c_detect_1"),
+            ("/i2c_detect/0", "i2c_detect"),
+            ("/i2c_detect/1", "i2c_detect"),
             ("/i2c_logic_levels", "i2c_logic_levels"),
             ("/i2c_bus_health", "i2c_bus_health"),
-            ("/print_block_list", "print_block_list"),
-            ("/clear_block_list", "clear_block_list"),
-            # Note: skipping '/reset' and '/i2c_recovery' for side effects
+            ("/print_block_list", None),
+            ("/clear_block_list", None),
         ]
 
-        for endpoint, test_name in test_endpoints:
-            with self.subTest(endpoint=endpoint, test_name=test_name):
-                response = None
-                try:
-                    response = self.client.get(endpoint)
-                except (FileNotFoundError, OSError) as e:
-                    # In test environment, some endpoints may fail due to
-                    # missing hardware. This is acceptable as we're testing
-                    # the Flask routing, not hardware
-                    print(
-                        f"Warning: Endpoint {endpoint} failed with {e}, "
-                        f"this may be expected in test environment"
-                    )
-                if response is not None:
-                    # Check that we get a valid response
-                    self.assertIn(
-                        response.status_code,
-                        [200, 400, 404, 500],
-                        f"Endpoint {endpoint} returned unexpected "
-                        f"status {response.status_code}",
-                    )
+        for endpoint, expected_key in test_endpoints:
+            with self.subTest(endpoint=endpoint):
+                response = self.client.get(endpoint)
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.is_json)
+                data = response.get_json()
+                self.assertIsInstance(data, dict)
+                if expected_key is not None:
+                    self.assertIn(expected_key, data)
 
-                    # For successful responses, check that we get JSON data
-                    if response.status_code == 200:
-                        self.assertTrue(
-                            response.is_json or response.mimetype == "application/json",
-                            f"Endpoint {endpoint} should return JSON data",
-                        )
-                        data = response.get_json()
-                        self.assertIsInstance(
-                            data,
-                            dict,
-                            f"Endpoint {endpoint} should return dict data",
-                        )
+        self.assertEqual(
+            self.bus.read_i2c_block_data.call_args_list,
+            [call(sht31_config.I2C_ADDRESS, 0, 6)]
+            + [call(sht31_config.I2C_ADDRESS, 0, 3)] * 5,
+        )
+        commands = (
+            sht31_fs.cs_enabled_high,
+            sht31_fs.read_status_register,
+            sht31_fs.clear_status_register,
+            sht31_fs.enable_heater,
+            sht31_fs.disable_heater,
+            sht31_fs.soft_reset,
+        )
+        self.assertEqual(
+            self.bus.write_i2c_block_data.call_args_list,
+            [call(sht31_config.I2C_ADDRESS, cmd[0], cmd[1]) for cmd in commands],
+        )
+
+    def test_sht31_flask_server_short_read(self) -> None:
+        """Short measurement and diagnostic reads remain errors and close the bus."""
+        self.bus.read_i2c_block_data.return_value = []
+        self.bus.read_i2c_block_data.side_effect = None
+        for endpoint, length in (("/data", 6), ("/diag", 3)):
+            with self.subTest(endpoint=endpoint):
+                self.bus.close.reset_mock()
+                with self.assertRaisesRegex(
+                    ValueError, f"expected {length} bytes, actual 0"
+                ):
+                    self.client.get(endpoint)
+                self.bus.close.assert_called_once()
 
     def test_sht31_flask_server_unit_test_endpoint(self):
         """Test the unit_test endpoint specifically."""
