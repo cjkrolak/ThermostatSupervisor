@@ -370,7 +370,6 @@ class ThermostatClass(tc.ThermostatCommon):
         self.zone_name = selected_zone_name
         kumocloud_config.metadata.clear()
         kumocloud_config.metadata.update(discovered_metadata)
-        kumocloud_config.supported_configs["zones"] = sorted(discovered_metadata)
 
     @staticmethod
     def _find_api_zone_name(

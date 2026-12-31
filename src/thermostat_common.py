@@ -1841,21 +1841,20 @@ def _get_zone_zip_code(thermostat_type: str, zone: int | str) -> str | None:
         None,
     )
     metadata = getattr(config_module, "metadata", {})
-    metadata_resolver = getattr(config_module, "get_zone_metadata", None)
-    if metadata_resolver is not None:
-        zone_metadata = metadata_resolver(zone)
-        return zone_metadata.get("zip_code") or thermostat_config.get("zip_code")
-
-    zone_metadata = metadata.get(zone, {})
-    if not zone_metadata:
-        zone_metadata = next(
-            (
-                zone_data
-                for metadata_zone, zone_data in metadata.items()
-                if str(metadata_zone) == str(zone)
-            ),
-            {},
-        )
+    resolve_metadata = getattr(config_module, "get_zone_metadata", None)
+    if resolve_metadata:
+        zone_metadata = resolve_metadata(zone)
+    else:
+        zone_metadata = metadata.get(zone, {})
+        if not zone_metadata:
+            zone_metadata = next(
+                (
+                    metadata
+                    for metadata_zone, metadata in metadata.items()
+                    if str(metadata_zone) == str(zone)
+                ),
+                {},
+            )
     return zone_metadata.get("zip_code") or thermostat_config.get("zip_code")
 
 

@@ -7,7 +7,9 @@ to ensure serial numbers are correctly matched to zones by name.
 
 # built-in imports
 import copy
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
@@ -15,11 +17,13 @@ from unittest.mock import MagicMock, Mock, patch
 import requests
 
 # local imports
+from src import thermostat_api as api
 from src import utilities as util
 
 try:
     from src import kumocloud
     from src import kumocloud_config
+    from src import site_config
     from src import thermostat_common as tc
 
     kumocloud_import_error = None
@@ -30,6 +34,78 @@ except ImportError as ex:
     kumocloud_import_error = ex
 
 from tests import unit_test_common as utc
+
+
+@unittest.skipIf(
+    kumocloud_import_error,
+    "kumocloud import failed, tests are disabled",
+)
+class ZoneMetadataZipLookupUnitTest(unittest.TestCase):
+    """Verify configured zone IDs resolve ZIP metadata after API reordering."""
+
+    def test_sparse_zone_zip_after_discovery(self) -> None:
+        """Resolve a sparse configured ID and use its ZIP for weather requests."""
+        metadata = {
+            0: {"zone_name": "only room", "zip_code": "55760"},
+            9: {"zone_name": "Other Room", "zip_code": "10001"},
+        }
+        with (
+            patch.object(kumocloud_config, "metadata", metadata),
+            patch.object(kumocloud_config, "configured_zone_names", {9: "Only Room"}),
+            patch.object(api, "config_modules", [kumocloud_config]),
+            patch.object(api, "SUPPORTED_THERMOSTATS", {}),
+            patch.object(tc.weather, "get_weather_api_key", return_value=None),
+            patch.object(
+                tc.weather,
+                "get_outdoor_weather",
+                return_value={"outdoor_temp": 70},
+            ) as get_weather,
+        ):
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", 9), "55760")
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", "9"), "55760")
+            result = tc._get_outdoor_weather_data("kumocloud", [9], True)
+
+        self.assertEqual(result, {"55760": {"outdoor_temp": 70}})
+        get_weather.assert_called_once_with("55760", None)
+
+    def test_missing_configured_zone_uses_default_not_api_index(self) -> None:
+        """Do not use another zone's ZIP when the configured name is missing."""
+        metadata = {9: {"zone_name": "Other Room", "zip_code": "10001"}}
+        with (
+            patch.object(kumocloud_config, "metadata", metadata),
+            patch.object(kumocloud_config, "configured_zone_names", {9: "Only Room"}),
+            patch.object(api, "config_modules", [kumocloud_config]),
+            patch.object(
+                api,
+                "SUPPORTED_THERMOSTATS",
+                {"kumocloud": {"zip_code": "90210"}},
+            ),
+        ):
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", 9), "90210")
+
+    def test_zone_zip_fallbacks(self) -> None:
+        """Use matching zone metadata and retain the thermostat default."""
+        metadata = {
+            0: {"zone_name": "Room A"},
+            1: {"zone_name": "Room B", "zip_code": "90210"},
+        }
+        with (
+            patch.object(kumocloud_config, "metadata", metadata),
+            patch.object(
+                kumocloud_config,
+                "configured_zone_names",
+                {9: "Room A", 1: "Room B"},
+            ),
+            patch.object(api, "config_modules", [kumocloud_config]),
+            patch.object(
+                api,
+                "SUPPORTED_THERMOSTATS",
+                {"kumocloud": {"zip_code": "10001"}},
+            ),
+        ):
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", 9), "10001")
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", "1"), "90210")
+            self.assertEqual(tc._get_zone_zip_code("kumocloud", 5), "10001")
 
 
 @unittest.skipIf(
@@ -1066,6 +1142,54 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
         self.assertEqual(second.zone_name, "Living Room")
         self.assertEqual(second.zone_number, 1)
 
+    def test_sparse_configured_ids_survive_discovery_and_reordering(self) -> None:
+        """Construct configured zones across changing API orders and extra zones."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text(
+                "[kumocloud]\n"
+                "[kumocloud.zone.1]\nzone_name=Living Room\n"
+                "max_heat_setpoint=65\n"
+                "[kumocloud.zone.3]\nzone_name=Kitchen\n"
+                "max_heat_setpoint=60\n",
+                encoding="utf-8",
+            )
+            isolated = {
+                "metadata": {},
+                "configured_zone_names": {},
+                "supported_configs": {},
+                "argv": ["supervise.py", "kumocloud", "0"],
+            }
+            orders = [
+                ([], [{"name": "Kitchen"}, {"name": "Living Room"}]),
+                ([], [{"name": "Extra"}, {"name": "Living Room"}, {"name": "Kitchen"}]),
+                ([], [{"name": "Kitchen"}, {"name": "Living Room"}]),
+            ]
+            with (
+                patch.dict(kumocloud_config.__dict__, isolated),
+                patch.object(kumocloud.ThermostatClass, "_authenticate"),
+                patch.object(
+                    kumocloud.ThermostatClass,
+                    "_get_sites_and_zones",
+                    side_effect=orders,
+                ),
+            ):
+                site_config.load_module_settings(kumocloud_config.__dict__, path)
+                for configured_id, name, index in (
+                    (1, "Living Room", 1),
+                    (3, "Kitchen", 2),
+                    (1, "Living Room", 1),
+                ):
+                    thermostat = kumocloud.ThermostatClass(configured_id, False)
+                    self.assertEqual(thermostat.zone_name, name)
+                    self.assertEqual(thermostat.zone_number, index)
+                    self.assertEqual(
+                        kumocloud_config.supported_configs["zones"], [1, 3]
+                    )
+                    self.assertEqual(
+                        kumocloud_config.metadata[index]["max_heat_setpoint"],
+                        "65" if configured_id == 1 else "60",
+                    )
     def test_new_instance_resolves_name_when_sites_are_unavailable(self) -> None:
         """Retain the reordered index when later discovery returns no sites."""
         kumocloud_config.metadata.clear()
