@@ -317,12 +317,14 @@ class ThermostatClass(tc.ThermostatCommon):
         zones = self._get_zones(site_id)
         return sites, zones
 
-    def _build_zone_name_mapping(self, zones):
+    def _build_zone_name_mapping(self, zones: List[Dict[str, Any]]) -> Dict[str, int]:
         """Build mapping of zone names to indices."""
         zone_name_to_index = {}
         for index, zone in enumerate(zones):
             zone_name = zone.get("name", "").strip()
             if zone_name:
+                if zone_name in zone_name_to_index:
+                    raise ValueError(f"Duplicate KumoCloud API zone name {zone_name!r}")
                 zone_name_to_index[zone_name] = index
 
         if self.verbose:
@@ -333,34 +335,77 @@ class ThermostatClass(tc.ThermostatCommon):
     def _apply_configured_zone_mapping(
         self, zone_name_to_index: Dict[str, int]
     ) -> None:
-        """Map API-assigned indices onto configured metadata by exact zone name."""
-        configured_by_name = {
-            metadata["zone_name"].strip().casefold(): metadata
+        """Map configured metadata to exact or uniquely normalized API names."""
+        configured_metadata = [
+            metadata
             for metadata in kumocloud_config.metadata.values()
             if metadata.get("zone_name")
-        }
+        ]
+        selected_metadata = self._find_configured_zone_metadata(
+            self.zone_name, configured_metadata
+        )
         discovered_metadata = {}
-        for zone_name, index in zone_name_to_index.items():
-            configured = configured_by_name.get(zone_name.strip().casefold())
-            if configured is not None:
-                discovered_metadata[index] = {
-                    **configured,
-                    "zone_name": zone_name,
-                }
-                if self.zone_name.strip().casefold() == zone_name.strip().casefold():
-                    self.zone_name = zone_name
+        selected_zone_name = None
+        for configured in configured_metadata:
+            zone_name = self._find_api_zone_name(
+                configured["zone_name"], zone_name_to_index
+            )
+            if zone_name is None:
+                continue
+            index = zone_name_to_index[zone_name]
+            if index in discovered_metadata:
+                raise ValueError(
+                    f"Multiple configured zones match API zone {zone_name!r}"
+                )
+            discovered_metadata[index] = {**configured, "zone_name": zone_name}
+            if configured is selected_metadata:
+                selected_zone_name = zone_name
 
-        selected_name = self.zone_name.strip().casefold()
-        if not any(
-            name.strip().casefold() == selected_name for name in zone_name_to_index
-        ):
+        if selected_zone_name is None:
             raise ValueError(
                 f"Configured KumoCloud zone {self.zone_name!r} was not found "
                 "in the API zone list"
             )
 
+        self.zone_name = selected_zone_name
         kumocloud_config.metadata.clear()
         kumocloud_config.metadata.update(discovered_metadata)
+
+    @staticmethod
+    def _find_api_zone_name(
+        configured_name: str, zone_name_to_index: Dict[str, int]
+    ) -> str | None:
+        """Return the exact API name or its unique normalized match."""
+        if configured_name in zone_name_to_index:
+            return configured_name
+        normalized_name = configured_name.strip().casefold()
+        matches = [
+            name
+            for name in zone_name_to_index
+            if name.strip().casefold() == normalized_name
+        ]
+        if len(matches) > 1:
+            raise ValueError(
+                f"Configured KumoCloud zone {configured_name!r} is ambiguous"
+            )
+        return matches[0] if matches else None
+
+    @staticmethod
+    def _find_configured_zone_metadata(
+        zone_name: str, configured_metadata: List[Dict[str, Any]]
+    ) -> Dict[str, Any] | None:
+        """Return an exact zone match or a uniquely normalized match."""
+        for metadata in configured_metadata:
+            if metadata["zone_name"] == zone_name:
+                return metadata
+
+        normalized_name = zone_name.strip().casefold()
+        matches = [
+            metadata
+            for metadata in configured_metadata
+            if metadata["zone_name"].strip().casefold() == normalized_name
+        ]
+        return matches[0] if len(matches) == 1 else None
 
     def _update_zone_assignments(self) -> None:
         """
@@ -637,9 +682,9 @@ class ThermostatClass(tc.ThermostatCommon):
         """
         return zone
 
-    def get_zone_index_from_name(self):
+    def get_zone_index_from_name(self) -> int:
         """
-        Return zone index for specified zone_name.
+        Return the exact zone index, or a unique normalized name match.
 
         inputs:
             None
@@ -649,26 +694,33 @@ class ThermostatClass(tc.ThermostatCommon):
         if self.verbose:
             print(f"getting index for zone_name={self.zone_name}...")
             print(f"metadata dict={kumocloud_config.metadata}")
-        try:
-            zone_index = [
-                i
-                for i in kumocloud_config.metadata
-                if kumocloud_config.metadata[i]["zone_name"] == self.zone_name
-            ][0]
-        except IndexError:
-            # Create a helpful error message with valid zone names
-            valid_zone_names = [
-                kumocloud_config.metadata[i]["zone_name"]
-                for i in kumocloud_config.metadata
-            ]
-            error_msg = (
-                f"zone_name='{self.zone_name}' not found in kumocloud metadata. "
-                f"Valid zone names are: {valid_zone_names}. "
-                f"Available zone indices are: "
-                f"{list(kumocloud_config.metadata.keys())}"
+        names = {
+            index: zone.get("zone_name")
+            for index, zone in kumocloud_config.metadata.items()
+            if isinstance(zone.get("zone_name"), str)
+        }
+        for index, name in names.items():
+            if name == self.zone_name:
+                return index
+
+        matches = [
+            index
+            for index, name in names.items()
+            if isinstance(self.zone_name, str)
+            and name.strip().casefold() == self.zone_name.strip().casefold()
+        ]
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            raise ValueError(
+                f"zone_name='{self.zone_name}' is ambiguous in kumocloud metadata. "
+                f"Matching zone indices are: {matches}"
             )
-            raise ValueError(error_msg) from None
-        return zone_index
+        raise ValueError(
+            f"zone_name='{self.zone_name}' not found in kumocloud metadata. "
+            f"Valid zone names are: {list(names.values())}. "
+            f"Available zone indices are: {list(kumocloud_config.metadata.keys())}"
+        )
 
     def get_all_metadata(self, zone=None, retry=False):
         """Get all thermostat meta data for zone from kumocloud.

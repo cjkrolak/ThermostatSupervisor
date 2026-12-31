@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 # local imports
 from src import (
+    blink_config,
     emulator,
     emulator_config,
     kumocloud_config,
@@ -282,6 +283,34 @@ class TestSiteSettings(unittest.TestCase):
                 "[nest]\nmax_heat_setpoint=86\n" "[nest.zone.0]\nzone_name=Upstairs\n",
                 "nest",
             )
+
+    def test_temperature_policy_metadata_hooks(self) -> None:
+        """Preserve brand-specific policy keys outside the common module."""
+        cases = [
+            (kumocloud_config, SimpleNamespace(zone_number=0, zone_name="Kitchen"), 64),
+            (kumocloud_config, None, 62),
+            (emulator_config, SimpleNamespace(zone_number=0, zone_name=1), 64),
+            (emulator_config, None, 62),
+            (blink_config, SimpleNamespace(zone_number=1), 64),
+        ]
+        metadata = {
+            0: {"zone_name": "Living Room", "max_heat_setpoint": 62},
+            1: {"zone_name": "Kitchen", "max_heat_setpoint": 64},
+        }
+        for config, thermostat, expected in cases:
+            with (
+                self.subTest(alias=config.ALIAS, thermostat=thermostat),
+                patch.dict(config.metadata, metadata, clear=True),
+            ):
+                zone = tc.ThermostatCommonZone()
+                zone.thermostat_type = config.ALIAS
+                zone.zone_number = 0
+                zone.Thermostat = thermostat
+                self.assertEqual(
+                    zone.get_temperature_policy("max_heat_setpoint", 68), expected
+                )
+        zone.thermostat_type = "unknown"
+        self.assertEqual(zone.get_temperature_policy("max_heat_setpoint", 68), 68)
 
     def test_scheduled_policy_is_loaded_and_used(self) -> None:
         """Use INI warning thresholds and integration overrides in heat/cool modes."""

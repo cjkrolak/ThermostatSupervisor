@@ -3,7 +3,7 @@ kumocloud config file for the KumoCloud v3 API.
 """
 
 # built-in imports
-from typing import Any, Dict
+from typing import Any, Dict, Union
 
 # third-party imports
 
@@ -47,24 +47,49 @@ metadata = {}
 configured_zone_names = {}
 
 
-def get_zone_metadata(zone: int | str) -> Dict[str, Any]:
-    """Resolve configured zone IDs to metadata keyed by the current API index."""
-    configured_name = next(
+def get_zone_metadata(zone: Union[int, str]) -> Dict[str, Any]:
+    """Resolve a configured zone ID without using a reordered API position."""
+    configured_zone_name = configured_zone_names.get(zone)
+    if configured_zone_name is None:
+        configured_zone_name = next(
+            (
+                name
+                for configured_zone, name in configured_zone_names.items()
+                if str(configured_zone) == str(zone)
+            ),
+            None,
+        )
+    if configured_zone_name:
+        configured_name = configured_zone_name.strip().casefold()
+        # A missing configured name must not select another zone by API position.
+        return next(
+            (
+                zone_data
+                for zone_data in metadata.values()
+                if (zone_data.get("zone_name") or "").strip().casefold()
+                == configured_name
+            ),
+            {},
+        )
+    return metadata.get(zone, {}) or next(
         (
-            name
-            for configured_zone, name in configured_zone_names.items()
-            if str(configured_zone) == str(zone)
+            zone_data
+            for metadata_zone, zone_data in metadata.items()
+            if str(metadata_zone) == str(zone)
         ),
-        None,
+        {},
     )
-    if not configured_name:
-        return {}
+
+
+def get_temperature_policy_metadata(
+    thermostat: Any, zone: Union[int, str]
+) -> Dict[str, Any]:
+    """Resolve policy metadata by the thermostat's current zone name."""
+    if thermostat is None:
+        return metadata.get(zone, {})
+    name = getattr(thermostat, "zone_name", None)
     return next(
-        (
-            item
-            for item in metadata.values()
-            if str(item.get("zone_name", "")).casefold() == configured_name.casefold()
-        ),
+        (entry for entry in metadata.values() if entry.get("zone_name") == name),
         {},
     )
 

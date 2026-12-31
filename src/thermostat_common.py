@@ -201,20 +201,13 @@ class ThermostatCommonZone:
             return float(default)
         thermostat = getattr(self, "Thermostat", None)
         number = getattr(thermostat, "zone_number", self.zone_number)
-        if self.thermostat_type == "emulator":
-            number = getattr(thermostat, "zone_name", number)
         metadata = getattr(config, "metadata", {})
-        zone = metadata.get(number, {})
-        if self.thermostat_type == "kumocloud" and thermostat is not None:
-            name = getattr(thermostat, "zone_name", None)
-            zone = next(
-                (
-                    entry
-                    for entry in metadata.values()
-                    if entry.get("zone_name") == name
-                ),
-                {},
-            )
+        metadata_resolver = getattr(config, "get_temperature_policy_metadata", None)
+        zone = (
+            metadata_resolver(thermostat, number)
+            if metadata_resolver is not None
+            else metadata.get(number, {})
+        )
         policy = getattr(config, "temperature_policy", {})
         return float(zone.get(key, policy.get(key, default)))
 
