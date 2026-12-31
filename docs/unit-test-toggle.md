@@ -1,10 +1,11 @@
 # Unit Test Action Toggle
 
 This repository supports two unit testing methods:
-1. **Azure Pipelines** (default)
+1. **Azure Pipelines**
 2. **GitHub Actions** (native GitHub resources)
 
-Only one method should be active at a time.
+The owner can choose the method for trusted runs. Fork and Dependabot pull
+requests always use secret-free GitHub tests when relevant files change.
 
 ## Toggle Configuration
 
@@ -36,11 +37,13 @@ Azure DevOps pipeline.
 
 ### Disable a Unit Test Workflow
 
-Set its variable to `false`. Both variables must be explicitly set to
-`true` or `false`; an unset, empty, or invalid value fails the toggle check
-instead of silently disabling tests.
+Set its variable to `false`. For trusted runs, an unset or empty
+`USE_GITHUB_UNIT_TESTS` defaults to `true`; set it to `false` when using
+Azure instead. `USE_ADO_UNIT_TESTS` must be explicitly set to `true` or
+`false`. Invalid values fail the toggle check.
 
-When both variables are `false`, no unit tests will run automatically.
+When both variables are `false`, no unit tests run automatically for trusted
+pull requests.
 
 Fork pull requests can run GitHub unit tests without repository secrets.
 Coverage artifacts are uploaded, but the secret-backed gist and SonarQube
@@ -56,8 +59,8 @@ test run. A maintainer must arrange a trusted validation run.
 
 ### GitHub Actions Workflow
 - **File**: `.github/workflows/github-unit-tests.yml`
-- **Trigger**: Pull requests to `develop` branch (when
-  `USE_GITHUB_UNIT_TESTS=true`)
+- **Trigger**: Pull requests to `develop` that change relevant files. Fork and
+  Dependabot PRs always run; trusted PRs respect `USE_GITHUB_UNIT_TESTS`.
 - **Features**:
   - Python 3.13 testing
   - Flake8 linting
@@ -206,13 +209,13 @@ To verify which testing method is active:
 
 1. Create a pull request to the `develop` branch
 2. Check the workflow runs:
-   - If `USE_GITHUB_UNIT_TESTS=true`: GitHub Actions workflow will run
-   - If `USE_ADO_UNIT_TESTS=true`: ADO trigger workflow will start the
-     Azure Pipeline
-   - If both are `false`: No unit tests will run automatically
-   - If either value is missing or invalid: That toggle check fails
+   - Fork and Dependabot PRs run GitHub tests regardless of the toggles.
+   - Trusted PRs run GitHub tests if `USE_GITHUB_UNIT_TESTS` is `true` or
+     unset, and trigger Azure if `USE_ADO_UNIT_TESTS=true`.
+   - For trusted PRs, setting both to `false` disables both workflows.
+   - Invalid toggle values, or a missing Azure toggle, fail their checks.
 
-Only one workflow should execute unit tests for any given PR.
+Configure only one method for trusted PRs to avoid duplicate runs.
 
 ## Benefits of ADO Trigger Workflow
 
