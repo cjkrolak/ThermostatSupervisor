@@ -389,7 +389,10 @@ class EnvironmentTests(utc.UnitTest):
 
         self.assertIn(module_name, str(error.exception))
         log_msg.assert_any_call(
-            f"module load failed: {module_name}", mode=util.BOTH_LOG, func_name=1
+            f"module load failed: {module_name} "
+            f"(ModuleNotFoundError: {error.exception})",
+            mode=util.BOTH_LOG,
+            func_name=1,
         )
 
     def test_get_parent_path(self):
@@ -600,7 +603,7 @@ def get_import_count():
             sys.path[:] = original_path
 
     def test_dynamic_module_import_error_logs_summary_without_traceback(self):
-        """Expected import failures log a concise summary, not a full traceback (#1557)."""
+        """Expected import failures log a summary, not a full traceback (#1557)."""
         with unittest.mock.patch("src.environment.util.log_msg") as mock_log:
             with self.assertRaises(ModuleNotFoundError):
                 env.dynamic_module_import("src.bogus", None)
