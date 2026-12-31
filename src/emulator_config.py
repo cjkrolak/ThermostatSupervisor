@@ -3,6 +3,7 @@ emulator thermostat config file.
 """
 
 # built-in imports
+from typing import Any, Dict, Union
 
 # third-party imports
 
@@ -44,6 +45,13 @@ supported_configs = {
 
 # Per-zone site metadata, keyed by configured emulator zone number.
 metadata = {}
+
+
+def get_temperature_policy_metadata(
+    thermostat: Any, zone: Union[int, str]
+) -> Dict[str, Any]:
+    """Resolve policies using the emulator's configured zone-name key."""
+    return metadata.get(getattr(thermostat, "zone_name", zone), {})
 
 
 def get_available_zones():
