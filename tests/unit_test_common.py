@@ -254,9 +254,9 @@ class UnitTest(unittest.TestCase, metaclass=PatchMeta):
         api.uip = api.UserInputs(self.unit_test_argv)
 
         # create new Thermostat and Zone instances
-        if not isinstance(
-            self.Thermostat, self.mod.ThermostatClass
-        ) or not isinstance(self.Zone, self.mod.ThermostatZone):
+        if not isinstance(self.Thermostat, self.mod.ThermostatClass) or not isinstance(
+            self.Zone, self.mod.ThermostatZone
+        ):
             util.log_msg.debug = True  # type: ignore[attr-defined]
             thermostat_type = api.uip.get_user_inputs(
                 api.uip.zone_name, api.input_flds.thermostat_type
