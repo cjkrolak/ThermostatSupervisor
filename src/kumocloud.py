@@ -1123,6 +1123,24 @@ class ThermostatClass(tc.ThermostatCommon):
         returns:
             None, prints result to screen
         """
+        configured_name = kumocloud_config.configured_zone_names.get(zone)
+        if configured_name is not None:
+            normalized_name = configured_name.strip().casefold()
+            api_zone = next(
+                (
+                    index
+                    for index, metadata in kumocloud_config.metadata.items()
+                    if metadata.get("zone_name", "").strip().casefold()
+                    == normalized_name
+                ),
+                None,
+            )
+            if api_zone is None:
+                raise ValueError(
+                    f"Configured KumoCloud zone {zone} ({configured_name!r}) "
+                    "is not available in the current zone metadata"
+                )
+            zone = api_zone
         self.exec_print_all_thermostat_metadata(self.get_all_metadata, [zone])
 
 
