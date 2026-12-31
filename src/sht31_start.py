@@ -8,11 +8,14 @@ import sys
 # third-party imports
 
 # local imports
+from src import sht31_config
+from src import site_config
 from src import site_settings
 
 
 def main() -> None:
     """Start the fixed No-IP executable only when enabled, then run the server."""
+    site_config.ensure_module_settings(vars(sht31_config))
     if site_settings.noip_enabled():
         try:
             subprocess.run(["/usr/local/bin/noip2"], check=True, timeout=15)

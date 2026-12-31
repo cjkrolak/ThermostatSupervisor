@@ -504,11 +504,15 @@ class TestSiteSettings(unittest.TestCase):
                 path.write_text(f"[sht31]\nnoip_enabled={value}\n", encoding="utf-8")
                 self.assertEqual(site_settings.noip_enabled(path), enabled)
                 with (
+                    patch.object(
+                        sht31_start.site_config, "ensure_module_settings"
+                    ) as validate,
                     patch.object(site_settings, "noip_enabled", return_value=enabled),
                     patch.object(sht31_start.subprocess, "run") as run,
                     patch.object(sht31_start.runpy, "run_module") as server,
                 ):
                     sht31_start.main()
+                    validate.assert_called_once_with(vars(sht31_start.sht31_config))
                     self.assertEqual(run.call_count, int(enabled))
                     server.assert_called_once_with(
                         "src.sht31_flask_server", run_name="__main__"
@@ -519,6 +523,9 @@ class TestSiteSettings(unittest.TestCase):
             with (
                 patch.object(site_settings, "noip_enabled", return_value=True),
                 patch.object(
+                    sht31_start.site_config, "ensure_module_settings"
+                ) as validate,
+                patch.object(
                     sht31_start.subprocess,
                     "run",
                     side_effect=subprocess.TimeoutExpired("noip2", 15),
@@ -526,7 +533,26 @@ class TestSiteSettings(unittest.TestCase):
                 patch.object(sht31_start.runpy, "run_module") as server,
             ):
                 sht31_start.main()
+                validate.assert_called_once_with(vars(sht31_start.sht31_config))
                 server.assert_called_once()
+
+    def test_sht31_startup_requires_valid_site_settings(self) -> None:
+        """Do not start No-IP or Flask when deferred settings validation fails."""
+        with (
+            patch.object(
+                sht31_start.site_config,
+                "ensure_module_settings",
+                side_effect=ValueError("invalid SHT31 settings"),
+            ) as validate,
+            patch.object(sht31_start.site_settings, "noip_enabled") as noip_enabled,
+            patch.object(sht31_start.runpy, "run_module") as server,
+        ):
+            with self.assertRaisesRegex(ValueError, "invalid SHT31 settings"):
+                sht31_start.main()
+
+        validate.assert_called_once_with(vars(sht31_start.sht31_config))
+        noip_enabled.assert_not_called()
+        server.assert_not_called()
 
 
 if __name__ == "__main__":
