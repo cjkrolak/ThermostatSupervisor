@@ -130,6 +130,9 @@ This project is a **Thermostat Supervisor** application that:
     tests
 - **Iterative testing approach**: Test after each small change, not just at the
   end
+- After applying review or automated fixes, rerun affected tests on the final
+  code, including exception expectations and caller fallback paths. Ambiguous
+  zone names must not silently fall back to an arbitrary device by position.
 - **Validation checklist before ANY commit**:
   1. Syntax validation (bash -n for scripts, yamllint for YAML, flake8 for
      Python)

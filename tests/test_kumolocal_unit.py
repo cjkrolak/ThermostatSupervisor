@@ -552,17 +552,42 @@ class TargetZoneIdResolutionUnitTest(utc.UnitTest):
 
         self.assertEqual((matched_name, device), ("OFFICE", "exact"))
 
-    def test_get_target_zone_id_rejects_ambiguous_normalized_name(self):
-        """Do not select the first device when normalized labels collide."""
+    def test_get_target_zone_id_rejects_ambiguous_normalized_name(self) -> None:
+        """Report all matching labels when normalized names collide."""
         thermostat = kumolocal.ThermostatClass.__new__(kumolocal.ThermostatClass)
         thermostat.zone_name = "office"
 
-        matched_name, device = thermostat._get_device_by_normalized_zone_name(
-            {"Office": "first", " OFFICE ": "second"}
+        with self.assertRaises(KeyError) as error:
+            thermostat._get_device_by_normalized_zone_name(
+                {"Office": "first", " OFFICE ": "second"}
+            )
+
+        self.assertIn(
+            "Configured zone name 'office' is ambiguous", str(error.exception)
+        )
+        self.assertIn("'Office'", str(error.exception))
+        self.assertIn("' OFFICE '", str(error.exception))
+
+    def test_get_target_zone_id_does_not_fall_back_on_ambiguity(self) -> None:
+        """Ambiguous names must not select or update a device by position."""
+        thermostat = kumolocal.ThermostatClass.__new__(kumolocal.ThermostatClass)
+        thermostat.zone_name = "office"
+        thermostat.zone_number = 0
+        thermostat.device_id = None
+        thermostat.verbose = False
+        first, second = mock.Mock(), mock.Mock()
+        thermostat.make_pykumos = mock.Mock(
+            return_value={"Office": first, " OFFICE ": second}
         )
 
-        self.assertEqual(matched_name, "office")
-        self.assertIsNone(device)
+        with mock.patch.dict(kumolocal_config.metadata, {}, clear=True):
+            with self.assertRaisesRegex(KeyError, "ambiguous"):
+                thermostat.get_target_zone_id(0)
+
+        self.assertEqual(thermostat.zone_name, "office")
+        self.assertIsNone(thermostat.device_id)
+        first.update_status.assert_not_called()
+        second.update_status.assert_not_called()
 
     def test_get_target_zone_id_ignores_empty_normalized_labels(self):
         """Empty normalized labels cannot match each other."""
