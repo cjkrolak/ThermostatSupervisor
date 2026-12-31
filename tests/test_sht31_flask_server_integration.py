@@ -193,12 +193,10 @@ class TestSht31FlaskClientAzure(utc.UnitTest):
         """Create a client with deterministic hardware and system dependencies."""
         super().setUp()
         self.bus = MagicMock()
-        self.bus.read_i2c_block_data.side_effect = (
-            lambda address, register, length: {
-                3: [0x00, 0x00, 0x81],
-                6: [0x4A, 0xEA, 0xFC, 0x4A, 0x9B, 0x35],
-            }[length]
-        )
+        self.bus.read_i2c_block_data.side_effect = lambda address, register, length: {
+            3: [0x00, 0x00, 0x81],
+            6: [0x4A, 0xEA, 0xFC, 0x4A, 0x9B, 0x35],
+        }[length]
         mock_smbus = MagicMock()
         mock_smbus.SMBus.return_value = self.bus
         mock_gpio = MagicMock()
