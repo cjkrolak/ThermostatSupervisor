@@ -578,6 +578,7 @@ class TestSiteSettings(unittest.TestCase):
             patch.object(util, "log_stdout_to_stderr", False),
             patch("src.environment.get_python_version"),
             patch("src.environment.is_raspberrypi_environment", return_value=True),
+            patch.object(sys, "argv", ["src.sht31_flask_server"]),
             patch(
                 "src.utilities.UserInputs.get_user_inputs",
                 return_value=False,
