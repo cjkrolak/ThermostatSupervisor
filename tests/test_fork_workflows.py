@@ -69,19 +69,19 @@ class TestForkWorkflows(unittest.TestCase):
             self.skipTest("A working Bash is required to exercise workflow scripts")
         return bash
 
-    def test_toggle_scripts_require_explicit_configuration(self) -> None:
-        """Only explicit true and false values enable or disable tests."""
+    def test_toggle_scripts_handle_configuration(self) -> None:
+        """GitHub defaults to enabled; Azure requires explicit configuration."""
         bash = self.require_bash()
         cases = [
-            ("github-unit-tests.yml", "check-toggle", "USE_GITHUB_TESTS"),
-            ("trigger-ado-tests.yml", "check-ado-toggle", "USE_ADO_TESTS"),
+            ("github-unit-tests.yml", "check-toggle", "USE_GITHUB_TESTS", "true"),
+            ("trigger-ado-tests.yml", "check-ado-toggle", "USE_ADO_TESTS", None),
         ]
-        for filename, job, variable in cases:
+        for filename, job, variable, default in cases:
             script = load_steps(filename, job)[0]["run"]
             values = [
                 ("true", "true"),
                 ("false", "false"),
-                ("", None),
+                ("", default),
                 ("unexpected", None),
             ]
             for value, expected in values:
@@ -310,6 +310,17 @@ class TestForkWorkflows(unittest.TestCase):
         paths = config["on"]["pull_request"]["paths"]
         self.assertIn("requirements.txt", paths)
         self.assertIn("requirements_dev.txt", paths)
+
+    def test_native_tests_target_develop_and_follow_toggle(self) -> None:
+        """Relevant PRs to develop reach the native test job when enabled."""
+        with (WORKFLOWS / "github-unit-tests.yml").open(encoding="utf-8") as workflow:
+            config = yaml.load(workflow, Loader=yaml.BaseLoader)
+        trigger = config["on"]["pull_request"]
+        self.assertIn("develop", trigger["branches"])
+        self.assertIn("**/*.py", trigger["paths"])
+        job = config["jobs"]["unit-tests"]
+        self.assertEqual(job["needs"], "check-toggle")
+        self.assertEqual(job["if"], "needs.check-toggle.outputs.should-run == 'true'")
 
     def test_safety_skips_external_prs(self) -> None:
         """Safety uses secrets only for trusted PRs; dependency review still runs."""

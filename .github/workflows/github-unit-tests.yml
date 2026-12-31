@@ -39,7 +39,8 @@ jobs:
             echo "Running secret-free tests for an external pull request"
             exit 0
           fi
-          # Check if repository variable USE_GITHUB_UNIT_TESTS is 'true'
+          # Default to GitHub tests when the owner has not configured the toggle.
+          USE_GITHUB_TESTS="${USE_GITHUB_TESTS:-true}"
           if [[ "${USE_GITHUB_TESTS}" != "true" &&
                 "${USE_GITHUB_TESTS}" != "false" ]]; then
             echo "::error::Set USE_GITHUB_UNIT_TESTS to true or false"
