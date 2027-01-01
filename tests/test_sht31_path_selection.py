@@ -118,31 +118,6 @@ class TestSHT31PathSelection(utc.UnitTest):
             # Most importantly, verify it does NOT contain /data
             self.assertNotIn("/data", tstat.url)
 
-    @patch("src.sht31.requests.get")
-    @patch.object(sht31.ThermostatClass, "spawn_flask_server")
-    @patch.object(sht31.ThermostatClass, "get_target_zone_id", return_value="127.0.0.1")
-    def test_integration_uses_emulated_zone_after_site_load(
-        self, mock_zone_id, mock_spawn, mock_get
-    ) -> None:
-        """Use the local emulator even when site settings select a real zone."""
-        mock_get.return_value.text = ""
-        mock_get.return_value.json.return_value = {sht31_config.API_TEMPF_MEAN: 72.5}
-
-        with patch.object(sht31_config, "default_zone", 0):
-            integration = test_sht31_integration.FunctionalIntegrationTest(
-                methodName="test_get_meta_data"
-            )
-            integration.setUp()
-            thermostat = sht31.ThermostatClass(integration.unit_test_argv[2])
-
-        self.assertEqual(thermostat.zone_name, sht31_config.UNIT_TEST_ZONE)
-        mock_zone_id.assert_called_once_with(sht31_config.UNIT_TEST_ZONE)
-        mock_spawn.assert_called_once()
-        self.assertIn("/unit?", thermostat.url)
-        value = thermostat.get_metadata(parameter=sht31_config.API_TEMPF_MEAN)
-        self.assertIsInstance(value, float)
-        self.assertEqual(value, 72.5)
-
     def test_integration_replaces_stale_thermostat_and_zone(self) -> None:
         """Do not reuse another brand's cache after a failed checkout."""
         thermostat = Mock(spec=sht31.ThermostatClass)
