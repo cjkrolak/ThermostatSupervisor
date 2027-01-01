@@ -35,6 +35,11 @@ class IntegrationTest(utc.IntegrationTest):
 
         if site_settings.DEFAULT_SITE_SETTINGS_PATH.exists():
             site_config.load_module_settings(sht31_config.__dict__)
+            sht31_config.default_zone = int(sht31_config.get_preferred_zone())
+            sht31_config.default_zone_name = sht31_config.metadata[
+                sht31_config.default_zone
+            ]["zone_name"]
+            sht31_config.argv[2] = str(sht31_config.default_zone)
             return
 
         # Native CI still supplies the pre-INI remote endpoint secret.
