@@ -73,7 +73,7 @@ class IntegrationTest(utc.IntegrationTest):
         The command-line arguments include:
             - Module name ("supervise.py")
             - Thermostat type ("sht31")
-            - Zone configuration (unit test zone from sht31_config)
+            - Zone configuration (configured default zone from sht31_config)
             - Poll time in seconds (5)
             - Reconnect time in seconds (12)
             - Tolerance value (2)
@@ -91,7 +91,7 @@ class IntegrationTest(utc.IntegrationTest):
         self.unit_test_argv = [
             "supervise.py",  # module
             "sht31",  # thermostat
-            str(sht31_config.UNIT_TEST_ZONE),
+            str(sht31_config.default_zone),
             "5",  # poll time in sec
             "12",  # reconnect time in sec
             "2",  # tolerance
@@ -117,15 +117,6 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
         self.trait_field = None
         self.metadata_field = sht31_config.API_TEMPF_MEAN
         self.metadata_type = float
-
-    def test_print_select_data_from_all_zones(self) -> None:
-        """Check all emulated zones without contacting configured devices."""
-        with patch.object(
-            sht31_config,
-            "get_available_zones",
-            return_value=[sht31_config.UNIT_TEST_ZONE],
-        ):
-            super().test_print_select_data_from_all_zones()
 
 
 @unittest.skipIf(
