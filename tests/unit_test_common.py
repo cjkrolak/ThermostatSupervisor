@@ -244,7 +244,7 @@ class UnitTest(unittest.TestCase, metaclass=PatchMeta):
         if not use_runner:
             _test_metrics_tracker.complete_test(self.id(), test_passed, error_message)
 
-    def setup_thermostat_zone(self):
+    def setup_thermostat_zone(self) -> tuple[Any, Any]:
         """
         Create a Thermostat and Zone instance for unit testing if needed.
 
@@ -254,7 +254,9 @@ class UnitTest(unittest.TestCase, metaclass=PatchMeta):
         api.uip = api.UserInputs(self.unit_test_argv)
 
         # create new Thermostat and Zone instances
-        if self.Thermostat is None and self.Zone is None:
+        if not isinstance(self.Thermostat, self.mod.ThermostatClass) or not isinstance(
+            self.Zone, self.mod.ThermostatZone
+        ):
             util.log_msg.debug = True  # type: ignore[attr-defined]
             thermostat_type = api.uip.get_user_inputs(
                 api.uip.zone_name, api.input_flds.thermostat_type
