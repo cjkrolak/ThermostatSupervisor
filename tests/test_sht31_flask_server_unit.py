@@ -831,6 +831,57 @@ class TestSht31FlaskEndpoints(utc.UnitTest):
                 endpoint.get()
                 mock_health.assert_called_once()
 
+    def test_i2c_diagnostic_http_responses(self) -> None:
+        """Serialize both diagnostics with real-valued mocked GPIO readings."""
+        flask_app = sht31_fs.create_app()
+        flask_app.config["TESTING"] = True
+        gpio = MagicMock()
+        gpio.input.side_effect = [1, 0, 1, 0]
+        with (
+            patch.object(sht31_fs, "GPIO", gpio),
+            patch.object(sht31_fs, "pi_library_exception", None),
+            patch.object(
+                sht31_fs.Sensors, "i2c_detect", return_value={"i2c_detect": {}}
+            ),
+        ):
+            client = flask_app.test_client()
+            levels_response = client.get("/i2c_logic_levels")
+            health_response = client.get("/i2c_bus_health")
+
+        self.assertEqual(levels_response.status_code, 200)
+        self.assertEqual(health_response.status_code, 200)
+        levels = levels_response.get_json()["i2c_logic_levels"]
+        health = health_response.get_json()["i2c_bus_health"]
+        self.assertEqual((levels["sda_level"], levels["scl_level"]), (1, 0))
+        self.assertEqual(health["logic_levels"]["sda_level"], 1)
+        self.assertEqual(health["logic_levels"]["scl_level"], 0)
+        self.assertEqual(health["bus_status"], "SCL_STUCK_LOW")
+        self.assertEqual(gpio.cleanup.call_count, 2)
+
+    def test_i2c_diagnostic_http_responses_without_gpio(self) -> None:
+        """Serialize the unavailable-hardware fallback for both diagnostics."""
+        flask_app = sht31_fs.create_app()
+        flask_app.config["TESTING"] = True
+        with (
+            patch.object(sht31_fs, "pi_library_exception", ImportError("no GPIO")),
+            patch.object(
+                sht31_fs.Sensors, "i2c_detect", return_value={"i2c_detect": {}}
+            ),
+        ):
+            client = flask_app.test_client()
+            levels_response = client.get("/i2c_logic_levels")
+            health_response = client.get("/i2c_bus_health")
+
+        self.assertEqual(levels_response.status_code, 200)
+        self.assertEqual(health_response.status_code, 200)
+        levels = levels_response.get_json()["i2c_logic_levels"]
+        health = health_response.get_json()["i2c_bus_health"]
+        self.assertIsNone(levels["sda_level"])
+        self.assertIsNone(levels["scl_level"])
+        self.assertEqual(health["bus_status"], "TEST_MODE")
+        self.assertIsNone(health["logic_levels"]["sda_level"])
+        self.assertIsNone(health["logic_levels"]["scl_level"])
+
     def test_i2c_detect_bus0_endpoint(self):
         """Test I2CDetectBus0 endpoint class."""
         with patch("src.sht31_flask_server.app", self.mock_app):

@@ -80,6 +80,9 @@ This project is a **Thermostat Supervisor** application that:
   - Hardware sensors like SHT31 temperature/humidity sensors
 - **Testing Strategy**:
   - Always mock hardware dependencies in unit tests using `unittest.mock`
+  - Scope hardware mocks to each test; restore `sys.modules` and avoid leaving
+    imported modules bound to mocks. Do not install mocks globally during
+    test-module import. Use realistic, JSON-serializable API return values.
   - Tests must run successfully in CI/CD environments without physical hardware
   - Use conditional imports with try/except blocks for hardware libraries
   - Implement graceful fallbacks when hardware is not available
