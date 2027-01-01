@@ -7,13 +7,14 @@ was not using the correct path (/unit) during unit tests.
 
 # built-in imports
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 # third-party imports
 
 # local imports
 from src import sht31, sht31_config
 from src import utilities as util
+from tests import test_sht31_integration
 from tests import unit_test_common as utc
 
 
@@ -116,6 +117,62 @@ class TestSHT31PathSelection(utc.UnitTest):
 
             # Most importantly, verify it does NOT contain /data
             self.assertNotIn("/data", tstat.url)
+
+    @patch("src.sht31.requests.get")
+    @patch.object(sht31.ThermostatClass, "spawn_flask_server")
+    @patch.object(sht31.ThermostatClass, "get_target_zone_id", return_value="127.0.0.1")
+    def test_integration_uses_emulated_zone_after_site_load(
+        self, mock_zone_id, mock_spawn, mock_get
+    ) -> None:
+        """Use the local emulator even when site settings select a real zone."""
+        mock_get.return_value.text = ""
+        mock_get.return_value.json.return_value = {sht31_config.API_TEMPF_MEAN: 72.5}
+
+        with patch.object(sht31_config, "default_zone", 0):
+            integration = test_sht31_integration.FunctionalIntegrationTest(
+                methodName="test_get_meta_data"
+            )
+            integration.setUp()
+            thermostat = sht31.ThermostatClass(integration.unit_test_argv[2])
+
+        self.assertEqual(thermostat.zone_name, sht31_config.UNIT_TEST_ZONE)
+        mock_zone_id.assert_called_once_with(sht31_config.UNIT_TEST_ZONE)
+        mock_spawn.assert_called_once()
+        self.assertIn("/unit?", thermostat.url)
+        value = thermostat.get_metadata(parameter=sht31_config.API_TEMPF_MEAN)
+        self.assertIsInstance(value, float)
+        self.assertEqual(value, 72.5)
+
+    def test_integration_replaces_stale_thermostat_and_zone(self) -> None:
+        """Do not reuse another brand's cache after a failed checkout."""
+        thermostat = Mock(spec=sht31.ThermostatClass)
+        zone = Mock(spec=sht31.ThermostatZone)
+        for old_thermostat, old_zone in (
+            (object(), object()),
+            (thermostat, object()),
+            (object(), zone),
+            (None, zone),
+            (thermostat, None),
+        ):
+            with self.subTest(old_thermostat=old_thermostat, old_zone=old_zone):
+                integration = test_sht31_integration.FunctionalIntegrationTest(
+                    methodName="test_get_meta_data"
+                )
+                integration.setUp()
+                with (
+                    patch.object(utc.IntegrationTest, "Thermostat", old_thermostat),
+                    patch.object(utc.IntegrationTest, "Zone", old_zone),
+                    patch.object(
+                        utc.tc,
+                        "create_thermostat_instance",
+                        return_value=(thermostat, zone),
+                    ) as create,
+                ):
+                    actual = integration.setup_thermostat_zone()
+                    self.assertEqual(actual, (thermostat, zone))
+                    create.assert_called_once()
+                    self.assertEqual(integration.setup_thermostat_zone(), actual)
+                    create.assert_called_once()
 
 
 if __name__ == "__main__":
