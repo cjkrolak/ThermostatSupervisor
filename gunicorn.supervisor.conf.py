@@ -8,9 +8,12 @@ Usage: gunicorn --config gunicorn.supervisor.conf.py \\
 import multiprocessing
 import platform
 
-# Third-party imports
+# third-party imports
 
 # local imports
+
+# Third-party imports
+
 
 # Server socket
 bind = "0.0.0.0:5001"

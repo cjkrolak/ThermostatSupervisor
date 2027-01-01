@@ -9,12 +9,15 @@ to prevent triggering Nest's rate limiting.
 import unittest
 from unittest.mock import MagicMock, patch
 
+# third-party imports
+
 # local imports
-from src import nest
-from src import nest_config
+from src import nest, nest_config
+from src import utilities as util
+from tests import unit_test_common as utc
 
 
-class NestSpamMitigationTest(unittest.TestCase):
+class NestSpamMitigationTest(utc.UnitTest):
     """
     Test nest spam mitigation functionality.
     """
@@ -32,7 +35,7 @@ class NestSpamMitigationTest(unittest.TestCase):
         self.mock_thermostat.devices[0].traits = {
             "Info": {"customName": "Test Zone"},
             "Temperature": {"ambientTemperatureCelsius": 20.0},
-            "ThermostatMode": {"mode": "HEAT"}
+            "ThermostatMode": {"mode": "HEAT"},
         }
 
     def test_refresh_zone_info_caching_simple(self):
@@ -155,9 +158,7 @@ class NestSpamMitigationTest(unittest.TestCase):
 
         # Test the retry mechanism by directly calling the method
         # without going through the full constructor
-        result = nest.ThermostatClass.get_metadata(
-            mock_tstat, zone=0, retry=True
-        )
+        result = nest.ThermostatClass.get_metadata(mock_tstat, zone=0, retry=True)
 
         # Verify retry mechanism was called
         self.assertTrue(mock_retry.called)
@@ -214,7 +215,8 @@ class NestSpamMitigationTest(unittest.TestCase):
 
         # Count calls that contain "Using cached data"
         cached_data_calls = [
-            call for call in mock_log.call_args_list
+            call
+            for call in mock_log.call_args_list
             if len(call[0]) > 0 and "Using cached data" in call[0][0]
         ]
 
@@ -223,4 +225,5 @@ class NestSpamMitigationTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    util.log_msg.debug = True  # type: ignore[attr-defined]
     unittest.main(verbosity=2)

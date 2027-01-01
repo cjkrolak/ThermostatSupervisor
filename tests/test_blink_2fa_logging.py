@@ -5,9 +5,11 @@ Unit test module for blink.py 2FA logging functionality and auth flow.
 # built-in imports
 import ast
 import asyncio
+import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
-import unittest
+
+# third-party imports
 
 # local imports
 from src import utilities as util
@@ -29,21 +31,15 @@ class Blink2FALoggingTests(utc.UnitTest):
         """
         # Test different source values and their expected messages
         test_cases = [
-            (
-                "supervisor-env.txt",
-                "using stored 2FA from supervisor-env.txt"
-            ),
-            (
-                "environment_variable",
-                "using stored 2FA from environment variable"
-            ),
+            ("site.ini", "using stored 2FA from site.ini"),
+            ("environment_variable", "using stored 2FA from environment variable"),
             ("default", "using default 2FA value (missing)"),
             ("other_source", "using 2FA from other_source"),
         ]
 
         for source, expected_msg in test_cases:
-            if source == "supervisor-env.txt":
-                source_msg = "using stored 2FA from supervisor-env.txt"
+            if source == "site.ini":
+                source_msg = "using stored 2FA from site.ini"
             elif source == "environment_variable":
                 source_msg = "using stored 2FA from environment variable"
             elif source == "default":
@@ -54,7 +50,7 @@ class Blink2FALoggingTests(utc.UnitTest):
             self.assertEqual(
                 source_msg,
                 expected_msg,
-                f"Source message mismatch for source '{source}'"
+                f"Source message mismatch for source '{source}'",
             )
 
     def test_2fa_masking_logic(self):
@@ -64,49 +60,47 @@ class Blink2FALoggingTests(utc.UnitTest):
         This verifies that the logic for deciding whether to mask
         the 2FA is correct based on debug mode.
         """
-        # Test masking in non-debug mode
-        util.log_msg.debug = False  # type: ignore[attr-defined]
-        value = "123456"
-        debug_enabled = getattr(util.log_msg, "debug", False)
+        # Test masking in non-debug mode; patch restores the original value
+        # automatically once this test completes.
+        with patch.object(util.log_msg, "debug", False, create=True):
+            value = "123456"
+            debug_enabled = getattr(util.log_msg, "debug", False)
 
-        if debug_enabled:
-            twofa_display = f"2FA code: {value}"
-        else:
-            if value and not value.startswith("<"):
-                twofa_display = "2FA code: ******"
-            else:
+            if debug_enabled:
                 twofa_display = f"2FA code: {value}"
-
-        self.assertEqual(
-            twofa_display,
-            "2FA code: ******",
-            "2FA should be masked in non-debug mode"
-        )
-
-        # Test showing in debug mode
-        util.log_msg.debug = True  # type: ignore[attr-defined]
-        debug_enabled = getattr(util.log_msg, "debug", False)
-
-        if debug_enabled:
-            twofa_display = f"2FA code: {value}"
-        else:
-            if value and not value.startswith("<"):
-                twofa_display = "2FA code: ******"
             else:
-                twofa_display = f"2FA code: {value}"
+                if value and not value.startswith("<"):
+                    twofa_display = "2FA code: ******"
+                else:
+                    twofa_display = f"2FA code: {value}"
 
-        self.assertEqual(
-            twofa_display,
-            "2FA code: 123456",
-            "2FA should be visible in debug mode"
-        )
+            self.assertEqual(
+                twofa_display,
+                "2FA code: ******",
+                "2FA should be masked in non-debug mode",
+            )
 
-        # Reset debug mode
-        util.log_msg.debug = False  # type: ignore[attr-defined]
+            # Test showing in debug mode
+            with patch.object(util.log_msg, "debug", True, create=True):
+                debug_enabled = getattr(util.log_msg, "debug", False)
+
+                if debug_enabled:
+                    twofa_display = f"2FA code: {value}"
+                else:
+                    if value and not value.startswith("<"):
+                        twofa_display = "2FA code: ******"
+                    else:
+                        twofa_display = f"2FA code: {value}"
+
+                self.assertEqual(
+                    twofa_display,
+                    "2FA code: 123456",
+                    "2FA should be visible in debug mode",
+                )
 
     def _get_source_msg(self, source):
-        if source == "supervisor-env.txt":
-            return "using stored 2FA from supervisor-env.txt"
+        if source == "site.ini":
+            return "using stored 2FA from site.ini"
         elif source == "environment_variable":
             return "using stored 2FA from environment variable"
         elif source == "default":
@@ -118,32 +112,23 @@ class Blink2FALoggingTests(utc.UnitTest):
         """
         Test that source messages are formatted correctly.
         """
-        # Test supervisor-env.txt source
-        source = "supervisor-env.txt"
+        # Test site.ini source
+        source = "site.ini"
         source_msg = self._get_source_msg(source)
 
-        self.assertEqual(
-            source_msg,
-            "using stored 2FA from supervisor-env.txt"
-        )
+        self.assertEqual(source_msg, "using stored 2FA from site.ini")
 
         # Test environment variable source
         source = "environment_variable"
         source_msg = self._get_source_msg(source)
 
-        self.assertEqual(
-            source_msg,
-            "using stored 2FA from environment variable"
-        )
+        self.assertEqual(source_msg, "using stored 2FA from environment variable")
 
         # Test default source
         source = "default"
         source_msg = self._get_source_msg(source)
 
-        self.assertEqual(
-            source_msg,
-            "using default 2FA value (missing)"
-        )
+        self.assertEqual(source_msg, "using default 2FA value (missing)")
 
     def test_zone_initialized_before_2fa_logging(self):
         """
@@ -239,9 +224,7 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
         instance.BL_2FA_KEY = "BLINK_2FA"
         return instance
 
-    def _make_blink_obj_for_password_grant(
-        self, login_result=None
-    ):
+    def _make_blink_obj_for_password_grant(self, login_result=None):
         """
         Build a mock Blink object pre-wired for password grant tests.
 
@@ -251,10 +234,14 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
             (mock_blink_obj, mock_auth_obj) tuple.
         """
         mock_auth_obj = MagicMock()
-        mock_auth_obj.login = AsyncMock(return_value=login_result or {
-            "access_token": "tok", "refresh_token": "rtok",
-            "expires_in": 3600,
-        })
+        mock_auth_obj.login = AsyncMock(
+            return_value=login_result
+            or {
+                "access_token": "tok",
+                "refresh_token": "rtok",
+                "expires_in": 3600,
+            }
+        )
         mock_auth_obj._process_token_data = AsyncMock()
         mock_auth_obj.data = {}
         mock_auth_obj.hardware_id = "TEST-HARDWARE-UUID"
@@ -296,14 +283,13 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
 
         mock_auth_obj = MagicMock()
 
-        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, \
-                patch.object(blink, "auth") as mock_auth_mod:
+        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, patch.object(
+            blink, "auth"
+        ) as mock_auth_mod:
             mock_blinkpy_mod.Blink.return_value = mock_blink_obj
             mock_auth_mod.Auth.return_value = mock_auth_obj
 
-            result = self._run_async(
-                stub._attempt_async_authentication(MagicMock())
-            )
+            result = self._run_async(stub._attempt_async_authentication(MagicMock()))
 
         self.assertTrue(result, "Should return True when login succeeds")
         # Password grant path should not have been used
@@ -324,15 +310,14 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
         stub = self._make_thermostat_stub()
         mock_blink_obj, mock_auth_obj = self._make_blink_obj_for_password_grant()
 
-        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, \
-                patch.object(blink, "auth") as mock_auth_mod:
+        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, patch.object(
+            blink, "auth"
+        ) as mock_auth_mod:
             mock_blinkpy_mod.Blink.return_value = mock_blink_obj
             mock_blinkpy_mod.BlinkSetupError = Exception
             mock_auth_mod.Auth.return_value = mock_auth_obj
 
-            result = self._run_async(
-                stub._attempt_async_authentication(MagicMock())
-            )
+            result = self._run_async(stub._attempt_async_authentication(MagicMock()))
 
         self.assertTrue(result, "Should return True after password grant")
         mock_auth_obj.login.assert_called_once()
@@ -349,16 +334,15 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
         mock_blink_obj, mock_auth_obj = self._make_blink_obj_for_password_grant()
         mock_auth_obj.login = AsyncMock(side_effect=blink.LoginError)
 
-        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, \
-                patch.object(blink, "auth") as mock_auth_mod:
+        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, patch.object(
+            blink, "auth"
+        ) as mock_auth_mod:
             mock_blinkpy_mod.Blink.return_value = mock_blink_obj
             mock_blinkpy_mod.BlinkSetupError = Exception
             mock_auth_mod.Auth.return_value = mock_auth_obj
 
             with self.assertRaises(ValueError) as ctx:
-                self._run_async(
-                    stub._attempt_async_authentication(MagicMock())
-                )
+                self._run_async(stub._attempt_async_authentication(MagicMock()))
 
         # Error must mention that password grant is disabled or rejected
         error_msg = str(ctx.exception).lower()
@@ -370,9 +354,7 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
         )
         mock_auth_obj.login.assert_called_once()
 
-    def test_attempt_async_auth_login_error_unauthorized_raises_value_error(
-        self
-    ):
+    def test_attempt_async_auth_login_error_unauthorized_raises_value_error(self):
         """
         When blink.start() returns False and auth.login() raises
         UnauthorizedError (HTTP 401 / unsupported_grant_type), a ValueError
@@ -384,16 +366,15 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
         mock_blink_obj, mock_auth_obj = self._make_blink_obj_for_password_grant()
         mock_auth_obj.login = AsyncMock(side_effect=blink.UnauthorizedError)
 
-        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, \
-                patch.object(blink, "auth") as mock_auth_mod:
+        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, patch.object(
+            blink, "auth"
+        ) as mock_auth_mod:
             mock_blinkpy_mod.Blink.return_value = mock_blink_obj
             mock_blinkpy_mod.BlinkSetupError = Exception
             mock_auth_mod.Auth.return_value = mock_auth_obj
 
             with self.assertRaises(ValueError) as ctx:
-                self._run_async(
-                    stub._attempt_async_authentication(MagicMock())
-                )
+                self._run_async(stub._attempt_async_authentication(MagicMock()))
 
         error_msg = str(ctx.exception).lower()
         self.assertTrue(
@@ -416,21 +397,21 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
         mock_blink_obj, mock_auth_obj = self._make_blink_obj_for_password_grant()
 
         # First call → 2FA required; second call (with code) → success
-        mock_auth_obj.login = AsyncMock(side_effect=[
-            blink.BlinkTwoFARequiredError,
-            {"access_token": "tok", "refresh_token": "rtok",
-             "expires_in": 3600},
-        ])
+        mock_auth_obj.login = AsyncMock(
+            side_effect=[
+                blink.BlinkTwoFARequiredError,
+                {"access_token": "tok", "refresh_token": "rtok", "expires_in": 3600},
+            ]
+        )
 
-        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, \
-                patch.object(blink, "auth") as mock_auth_mod:
+        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, patch.object(
+            blink, "auth"
+        ) as mock_auth_mod:
             mock_blinkpy_mod.Blink.return_value = mock_blink_obj
             mock_blinkpy_mod.BlinkSetupError = Exception
             mock_auth_mod.Auth.return_value = mock_auth_obj
 
-            result = self._run_async(
-                stub._attempt_async_authentication(MagicMock())
-            )
+            result = self._run_async(stub._attempt_async_authentication(MagicMock()))
 
         self.assertTrue(result)
         # login() must have been called twice
@@ -448,20 +429,17 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
 
         stub = self._make_thermostat_stub()
         mock_blink_obj, mock_auth_obj = self._make_blink_obj_for_password_grant()
-        mock_auth_obj.login = AsyncMock(
-            side_effect=blink.BlinkTwoFARequiredError
-        )
+        mock_auth_obj.login = AsyncMock(side_effect=blink.BlinkTwoFARequiredError)
 
-        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, \
-                patch.object(blink, "auth") as mock_auth_mod:
+        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, patch.object(
+            blink, "auth"
+        ) as mock_auth_mod:
             mock_blinkpy_mod.Blink.return_value = mock_blink_obj
             mock_blinkpy_mod.BlinkSetupError = Exception
             mock_auth_mod.Auth.return_value = mock_auth_obj
 
             with self.assertRaises(ValueError) as ctx:
-                self._run_async(
-                    stub._attempt_async_authentication(MagicMock())
-                )
+                self._run_async(stub._attempt_async_authentication(MagicMock()))
 
         self.assertIn("2FA verification failed", str(ctx.exception))
         # 2FA code must be cleaned up even on failure
@@ -486,16 +464,15 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
         mock_blink_obj, mock_auth_obj = self._make_blink_obj_for_password_grant()
         mock_auth_obj.login = AsyncMock(side_effect=blink.UnauthorizedError)
 
-        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, \
-                patch.object(blink, "auth") as mock_auth_mod:
+        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, patch.object(
+            blink, "auth"
+        ) as mock_auth_mod:
             mock_blinkpy_mod.Blink.return_value = mock_blink_obj
             mock_blinkpy_mod.BlinkSetupError = Exception
             mock_auth_mod.Auth.return_value = mock_auth_obj
 
             with self.assertRaises(ValueError) as ctx:
-                self._run_async(
-                    stub._attempt_async_authentication(MagicMock())
-                )
+                self._run_async(stub._attempt_async_authentication(MagicMock()))
 
         error_msg = str(ctx.exception).lower()
         self.assertTrue(
@@ -520,21 +497,18 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
         stub = self._make_thermostat_stub()
 
         mock_blink_obj = MagicMock(spec=["start", "send_2fa_code"])
-        mock_blink_obj.start = AsyncMock(
-            side_effect=blink.BlinkTwoFARequiredError
-        )
+        mock_blink_obj.start = AsyncMock(side_effect=blink.BlinkTwoFARequiredError)
         mock_blink_obj.send_2fa_code = AsyncMock(return_value=True)
 
-        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, \
-                patch.object(blink, "auth") as mock_auth_mod, \
-                patch.object(stub, "_save_token_cache",
-                             new=AsyncMock(return_value=None)):
+        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, patch.object(
+            blink, "auth"
+        ) as mock_auth_mod, patch.object(
+            stub, "_save_token_cache", new=AsyncMock(return_value=None)
+        ):
             mock_blinkpy_mod.Blink.return_value = mock_blink_obj
             mock_auth_mod.Auth.return_value = MagicMock()
 
-            result = self._run_async(
-                stub._attempt_async_authentication(MagicMock())
-            )
+            result = self._run_async(stub._attempt_async_authentication(MagicMock()))
 
         mock_blink_obj.send_2fa_code.assert_called_once_with(stub.bl_2fa)
         self.assertTrue(result, "Should return True after successful 2FA")
@@ -558,25 +532,20 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
 
         mock_blink_obj = MagicMock(spec=["start", "setup_post_verify"])
         mock_blink_obj.auth = mock_auth_obj
-        mock_blink_obj.start = AsyncMock(
-            side_effect=blink.BlinkTwoFARequiredError
-        )
+        mock_blink_obj.start = AsyncMock(side_effect=blink.BlinkTwoFARequiredError)
         mock_blink_obj.setup_post_verify = AsyncMock(return_value=True)
 
-        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, \
-                patch.object(blink, "auth") as mock_auth_mod, \
-                patch.object(stub, "_save_token_cache",
-                             new=AsyncMock(return_value=None)):
+        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, patch.object(
+            blink, "auth"
+        ) as mock_auth_mod, patch.object(
+            stub, "_save_token_cache", new=AsyncMock(return_value=None)
+        ):
             mock_blinkpy_mod.Blink.return_value = mock_blink_obj
             mock_auth_mod.Auth.return_value = mock_auth_obj
 
-            result = self._run_async(
-                stub._attempt_async_authentication(MagicMock())
-            )
+            result = self._run_async(stub._attempt_async_authentication(MagicMock()))
 
-        mock_auth_obj.send_auth_key.assert_called_once_with(
-            mock_blink_obj, stub.bl_2fa
-        )
+        mock_auth_obj.send_auth_key.assert_called_once_with(mock_blink_obj, stub.bl_2fa)
         self.assertTrue(result)
 
     # ------------------------------------------------------------------
@@ -593,20 +562,17 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
         stub = self._make_thermostat_stub()
 
         mock_blink_obj = MagicMock(spec=["start", "send_2fa_code"])
-        mock_blink_obj.start = AsyncMock(
-            side_effect=blink.BlinkTwoFARequiredError
-        )
+        mock_blink_obj.start = AsyncMock(side_effect=blink.BlinkTwoFARequiredError)
         mock_blink_obj.send_2fa_code = AsyncMock(return_value=False)
 
-        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, \
-                patch.object(blink, "auth") as mock_auth_mod:
+        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, patch.object(
+            blink, "auth"
+        ) as mock_auth_mod:
             mock_blinkpy_mod.Blink.return_value = mock_blink_obj
             mock_auth_mod.Auth.return_value = MagicMock()
 
             with self.assertRaises(ValueError) as ctx:
-                self._run_async(
-                    stub._attempt_async_authentication(MagicMock())
-                )
+                self._run_async(stub._attempt_async_authentication(MagicMock()))
 
         self.assertIn(
             "2FA verification failed",
@@ -629,20 +595,17 @@ class BlinkAsyncAuthFlowTests(utc.UnitTest):
 
         # spec=[] means the mock has no attributes matching either method
         mock_blink_obj = MagicMock(spec=["start"])
-        mock_blink_obj.start = AsyncMock(
-            side_effect=blink.BlinkTwoFARequiredError
-        )
+        mock_blink_obj.start = AsyncMock(side_effect=blink.BlinkTwoFARequiredError)
         mock_blink_obj.auth = MagicMock(spec=[])
 
-        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, \
-                patch.object(blink, "auth") as mock_auth_mod:
+        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, patch.object(
+            blink, "auth"
+        ) as mock_auth_mod:
             mock_blinkpy_mod.Blink.return_value = mock_blink_obj
             mock_auth_mod.Auth.return_value = MagicMock(spec=[])
 
             with self.assertRaises(ValueError) as ctx:
-                self._run_async(
-                    stub._attempt_async_authentication(MagicMock())
-                )
+                self._run_async(stub._attempt_async_authentication(MagicMock()))
 
         self.assertIn(
             "Unsupported blinkpy version",
@@ -696,11 +659,11 @@ class BlinkDiagnosticsTests(utc.UnitTest):
         """
         import logging  # noqa: PLC0415
         from src.blink import BLINKPY_BLINKPY_MODULE  # noqa: PLC0415
+
         stub = self._make_thermostat_stub(verbose=True)
 
         # Remove any existing handlers to start clean.
-        for name in ("blinkpy", "blinkpy.auth", BLINKPY_BLINKPY_MODULE,
-                     "blinkpy.api"):
+        for name in ("blinkpy", "blinkpy.auth", BLINKPY_BLINKPY_MODULE, "blinkpy.api"):
             logging.getLogger(name).handlers = []
 
         stub._configure_blink_logging()
@@ -709,9 +672,8 @@ class BlinkDiagnosticsTests(utc.UnitTest):
         parent = logging.getLogger("blinkpy")
         self.assertEqual(parent.level, logging.DEBUG)
         self.assertTrue(
-            any(isinstance(h, logging.StreamHandler)
-                for h in parent.handlers),
-            "Expected StreamHandler on 'blinkpy' parent logger"
+            any(isinstance(h, logging.StreamHandler) for h in parent.handlers),
+            "Expected StreamHandler on 'blinkpy' parent logger",
         )
 
         # Child loggers must be at DEBUG but must NOT have their own
@@ -719,13 +681,13 @@ class BlinkDiagnosticsTests(utc.UnitTest):
         # logging each message).
         for name in ("blinkpy.auth", BLINKPY_BLINKPY_MODULE, "blinkpy.api"):
             child = logging.getLogger(name)
-            self.assertEqual(child.level, logging.DEBUG,
-                             f"{name!r} must be at DEBUG level")
+            self.assertEqual(
+                child.level, logging.DEBUG, f"{name!r} must be at DEBUG level"
+            )
             self.assertFalse(
-                any(isinstance(h, logging.StreamHandler)
-                    for h in child.handlers),
+                any(isinstance(h, logging.StreamHandler) for h in child.handlers),
                 f"Child logger {name!r} must not have its own "
-                f"StreamHandler (would cause double-logging)"
+                f"StreamHandler (would cause double-logging)",
             )
 
     def test_configure_blink_logging_noop_when_not_verbose(self):
@@ -734,6 +696,7 @@ class BlinkDiagnosticsTests(utc.UnitTest):
         so blinkpy loggers keep their current handlers.
         """
         import logging  # noqa: PLC0415
+
         stub = self._make_thermostat_stub(verbose=False)
         # Capture current handler count
         initial = len(logging.getLogger("blinkpy").handlers)
@@ -747,6 +710,7 @@ class BlinkDiagnosticsTests(utc.UnitTest):
         the stdout StreamHandler on a logger.
         """
         import logging  # noqa: PLC0415
+
         stub = self._make_thermostat_stub(verbose=True)
         logging.getLogger("blinkpy").handlers = []
 
@@ -755,8 +719,11 @@ class BlinkDiagnosticsTests(utc.UnitTest):
         stub._configure_blink_logging()
         count_after_second = len(logging.getLogger("blinkpy").handlers)
 
-        self.assertEqual(count_after_first, count_after_second,
-                         "Handler count must not increase on second call")
+        self.assertEqual(
+            count_after_first,
+            count_after_second,
+            "Handler count must not increase on second call",
+        )
 
     # ------------------------------------------------------------------
     # _create_http_trace_config
@@ -768,13 +735,17 @@ class BlinkDiagnosticsTests(utc.UnitTest):
         on_request_start and on_request_end signals attached.
         """
         from aiohttp import TraceConfig  # noqa: PLC0415
+
         stub = self._make_thermostat_stub(verbose=True)
         tc = stub._create_http_trace_config()
         self.assertIsInstance(tc, TraceConfig)
-        self.assertTrue(len(tc.on_request_start) > 0,
-                        "on_request_start must have at least one callback")
-        self.assertTrue(len(tc.on_request_end) > 0,
-                        "on_request_end must have at least one callback")
+        self.assertTrue(
+            len(tc.on_request_start) > 0,
+            "on_request_start must have at least one callback",
+        )
+        self.assertTrue(
+            len(tc.on_request_end) > 0, "on_request_end must have at least one callback"
+        )
 
     def test_http_trace_config_callbacks_print_request(self):
         """
@@ -821,9 +792,7 @@ class BlinkDiagnosticsTests(utc.UnitTest):
 
         async def run():
             params = MagicMock()
-            params.url = yarl.URL(
-                "https://api.oauth.blink.com/oauth/v2/signin"
-            )
+            params.url = yarl.URL("https://api.oauth.blink.com/oauth/v2/signin")
             params.response = MagicMock()
             params.response.status = 406
             params.response.read = AsyncMock(
@@ -881,7 +850,7 @@ class BlinkDiagnosticsTests(utc.UnitTest):
             stub._validate_credentials()
 
         self.assertIn("BLINK_USERNAME is missing", str(ctx.exception))
-        self.assertIn("supervisor-env.txt", str(ctx.exception))
+        self.assertIn("site.ini", str(ctx.exception))
         # The BOM tip must appear to guide Windows users.
         self.assertIn("BOM", str(ctx.exception))
 
@@ -983,7 +952,7 @@ class BlinkDiagnosticsTests(utc.UnitTest):
         output = captured.getvalue()
         # Must mention the lockout duration
         self.assertIn("86400", output)
-        self.assertIn("24", output)   # 86400 s = 24 hours
+        self.assertIn("24", output)  # 86400 s = 24 hours
         # Must mention zone number
         self.assertIn("zone 0", output.lower())
         # Must include guidance steps
@@ -1027,18 +996,18 @@ class BlinkDiagnosticsTests(utc.UnitTest):
         stub._rate_limit_next_time_secs = None
         tc = stub._create_http_trace_config()
 
-        body = json.dumps({
-            "error": "too_many_requests",
-            "error_cause": "2fa_rate_limit_exceeded",
-            "error_description": "2FA rate limit exceeded.",
-            "next_time_in_secs": 86400,
-        }).encode()
+        body = json.dumps(
+            {
+                "error": "too_many_requests",
+                "error_cause": "2fa_rate_limit_exceeded",
+                "error_description": "2FA rate limit exceeded.",
+                "next_time_in_secs": 86400,
+            }
+        ).encode()
 
         async def run():
             params = MagicMock()
-            params.url = yarl.URL(
-                "https://api.oauth.blink.com/oauth/v2/signin"
-            )
+            params.url = yarl.URL("https://api.oauth.blink.com/oauth/v2/signin")
             params.response = MagicMock()
             params.response.status = 429
             params.response.read = AsyncMock(return_value=body)
@@ -1063,16 +1032,16 @@ class BlinkDiagnosticsTests(utc.UnitTest):
         stub._rate_limit_next_time_secs = None
         tc = stub._create_http_trace_config()
 
-        body = json.dumps({
-            "error": "too_many_requests",
-            "error_cause": "some_other_limit",
-        }).encode()
+        body = json.dumps(
+            {
+                "error": "too_many_requests",
+                "error_cause": "some_other_limit",
+            }
+        ).encode()
 
         async def run():
             params = MagicMock()
-            params.url = yarl.URL(
-                "https://api.oauth.blink.com/oauth/v2/signin"
-            )
+            params.url = yarl.URL("https://api.oauth.blink.com/oauth/v2/signin")
             params.response = MagicMock()
             params.response.status = 429
             params.response.read = AsyncMock(return_value=body)
@@ -1102,8 +1071,9 @@ class BlinkDiagnosticsTests(utc.UnitTest):
         mock_auth_obj = MagicMock()
         mock_auth_obj.login = AsyncMock()  # must NOT be called
 
-        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, \
-                patch.object(blink, "auth") as mock_auth_mod:
+        with patch.object(blink, "blinkpy") as mock_blinkpy_mod, patch.object(
+            blink, "auth"
+        ) as mock_auth_mod:
             mock_blinkpy_mod.Blink.return_value = mock_blink_obj
             mock_auth_mod.Auth.return_value = mock_auth_obj
 
@@ -1112,9 +1082,7 @@ class BlinkDiagnosticsTests(utc.UnitTest):
             sys.stdout = captured
             try:
                 with self.assertRaises(SystemExit) as ctx:
-                    self._run_async(
-                        stub._attempt_async_authentication(MagicMock())
-                    )
+                    self._run_async(stub._attempt_async_authentication(MagicMock()))
             finally:
                 sys.stdout = old_stdout
 
@@ -1126,4 +1094,5 @@ class BlinkDiagnosticsTests(utc.UnitTest):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    util.log_msg.debug = True  # type: ignore[attr-defined]
+    unittest.main(verbosity=2)

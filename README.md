@@ -11,9 +11,11 @@
 supervisor to detect and correct thermostat deviations<br/>
 
 # Thermostat & Temperature Monitor Support:
-1. Honeywell thermostat through TCC web site (user must configure TCC web site credentials as environment variables).
+1. Honeywell thermostat through TCC web site (configure credentials in
+   `[honeywell]` or the process environment).
 2. 3M50 thermostat on local net (user must provide local IP address of each 3m50 thermostat zone).
-3. SHT31 temperature sensor either locally or remote (user must provide local/remote IP address in environment variables and setup firewall port routing if remote).
+3. SHT31 temperature sensor locally or remotely (configure device addresses
+   in `site.ini` and set up firewall port routing if remote).
 4. Mitsubishi ductless thermostat through KumoCloud on remote network (monitoring) or local network (monitoring and control).
    - KumoCloud (v3 API) - dynamic zone assignments with improved functionality
 5. Blink camera temperature sensors.
@@ -41,17 +43,22 @@ psutil for all thermostat types<br/>
 refer to requirements.txt for full list of package dependencies.<br/>
 
 ## Run the Docker Image:
-docker run --rm -it --privileged --env-file 'envfile' 'username'/src:'tag' src.'module' 'runtime parameters'<br/>
+```bash
+docker run --rm -it \
+  --mount type=bind,src="$PWD/site.ini",dst=/usr/src/app/site.ini,readonly \
+  'username'/src:'tag' src.supervise -t emulator -z 0 -n 4
+```
 * '--rm' removes the docker container when done<br/>
 * '-it' runs in interactive mode so that output is displayed in the console<br/>
-* '--env-file' specifies your env variables from file 'envfile', see below for required env variables<br/>
-* '--privileged' runs in privileged mode, this may be required to avoid PermissionErrors with device objects<br/>
+* '--mount' provides the configuration at runtime without baking secrets into the image<br/>
+* Hardware access may require additional device permissions.<br/>
 * 'username' is your DockerHub username<br/>
 * 'tag' is the Docker image tag (e.g. 'develop', 'main', etc.)<br/>
 * 'module' is the module to run, (e.g. 'supervise', 'honeywell', 'kumocloud', etc.).<br/>
 * 'runtime parameters' are supervise runtime parameters as specified below.<br/>
 
-**Note:** The Docker container is configured to use the timezone specified in the `timezone` file (currently America/Chicago). This ensures that time-based functions display the correct local time instead of UTC.
+**Note:** Configure the container's local time with `[deployment] timezone`
+in `site.ini` as described below.
 
 ## GitHub repository environment variables required for docker image build (settings / secrets):
 * 'DOCKER_USERNAME' is your DockerHub username<br/>
@@ -59,28 +66,39 @@ docker run --rm -it --privileged --env-file 'envfile' 'username'/src:'tag' src.'
 
 # Execution Information:
 ## debug / diagnostics:
-1. ./data/ folder contains supervisor logs, including integrated pyhtcc logs
-2. Honeywell pyhtcc logs are integrated into supervisor logging (./data/honeywell_log.txt)
+1. The `data/` folder, relative to the process working directory, contains
+   application logs, including integrated pyhtcc logs in `honeywell_log.txt`.
+2. Retry and error summaries show the absolute path to `data/stdout_capture.txt`,
+   which contains the full sanitized messages and tracebacks captured in
+   dual-stream mode. On the next write after more than 24 hours without updates,
+   the capture file is rotated; application logs rotate when they exceed 1 MiB.
 
-## required environment variables:<br/>
-Environment variables required depend on the thermostat being used.<br/>
-* All configurations require the GMAIL env vars:
+## Configuration keys:<br/>
+Set credentials in the matching integration section of `site.ini`. For example,
+Gmail credentials go in `[email]`, Honeywell credentials in `[honeywell]`,
+Kumo credentials in `[kumocloud]` or `[kumolocal]`, Blink credentials in
+`[blink]`, and Nest credentials in `[nest]`. Environment variables remain
+supported as a fallback.<br/>
+The legacy `supervisor-env.txt` file is no longer read. When upgrading, manually
+move its credentials into the matching sections in `site.ini` (or configure
+them as process environment variables).
+* All configurations require the GMAIL keys in `[email]`:
   * 'GMAIL_USERNAME': email account to send notifications from (source) and to (destination)
   * 'GMAIL_PASSWORD': password for GMAIL_USERNAME
-* Honeywell thermostat requires the 'TCC' env vars:
+* Honeywell thermostat requires the 'TCC' keys in `[honeywell]`:
   * 'TCC_USERNAME':  username to Honeywell TCC website
   * 'TCC_PASSWORD':  password for TCC_USERNAME
-* SHT31 temp sensor requires the 'SHT31' env vars:
-  * 'SHT31_REMOTE_IP_ADDRESS_'zone'': remote IP address / URL for SHT31 thermal sensor, 'zone' is the zone number.
-* Mitsubishi ductless requires the 'KUMOCLOUD' env vars:
+* SHT31 temp sensor:
+  * SHT31 device IP addresses and ports are configured per zone in `site.ini`.
+* Mitsubishi ductless requires the 'KUMOCLOUD' keys in `[kumocloud]` or `[kumolocal]`:
   * 'KUMO_USERNAME': username for Kumocloud account
   * 'KUMO_PASSWORD': password for Kumocloud account
-* Blink camera temp sensor requires the 'BLINK' env vars:
+* Blink camera temp sensor requires the 'BLINK' keys in `[blink]`:
   * 'BLINK_USERNAME': username for Blink account
   * 'BLINK_PASSWORD': password for Blink account
   * 'BLINK_2FA': 2 factor auth string for Blink account
   * Setup details for credentials, 2FA, zone mapping, and precedence: [Blink User Setup](docs/blink-user.md)
-* Nest thermostat requires the 'NEST' env vars or env vars supplied via a json file:
+* Nest thermostat requires the 'NEST' keys in `[nest]` or a JSON credentials file:
   * 'GCLOUD_CLIENT_ID': client ID from Google Clout OAuth credentials
   * 'GCLOUD_CLIENT_SECRET': client secret from Google Clout OAuth credentials
   * 'DAC_PROJECT_ID': project ID from the Nest Device access console
@@ -88,15 +106,14 @@ Environment variables required depend on the thermostat being used.<br/>
     * 'NEST_ACCESS_TOKEN': OAuth access token from previous authorization
     * 'NEST_REFRESH_TOKEN': OAuth refresh token from previous authorization
     * 'NEST_TOKEN_EXPIRES_IN': token expiration time in seconds (optional, defaults to 3600)
-* Flask applications support optional security and functionality env vars:
+* Flask settings belong in `[flask]`; outdoor weather API keys belong in `[weather]`:
   * 'SECRET_KEY': secret key for Flask CSRF protection (optional - auto-generated if not provided)
-  * 'WEATHER_API_KEY': OpenWeatherMap API key for outdoor weather data (optional - mock data used if not provided)
+  * 'OPENWEATHER_API_KEY': OpenWeatherMap API key for outdoor weather data (optional - mock data used if not provided)
 
-## updating environment variables:<br/>
-* Linux: update file ~/.profile and then "source ~/.profile" to load the file<br/>
-* Windows: define env variables in control panel and then re-start IDE<br/>
-* docker image: export the env files to a text file and specify during the docker run command<br/>
-* **Local development**: Create a `supervisor-env.txt` file in the project root directory with KEY=VALUE pairs (one per line). This file will take precedence over system environment variables and is useful for testing and debugging. The file is automatically ignored by git. See `supervisor-env.txt.example` for a template.<br/>
+## Updating configuration
+Edit `site.ini` and restart the application. Values in the relevant section
+take precedence over process environment variables. The example configuration
+shows each supported key in its section.
 
 # Source Code Information:
 ## supervise.py:
@@ -120,13 +137,38 @@ runtime parameters can be specified to override defaults either via single dash 
 command line usage (unnamed):  "*python -m src.supervise \<thermostat type\> \<zone\> \<poll time\> \<connection time\> \<tolerance\> \<target mode\> \<measurements\>*".<br/>
 command line usage (named):  "*python -m src.supervise -t \<thermostat type\> -z \<zone\> -p \<poll time\> -c \<connection time\> -d \<tolerance\> -m \<target mode\> -n \<measurements\>*"
 
+The `-f` input file must resolve within the current working directory.
+
+## Site-specific device configuration
+
+Copy `site.ini.example` to `site.ini` and replace its example credentials, zone names,
+numbers, ZIP codes, IP addresses, and host names with your own. Keep only the
+sections for thermostat integrations you use. The application reports a
+specific error when the selected integration's section or required settings
+are missing. `site.ini` is ignored by Git; do not commit it. Restrict its
+permissions (for example, `chmod 600 site.ini` on Linux).
+
+Set `[deployment] timezone` to an IANA timezone; if omitted, the existing
+`TZ` environment or system timezone is used. On Windows, Python cannot apply
+this setting process-wide: a warning is emitted and the system timezone is
+used instead. Set the Windows system timezone to the desired zone. Set global
+scheduled-temperature warning limits in `[temperature_policy]`; integration
+sections can override them. Per-zone temperature policies override their
+integration defaults.
+For SHT31 desktop autostart, `[sht31] noip_enabled = true` starts
+`/usr/local/bin/noip2` without sudo; install and configure it separately with
+the permissions it requires. The default is `false`.
+For Docker, mount the file read-only at `/usr/src/app/site.ini` as shown above.
+Ensure it is readable by the container user. For Nest, persist the separately
+maintained OAuth token cache as described in [Nest setup](docs/nest-token.md).
+
 ## site_supervise.py:
 This module provides site-level orchestration for monitoring multiple thermostats simultaneously.<br/>
 Supports concurrent supervision with multi-threading, per-thermostat configuration, and selective thermostat inclusion/exclusion.<br/>
 See [Site Supervise Documentation](docs/SITE_SUPERVISE.md) for detailed configuration and usage information.<br/>
 Command-line options:
 * '-h' or '--help': Display help screen with all options
-* '-c' or '--config': Path to site configuration JSON file (default: uses built-in config)
+* '-c' or '--config': Path to site configuration JSON file within the current working directory (default: uses built-in config)
 * '-n' or '--measurements': Number of measurements per thermostat (overrides config)
 * '--threading': Enable multi-threading for parallel supervision (default)
 * '--no-threading': Disable multi-threading (run sequentially for debugging)
@@ -158,16 +200,21 @@ Default poll time is currently set to 3 minutes, longer poll times experience co
 command line usage:  "*python -m src.honeywell \<thermostat type\> \<zone\>*"
 
 ## mmm50.py:
-Script will connect to 3m50 thermostat on local network, IP address stored in mmm_config.mmm_metadata.<br/>
+Script will connect to 3m50 thermostats using host names or IP addresses in `site.ini`.<br/>
 Default poll time is currently set to 10 minutes.<br/><br/>
 command line usage:  "*python -m src.mmm \<thermostat type\> \<zone\>*"
 
 ## sht31.py:
-Script will connect to sht31 thermometer at URL specified (can be local IP or remote URL).<br/>
+Script will connect to SHT31 devices using IP addresses and ports in `site.ini`.<br/>
 Default poll time is currently set to 1 minute.<br/><br/>
 command line usage:  "*python -m src.sht31 \<thermostat type\> \<zone\>*"
 
 ## sht31_flask_server.py:
+On a Raspberry Pi, install the server and its GPIO and I2C drivers with
+`python -m pip install '.[sht31]'` from the project directory. For releases
+that include this extra, use `python -m pip install 'Thermostatsupervisor[sht31]'`.
+The default package installation does not require the Pi drivers.
+
 This module will render sht31 sensor output on an HTML page using Flask.<br/>
 Port is currently hard-coded to 5000.<br/>
 Production data is at /data, subfolders provide additional commands:<br/>
@@ -209,7 +256,10 @@ command line usage:  "*python -m src.kumocloud \<thermostat type\> \<zone\>*"
 ## kumolocal.py:
 Script will connect to Mitsubishi ductless thermostat through kumocloud account and local network.<br/>
 Default poll time is currently set to 10 minutes.<br/>
-Zone number refers to the thermostat order in kumocloud, 0=first thermostat data returned, 1=second thermostat, etc.<br/><br/>
+Zone number refers to the thermostat order in kumocloud, 0=first thermostat data returned, 1=second thermostat, etc.<br/>
+Local (LAN) control additionally requires a per-device 'password' and 'cryptoSerial' from the cloud, which kumocloud does not need.
+Since ~2026-08 the KumoCloud v3 API has stopped returning these for many accounts (see https://github.com/dlarrick/pykumo/issues/78), so kumolocal falls back to the legacy v2 API and then to a credential cache at './data/kumolocal_credential_cache.json' (written with owner-only permissions, gitignored).
+Once cached, these credentials keep local control working even if the cloud stops publishing them; if none are available, use kumocloud instead.<br/><br/>
 command line usage:  "*python -m src.kumolocal \<thermostat type\> \<zone\>*"
 
 ## blink.py:
@@ -260,3 +310,44 @@ The documentation includes:
 - Examples and usage patterns
 - Supported thermostat types and configurations
 - Environment variable requirements
+
+## Fork pull request CI
+
+Fork and Dependabot pull requests run Black in read-only check mode and run the
+GitHub unit tests with coverage, even when the repository test toggle is off.
+Run `black .` locally and commit formatting changes if the Black check fails.
+CodeQL and Dependency Review also run; Dependency Review checks dependency
+changes rather than replacing a full Safety scan.
+
+Safety and Azure DevOps require secrets and are skipped for these pull requests.
+Tests requiring physical devices or external service credentials are disabled;
+maintainers should run those integrations and the Safety scan in a trusted
+environment before merging when needed. Never expose repository secrets to
+untrusted pull request code.
+
+### Running full CI on a reviewed fork contribution
+
+A repository owner can run the trusted-PR workflows by reviewing the fork
+changes, copying them to a branch in this repository, and opening a PR from
+that branch to `develop`. For example:
+
+```sh
+git fetch origin develop
+git switch -c ci-validation/1590 origin/develop
+git fetch https://github.com/<contributor>/ThermostatSupervisor.git <branch>
+git merge --no-ff FETCH_HEAD
+git push origin ci-validation/1590
+```
+
+Open a PR from `ci-validation/1590` to `develop` in this repository. Since its
+head branch is in the same repository, the trusted-PR workflows can access
+configured repository secrets and variables. The GitHub and Azure test toggles
+must be enabled, and credentials and integration-test flags must be configured
+for the corresponding checks to run; disabled or unconfigured integrations
+will still be skipped.
+
+Only do this after reviewing the fork's code and workflow changes. Same-repo
+PR workflows can expose configured secrets to the submitted code. Use
+least-privilege, temporary credentials where possible, and revoke them after
+the run. Do not copy unreviewed code into a trusted branch merely to bypass
+fork restrictions.

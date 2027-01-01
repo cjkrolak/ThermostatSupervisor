@@ -7,21 +7,23 @@ API ref: https://developers.google.com/nest/device-access/traits
 """
 
 # built-in libraries
+# built-in imports
 import json
 import os
 import pprint
 import time
 import traceback
 
+# third-party imports
 # thrid party libaries
 import oauthlib.oauth2.rfc6749.errors
 import requests
 
 # local imports
+from src import environment as env
 from src import nest_config
 from src import thermostat_api as api
 from src import thermostat_common as tc
-from src import environment as env
 from src import utilities as util
 
 # python-nest package import
@@ -39,6 +41,7 @@ else:
 
 class ThermostatClass(tc.ThermostatCommon):
     """Nest Thermostat class."""
+
     _shared_devices_cache = None
     _shared_devices_cache_time = 0.0
 
@@ -63,10 +66,10 @@ class ThermostatClass(tc.ThermostatCommon):
         self.refresh_token = None
         self.cache_period = nest_config.cache_period_sec
 
-        # get credentials from env vars
-        self.client_id = os.environ.get("GCLOUD_CLIENT_ID")
-        self.client_secret = os.environ.get("GCLOUD_CLIENT_SECRET")
-        self.project_id = os.environ.get("DAC_PROJECT_ID")
+        # Get credentials from site configuration or the environment.
+        self.client_id = env.get_config_value("GCLOUD_CLIENT_ID")
+        self.client_secret = env.get_config_value("GCLOUD_CLIENT_SECRET")
+        self.project_id = env.get_config_value("DAC_PROJECT_ID")
         self.credentials_from_env = (
             self.client_id and self.client_secret and self.project_id
         )
@@ -120,11 +123,10 @@ class ThermostatClass(tc.ThermostatCommon):
 
     def _create_token_cache_from_env_if_needed(self):
         """
-        Create token cache file from environment variables if it doesn't exist
-        and all required token environment variables are present.
+        Create the token cache from configured tokens if it does not exist.
 
         This allows automation of initial authorization by pre-seeding
-        the token cache from environment variables, eliminating the need
+        the token cache from configured tokens, eliminating the need
         for manual URL authorization prompts.
         """
         # Check if token cache file already exists
@@ -136,10 +138,10 @@ class ThermostatClass(tc.ThermostatCommon):
                 )
             return
 
-        # Get token data from environment variables
-        access_token = os.environ.get("NEST_ACCESS_TOKEN")
-        refresh_token = os.environ.get("NEST_REFRESH_TOKEN")
-        expires_in = os.environ.get("NEST_TOKEN_EXPIRES_IN")
+        # Get token data from the site configuration or environment.
+        access_token = env.get_config_value("NEST_ACCESS_TOKEN")
+        refresh_token = env.get_config_value("NEST_REFRESH_TOKEN")
+        expires_in = env.get_config_value("NEST_TOKEN_EXPIRES_IN")
 
         # Check if all required token environment variables are present
         if not (access_token and refresh_token):
@@ -224,6 +226,121 @@ class ThermostatClass(tc.ThermostatCommon):
         ThermostatClass._shared_devices_cache = self.devices
         ThermostatClass._shared_devices_cache_time = time.time()
 
+    def _get_devices_with_token_refresh(self) -> list:
+        """
+        Refresh an expired OAuth token and retry get_devices().
+
+        Called when an InvalidGrantError indicates the access token has
+        expired.  Refreshes the token, reloads it into memory, then retries
+        the API call once.  If the refresh token itself is rejected
+        (expired or revoked), falls back to interactive re-authorization.
+
+        inputs:
+            None
+        returns:
+            (list): list of device objects from the retried API call
+        """
+        print("access token has expired, attempting to refresh the " "access token...")
+        try:
+            self.refresh_oauth_token()
+        except requests.exceptions.RequestException as error:
+            # an expired or revoked refresh token cannot be refreshed,
+            # only a new authorization can recover from it.
+            if not self._is_refresh_token_rejected(error):
+                raise
+            return self._get_devices_with_reauthorization()
+        # After successful refresh, reload token and retry
+        self._reload_token_from_cache()
+        print("Retrying get_devices() with refreshed token...")
+        return self.thermostat_obj.get_devices()
+
+    @staticmethod
+    def _is_refresh_token_rejected(
+        error: requests.exceptions.RequestException,
+    ) -> bool:
+        """
+        Check if a failed token refresh means the refresh token is unusable.
+
+        Google answers a refresh request with HTTP 400 and error
+        'invalid_grant' when the refresh token has expired or been revoked.
+        Other failures (network errors, server errors) are not treated as a
+        rejected refresh token.
+
+        inputs:
+            error(RequestException): exception raised by refresh_oauth_token()
+        returns:
+            (bool): True if the OAuth server rejected the refresh token
+        """
+        response = getattr(error, "response", None)
+        if response is None or response.status_code != 400:
+            return False
+        try:
+            return response.json().get("error") == "invalid_grant"
+        except (ValueError, AttributeError):
+            return False
+
+    def _get_devices_with_reauthorization(self) -> list:
+        """
+        Re-authorize the OAuth token interactively and retry get_devices().
+
+        python-google-nest only starts its re-authorization flow (which calls
+        reautherize_callback to prompt for the authorization URL) when it has
+        no OAuth client.  A rejected refresh token raises InvalidGrantError
+        instead, so the client is cleared here to run the same flow as a
+        first-time authorization.  The library saves the new token to the
+        token cache file.
+
+        inputs:
+            None
+        returns:
+            (list): list of device objects from the retried API call
+        """
+        print(
+            "refresh token has expired or been revoked, "
+            "re-authorization is required..."
+        )
+        self.thermostat_obj._client = None  # pylint: disable=protected-access
+        return self.thermostat_obj.get_devices()
+
+    def _get_devices_rate_limited_retry(self) -> list:
+        """
+        Retry get_devices() with exponential back-off when rate limited.
+
+        Attempts up to 2 retries before falling back to the shared cache.
+        Raises if retries are exhausted and no cache is available.
+
+        inputs:
+            None
+        returns:
+            (list): list of device objects
+        raises:
+            Exception: re-raised when retries exhausted and cache unavailable
+        """
+        max_retries = 2
+        retry_delay_sec = 1
+        for _ in range(max_retries):
+            print(
+                "Nest ListDevices is rate limited, retrying in "
+                f"{retry_delay_sec} second(s)..."
+            )
+            time.sleep(retry_delay_sec)
+            retry_delay_sec *= 2
+            try:
+                self.devices = self.thermostat_obj.get_devices()
+                self._store_shared_device_cache()
+                return self.devices
+            except Exception as retry_error:
+                if not self._is_rate_limit_error(retry_error):
+                    print(traceback.format_exc())
+                    raise
+        if ThermostatClass._shared_devices_cache is not None:
+            print("Nest ListDevices remains rate limited; using cached " "device data.")
+            self.devices = ThermostatClass._shared_devices_cache
+            ThermostatClass._shared_devices_cache_time = time.time()
+            return self.devices
+        print(traceback.format_exc())
+        raise  # re-raise the last exception from the retry loop
+
     def get_device_data(self, force_refresh: bool = False):
         """
         get device data from network.
@@ -244,44 +361,10 @@ class ThermostatClass(tc.ThermostatCommon):
             self.devices = self.thermostat_obj.get_devices()
         except oauthlib.oauth2.rfc6749.errors.InvalidGrantError as e:
             print(f"ERROR: {e}")
-            print(
-                "access token has expired, attempting to refresh the "
-                "access token..."
-            )
-            self.refresh_oauth_token()
-            # After successful refresh, reload token and retry
-            self._reload_token_from_cache()
-            print("Retrying get_devices() with refreshed token...")
-            self.devices = self.thermostat_obj.get_devices()
+            self.devices = self._get_devices_with_token_refresh()
         except Exception as e:
             if self._is_rate_limit_error(e):
-                max_retries = 2
-                retry_delay_sec = 1
-                for _ in range(max_retries):
-                    print(
-                        "Nest ListDevices is rate limited, retrying in "
-                        f"{retry_delay_sec} second(s)..."
-                    )
-                    time.sleep(retry_delay_sec)
-                    retry_delay_sec *= 2
-                    try:
-                        self.devices = self.thermostat_obj.get_devices()
-                        self._store_shared_device_cache()
-                        return self.devices
-                    except Exception as retry_error:
-                        if not self._is_rate_limit_error(retry_error):
-                            print(traceback.format_exc())
-                            raise
-                if ThermostatClass._shared_devices_cache is not None:
-                    print(
-                        "Nest ListDevices remains rate limited; using cached "
-                        "device data."
-                    )
-                    self.devices = ThermostatClass._shared_devices_cache
-                    ThermostatClass._shared_devices_cache_time = time.time()
-                    return self.devices
-                print(traceback.format_exc())
-                raise
+                return self._get_devices_rate_limited_retry()
             print(traceback.format_exc())
             raise
         self._store_shared_device_cache()
@@ -372,7 +455,7 @@ class ThermostatClass(tc.ThermostatCommon):
             print(f"ERROR: {r.status_code}")
             print(f"ERROR: {r.text}")
             raise requests.exceptions.RequestException(
-                f"Failed to refresh token: {r.status_code}"
+                f"Failed to refresh token: {r.status_code}", response=r
             )
 
     def get_zone_name(self):
@@ -856,7 +939,9 @@ class ThermostatZone(tc.ThermostatCommonZone):
         returns:
             (float): scheduled heating set point in °F.
         """
-        return float(nest_config.MAX_HEAT_SETPOINT)
+        return self.get_temperature_policy(
+            "max_heat_setpoint", nest_config.MAX_HEAT_SETPOINT
+        )
 
     def get_schedule_cool_sp(self) -> float:
         """
@@ -867,7 +952,9 @@ class ThermostatZone(tc.ThermostatCommonZone):
         returns:
             (float): scheduled cooling set point in °F.
         """
-        return float(nest_config.MIN_COOL_SETPOINT)
+        return self.get_temperature_policy(
+            "min_cool_setpoint", nest_config.MIN_COOL_SETPOINT
+        )
 
     def get_cool_setpoint_raw(self) -> float:
         """
@@ -910,10 +997,18 @@ class ThermostatZone(tc.ThermostatCommonZone):
         """
         # Return appropriate safety temperature based on current mode
         if self.is_heat_mode() or self.is_auto_mode():
-            return int(nest_config.SAFETY_HEAT_TEMPERATURE)
+            return int(
+                self.get_temperature_policy(
+                    "safety_heat_temperature", nest_config.SAFETY_HEAT_TEMPERATURE
+                )
+            )
         else:
             # Default to cool safety temperature for cool/off/dry modes
-            return int(nest_config.SAFETY_COOL_TEMPERATURE)
+            return int(
+                self.get_temperature_policy(
+                    "safety_cool_temperature", nest_config.SAFETY_COOL_TEMPERATURE
+                )
+            )
 
     def get_is_invacation_hold_mode(self) -> bool:  # used
         """
@@ -994,54 +1089,65 @@ class ThermostatZone(tc.ThermostatCommonZone):
             None, device object is refreshed.
         """
         now_time = time.time()
-        # refresh if past expiration date or force_refresh option
-        if force_refresh or (
+        if self._should_refresh_zone_info(now_time, force_refresh):
+            self._refresh_zone_data(now_time)
+            return
+        self._log_cached_zone_data(now_time)
+
+    def _should_refresh_zone_info(self, now_time: float, force_refresh: bool) -> bool:
+        """Return whether zone data should be refreshed."""
+        return force_refresh or (
             now_time >= (self.last_fetch_time + self.fetch_interval_sec)
-        ):
+        )
+
+    def _refresh_zone_data(self, now_time: float) -> None:
+        """Refresh zone data from the Nest API and update cache timing."""
+        if self.verbose:
+            util.log_msg(
+                f"Refreshing zone data for {self.zone_name} "
+                f"(last refresh: {now_time - self.last_fetch_time:.1f}s ago)",
+                mode=util.STDOUT_LOG,
+                func_name=1,
+            )
+
+        # Get fresh data from Nest server
+        try:
+            self.Thermostat.get_device_data()
+            self.last_fetch_time = now_time
             if self.verbose:
                 util.log_msg(
-                    f"Refreshing zone data for {self.zone_name} "
-                    f"(last refresh: {now_time - self.last_fetch_time:.1f}s ago)",
+                    f"Zone data refreshed successfully for {self.zone_name}",
                     mode=util.STDOUT_LOG,
                     func_name=1,
                 )
-
-            # Get fresh data from Nest server
-            try:
-                self.Thermostat.get_device_data()
-                self.last_fetch_time = now_time
-                if self.verbose:
-                    util.log_msg(
-                        f"Zone data refreshed successfully for {self.zone_name}",
-                        mode=util.STDOUT_LOG,
-                        func_name=1,
-                    )
-            except Exception as e:
-                if self.verbose:
-                    util.log_msg(
-                        f"Failed to refresh zone data for {self.zone_name}: {e}",
-                        mode=util.STDOUT_LOG,
-                        func_name=1,
-                    )
-                # Don't update last_fetch_time on failure to retry sooner
-                raise
-        else:
+        except Exception as e:
             if self.verbose:
-                time_until_refresh = (
-                    self.last_fetch_time + self.fetch_interval_sec - now_time
+                util.log_msg(
+                    f"Failed to refresh zone data for {self.zone_name}: {e}",
+                    mode=util.STDOUT_LOG,
+                    func_name=1,
                 )
-                # Only log if refresh time has changed significantly from last print
-                rounded_refresh_time = round(time_until_refresh)
-                if (self.last_printed_refresh_time is None or
-                        abs(rounded_refresh_time -
-                            self.last_printed_refresh_time) >= 1):
-                    util.log_msg(
-                        f"Using cached data for {self.zone_name} "
-                        f"(refresh in {time_until_refresh:.1f}s)",
-                        mode=util.STDOUT_LOG,
-                        func_name=1,
-                    )
-                    self.last_printed_refresh_time = rounded_refresh_time
+            # Don't update last_fetch_time on failure to retry sooner
+            raise
+
+    def _log_cached_zone_data(self, now_time: float) -> None:
+        """Log cache usage while suppressing repetitive messages."""
+        if not self.verbose:
+            return
+        time_until_refresh = self.last_fetch_time + self.fetch_interval_sec - now_time
+        # Only log if refresh time has changed significantly from last print
+        rounded_refresh_time = round(time_until_refresh)
+        if self.last_printed_refresh_time is not None and (
+            abs(rounded_refresh_time - self.last_printed_refresh_time) < 1
+        ):
+            return
+        util.log_msg(
+            f"Using cached data for {self.zone_name} "
+            f"(refresh in {time_until_refresh:.1f}s)",
+            mode=util.STDOUT_LOG,
+            func_name=1,
+        )
+        self.last_printed_refresh_time = rounded_refresh_time
 
 
 if __name__ == "__main__":

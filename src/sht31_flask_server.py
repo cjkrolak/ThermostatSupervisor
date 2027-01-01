@@ -14,6 +14,8 @@ import sys
 import time
 import traceback
 
+# third-party imports
+
 # raspberry pi libraries
 try:
     from RPi import GPIO  # noqa F405 raspberry pi GPIO library
@@ -32,7 +34,6 @@ except (ImportError, RuntimeError) as ex:
     # Create a placeholder GPIO for testing
     GPIO = None
 
-# third party imports
 from flask import Flask, jsonify, request
 from flask_limiter import Limiter  # noqa F405
 from flask_limiter.util import get_remote_address  # noqa F405
@@ -44,6 +45,7 @@ from str2bool import str2bool
 # local imports
 from src import environment as env
 from src import flask_generic as flg
+from src import site_config
 from src import sht31_config
 from src import utilities as util
 
@@ -563,6 +565,40 @@ class Sensors:
         finally:
             GPIO.cleanup()  # type: ignore[attr-defined]
 
+    def _parse_i2c_scan_line(self, line: str, bus_dict: dict) -> None:
+        """
+        Parse a single line from i2cdetect output into bus_dict.
+
+        Detects error conditions and extracts device addresses from
+        the address payload.
+
+        inputs:
+            line(str): raw output line from i2cdetect command
+            bus_dict(dict): dictionary to populate with parsed results
+        returns:
+            None; modifies bus_dict in place
+        """
+        line = str(line)
+        if len(line) < 5:
+            return
+        addr_base = line[2:4] if len(line) >= 4 else ""
+        addr_payload = line[5:] if len(line) > 5 else ""
+
+        if "Error" in line:
+            if "i2c_detect" not in bus_dict:
+                bus_dict["i2c_detect"] = {}
+            bus_dict["i2c_detect"]["error"] = line
+        else:
+            device = 0
+            device_dict = {}
+            for match in re.finditer(r"\d\d", addr_payload):
+                if match:
+                    device_addr = match.group(0)
+                    print(match.group(0))
+                    device_dict["dev_" + str(device) + "_addr"] = str(device_addr)
+                    bus_dict["addr_base_" + str(addr_base)] = device_dict
+                    device += 1
+
     def i2c_detect(self, bus=sht31_config.I2C_BUS):
         """
         Detect i2c device on bus.
@@ -576,7 +612,8 @@ class Sensors:
         if env.is_windows_environment():
             return {
                 "i2c_detect": {
-                    "bus_" + str(bus): {
+                    "bus_"
+                    + str(bus): {
                         "i2c_detect": {
                             "error": "i2c detection is not supported on Windows"
                         }
@@ -590,33 +627,10 @@ class Sensors:
         # read in raw data
         parsed_device_dict = {"i2c_detect": {}}
         bus_dict = {}
-        lines = scan_result.split('\n')
+        lines = scan_result.split("\n")
 
         for line in lines[:9]:  # limit to first 9 lines as original code
-            line = str(line)
-            if len(line) < 5:
-                continue
-            addr_base = line[2:4] if len(line) >= 4 else ""
-            addr_payload = line[5:] if len(line) > 5 else ""
-
-            # catch error condition
-            if "Error" in line:
-                if "i2c_detect" not in bus_dict:
-                    bus_dict["i2c_detect"] = {}
-                bus_dict["i2c_detect"]["error"] = line
-            else:
-                # find devices on bus
-                device = 0
-                device_dict = {}
-                for match in re.finditer("[0-9][0-9]", addr_payload):
-                    if match:
-                        device_addr = match.group(0)
-                        print(match.group(0))
-                        device_dict["dev_" + str(device) + "_addr"] = str(
-                            device_addr
-                        )
-                        bus_dict["addr_base_" + str(addr_base)] = device_dict
-                        device += 1
+            self._parse_i2c_scan_line(line, bus_dict)
 
         parsed_device_dict["i2c_detect"]["bus_" + str(bus)] = bus_dict
         return parsed_device_dict
@@ -802,6 +816,26 @@ class Sensors:
 
         return recommendations
 
+    def _process_iwlist_regexp_match(self, result, cells: list) -> None:
+        """
+        Update the last cell entry with data from a regex match.
+
+        Handles the ``encryption`` field specially: when present, maps the
+        "on"/"off" string to "wep"/"off" respectively.  All other fields are
+        copied directly from the match's group dictionary.
+
+        inputs:
+            result: compiled regex match object (non-None)
+            cells(list): list of cell dictionaries built from iwlist output
+        returns:
+            None; modifies cells[-1] in place
+        """
+        if "encryption" in result.groupdict():
+            enc = "wep" if result.groupdict()["encryption"] == "on" else "off"
+            cells[-1].update({"encryption": enc})
+        else:
+            cells[-1].update(result.groupdict())
+
     def get_iwlist_wifi_strength(self, cell=0) -> float:  # noqa R0201
         """
         Return the Raspberry pi wifi signal strength in dBm from iwlist.
@@ -819,7 +853,7 @@ class Sensors:
             )
 
         cell_number_re = re.compile(
-            r"^Cell\s+(?P<cellnumber>.+)\s+-\s+Address:\s(?P<mac>.+)$"
+            r"^Cell\s+(?P<cellnumber>\S+)\s+-\s+Address:\s(?P<mac>\S+)$"
         )
         regexps = [
             re.compile(r"^ESSID:\"(?P<essid>.*)\"$"),
@@ -835,9 +869,7 @@ class Sensors:
                 r"^Quality=(?P<signal_quality>\d+)/(?P<signal_total>\d+)"
                 r"\s+Signal level=(?P<signal_level_dBm>.+) d.+$"
             ),
-            re.compile(
-                r"^Signal level=(?P<signal_quality>\d+)/(?P<signal_total>\d+).*$"
-            ),
+            re.compile(r"^Signal level=(?P<signal_quality>\d+)/(?P<signal_total>\d+)"),
         ]
 
         # Detect encryption type
@@ -854,22 +886,14 @@ class Sensors:
                 if cell_number is not None:
                     cells.append(cell_number.groupdict())
                     continue
-                wpa = wpa_re.search(line)
-                if wpa is not None:
+                if wpa_re.search(line) is not None:
                     cells[-1].update({"encryption": "wpa"})
-                wpa2 = wpa2_re.search(line)
-                if wpa2 is not None:
+                if wpa2_re.search(line) is not None:
                     cells[-1].update({"encryption": "wpa2"})
                 for expression in regexps:
                     result = expression.search(line)
                     if result is not None:
-                        if "encryption" in result.groupdict():
-                            if result.groupdict()["encryption"] == "on":
-                                cells[-1].update({"encryption": "wep"})
-                            else:
-                                cells[-1].update({"encryption": "off"})
-                        else:
-                            cells[-1].update(result.groupdict())
+                        self._process_iwlist_regexp_match(result, cells)
                         continue
             return cells
 
@@ -936,9 +960,7 @@ class Sensors:
             # call iwconfig terminal command
             if env.is_windows_environment():
                 scan_cmd = "netsh"
-                scan_result = self.shell_cmd(
-                    [scan_cmd, "wlan", "show", "interfaces"]
-                )
+                scan_result = self.shell_cmd([scan_cmd, "wlan", "show", "interfaces"])
             else:  # assume Linux
                 scan_cmd = "iwconfig"
                 scan_result = self.shell_cmd([scan_cmd])
@@ -983,8 +1005,13 @@ class Sensors:
         with subprocess.Popen(
             cmd_lst, stdout=subprocess.PIPE, stderr=subprocess.PIPE
         ) as proc:
-            result = proc.stdout.read().decode("utf-8")  # type: ignore[union-attr]
-        return result
+            stdout, stderr = proc.communicate()
+        if proc.returncode and cmd_lst[:2] == ["sudo", "i2cdetect"]:
+            # Keep raw sudo diagnostics out of the HTTP response.
+            if b"Could not open file" in stderr and b"/dev/i2c" in stderr:
+                return "Error: could not open I2C bus"
+            return "Error: i2cdetect failed"
+        return stdout.decode("utf-8")
 
 
 class Controller(Resource):
@@ -1122,7 +1149,6 @@ class PrintIPBanBlockList(Resource):
         flg.print_ipban_block_list_with_timestamp(ip_ban)
         # return block list to API
         return jsonify(ip_ban.get_block_list())
-        # return {"ipban_block_list": jsonify(ip_ban.get_block_list())}
 
 
 class ClearIPBanBlockList(Resource):
@@ -1134,7 +1160,6 @@ class ClearIPBanBlockList(Resource):
         flg.clear_ipban_block_list(ip_ban)
         # return block list to API
         return jsonify(ip_ban.get_block_list())
-        # return {"ipban_block_list": jsonify(ip_ban.get_block_list())}
 
 
 def create_app():
@@ -1142,8 +1167,8 @@ def create_app():
     app_ = Flask(__name__)
 
     # Set a secret key for CSRF protection
-    # In production, this should be set via environment variable
-    secret_key = os.environ.get("SECRET_KEY")
+    # In production, configure a persistent secret key.
+    secret_key = env.get_config_value("SECRET_KEY")
     if not secret_key:
         # Generate a random secret key for development/testing
         secret_key = secrets.token_hex(32)
@@ -1252,12 +1277,14 @@ class UserInputs(util.UserInputs):
 if __name__ == "__main__":
     print("SHT31 sensor Flask server")
 
+    site_config.ensure_module_settings(vars(sht31_config))
+
     # enable logging to STDERR for Flask
     util.log_stdout_to_stderr = True
 
     # verify environment (skip check if SKIP_RASPBERRY_PI_CHECK is set)
     env.get_python_version()
-    if os.environ.get('SKIP_RASPBERRY_PI_CHECK') != '1':
+    if os.environ.get("SKIP_RASPBERRY_PI_CHECK") != "1":
         if not env.is_raspberrypi_environment(True):
             raise EnvironmentError(
                 "ERROR: SHT31 Flask server only supported on Raspberry PI environment"

@@ -2,12 +2,14 @@
 mmm config file.
 """
 
-ALIAS = "mmm50"
+# built-in imports
 
-# 3m50 thermostat IP addresses (on local net)
-# user should configure these zones and IP addresses for their application.
-MAIN_3M50 = 0  # zone 0
-BASEMENT_3M50 = 1  # zone 1
+# third-party imports
+
+# local imports
+from src import site_config
+
+ALIAS = "mmm50"
 
 # all environment variables specific to this thermostat type
 env_variables = {}
@@ -19,25 +21,15 @@ required_env_variables = {}
 supported_configs = {
     "module": "mmm",
     "type": 2,
-    "zones": [0, 1],
+    "zones": [],
     "modes": ["OFF_MODE", "HEAT_MODE", "COOL_MODE", "UNKNOWN_MODE"],
-    "zip_code": "55760",  # Zip code for outdoor weather data
+    "zip_code": None,
 }
 
-# metadata dict
-# 'zone_name' is returned by self.get_zone_name
-# 'host_name' is used for dns lookup of IP address for each zone
-# 'ip_address' key (if present is used for hard-coding IP address
-metadata = {
-    MAIN_3M50: {
-        "zone_name": "Main Level",
-        "host_name": "thermostat-fd-b3-be.lan",
-    },
-    BASEMENT_3M50: {
-        "zone_name": "Basement",
-        "host_name": "thermostat-27-67-11.lan",
-    },
-}
+# Per-zone metadata, keyed by the configured zone number.
+# `zone_name` is required. `host_name` is used for DNS lookup; optional
+# `ip_address` values can override DNS resolution with a fixed address.
+metadata = {}
 
 
 def get_available_zones():
@@ -54,8 +46,8 @@ def get_available_zones():
     return supported_configs["zones"]
 
 
-default_zone = supported_configs["zones"][0]
-default_zone_name = metadata[default_zone]["zone_name"]
+default_zone = 0
+default_zone_name = ALIAS
 
 argv = [
     "supervise.py",  # module
@@ -70,3 +62,5 @@ argv = [
 
 # flag to check thermostat response time during basic checkout
 check_response_time = False
+
+site_config.initialize_module_settings(globals())

@@ -9,9 +9,9 @@ import pprint
 import sys
 import time
 import traceback
-from aiohttp import ClientSession, TraceConfig
 
-# third party imports
+# third-party imports
+from aiohttp import ClientSession, TraceConfig
 
 # local imports
 from src import blink_config
@@ -122,22 +122,20 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
 
         # Get username
         uname_result = env.get_env_variable(
-            self.BL_UNAME_KEY,
-            default="<" + self.BL_UNAME_KEY + api.KEY_MISSING_SUFFIX
+            self.BL_UNAME_KEY, default="<" + self.BL_UNAME_KEY + api.KEY_MISSING_SUFFIX
         )
         self.bl_uname = uname_result["value"]
 
         # Get password
         pwd_result = env.get_env_variable(
             self.BL_PASSWORD_KEY,
-            default="<" + self.BL_PASSWORD_KEY + api.KEY_MISSING_SUFFIX
+            default="<" + self.BL_PASSWORD_KEY + api.KEY_MISSING_SUFFIX,
         )
         self.bl_pwd = pwd_result["value"]
 
         # Get 2FA with detailed logging
         twofa_result = env.get_env_variable(
-            self.BL_2FA_KEY,
-            default="<" + self.BL_2FA_KEY + api.KEY_MISSING_SUFFIX
+            self.BL_2FA_KEY, default="<" + self.BL_2FA_KEY + api.KEY_MISSING_SUFFIX
         )
         self.bl_2fa = twofa_result["value"]
         self._log_2fa_source(twofa_result)
@@ -181,11 +179,8 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         Note: BLINK_2FA is optional and is not validated here; it is
         consumed directly by the async auth flow when present.
 
-        Common causes of a missing/blank value on Windows:
-        - The ``supervisor-env.txt`` file was saved with a UTF-8 BOM by
-          Notepad or another editor; the BOM prefix corrupts the first key
-          name so the lookup silently returns the sentinel default.
-        - The environment variable is not set in the shell or the file.
+        Common causes include a missing environment variable or an incorrectly
+        encoded ``site.ini`` file.
 
         raises:
             ValueError: with a specific message identifying which credential
@@ -201,12 +196,12 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             issues.append(
                 f"BLINK_USERNAME is blank or empty. "
                 f"Check that {self.BL_UNAME_KEY} is set in "
-                f"supervisor-env.txt or as an environment variable."
+                f"site.ini [blink] or as an environment variable."
             )
         elif self.bl_uname == uname_sentinel:
             issues.append(
                 f"BLINK_USERNAME is missing. "
-                f"Set {self.BL_UNAME_KEY} in supervisor-env.txt "
+                f"Set {self.BL_UNAME_KEY} in site.ini [blink] "
                 f"or as an environment variable."
             )
 
@@ -215,12 +210,12 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             issues.append(
                 f"BLINK_PASSWORD is blank or empty. "
                 f"Check that {self.BL_PASSWORD_KEY} is set in "
-                f"supervisor-env.txt or as an environment variable."
+                f"site.ini [blink] or as an environment variable."
             )
         elif self.bl_pwd == pwd_sentinel:
             issues.append(
                 f"BLINK_PASSWORD is missing. "
-                f"Set {self.BL_PASSWORD_KEY} in supervisor-env.txt "
+                f"Set {self.BL_PASSWORD_KEY} in site.ini [blink] "
                 f"or as an environment variable."
             )
 
@@ -229,7 +224,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             raise ValueError(
                 f"[Blink zone {self.zone_number}] Credential validation "
                 f"failed — authentication cannot proceed. {details} "
-                f"Tip: if supervisor-env.txt was saved on Windows, "
+                f"Tip: if site.ini was saved on Windows, "
                 f"ensure the file is encoded as UTF-8 WITHOUT BOM "
                 f"(in Notepad, choose 'Save As' and select 'UTF-8' "
                 f"instead of 'UTF-8 with BOM')."
@@ -248,8 +243,8 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         value = twofa_result.get("value", "")
 
         # Create source message
-        if source == "supervisor-env.txt":
-            source_msg = "using stored 2FA from supervisor-env.txt"
+        if source == "site.ini":
+            source_msg = "using stored 2FA from site.ini"
         elif source == "environment_variable":
             source_msg = "using stored 2FA from environment variable"
         elif source == "default":
@@ -422,17 +417,14 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
 
         # Check for specific error patterns
         error_str = str(error)
-        if (
-            "homescreen" in error_str.lower()
-            or "token refresh" in error_str.lower()
-        ):
+        if "homescreen" in error_str.lower() or "token refresh" in error_str.lower():
             error_msg = (
                 f"ERROR: Blink authentication failed for zone "
                 f"{self.zone_number}. The server rejected the request after "
                 f"token refresh, likely due to an invalid or expired 2FA code. "
                 f"2FA codes from authenticator apps expire after 30-60 seconds. "
                 f"Please update your {self.BL_2FA_KEY} environment variable or "
-                f"supervisor-env.txt file with a fresh code from your "
+                f"site.ini [blink] with a fresh code from your "
                 f"authenticator app and restart the application. "
                 f"Error: {error_str}"
             )
@@ -500,7 +492,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         token is absent or has expired.
 
         The cache file intentionally does **not** store username or
-        password — those are already held in ``supervisor-env.txt``.
+        password — those are already held in ``site.ini`` or the environment.
 
         returns:
             (dict): Cached token data (may be empty if no valid cache).
@@ -538,7 +530,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         path instead of re-running the full PKCE web flow.
 
         Username and password are **not** saved — they are already stored
-        in ``supervisor-env.txt`` and are merged back when creating
+        in ``site.ini`` or the environment and are merged back when creating
         ``Auth`` for each run.
 
         Silently skips saving if ``self.blink`` or ``self.blink.auth`` is
@@ -606,55 +598,13 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         After any successful authentication the tokens are saved to the
         cache file so the next run can use the refresh token path.
         """
-        # Merge cached tokens into the auth-init dict so that
-        # auth.startup() will attempt token refresh before PKCE.
-        cached = self._load_token_cache()
-        auth_init_data = dict(self.auth_dict)
-        if cached:
-            auth_init_data.update(cached)
+        cached = self._configure_auth_session(session)
+        self._log_auth_start(cached)
 
-        self.blink = blinkpy.Blink(session=session)  # type: ignore[misc]
-        self.blink.auth = auth.Auth(  # type: ignore[misc]
-            auth_init_data, no_prompt=True, session=session
-        )
-
-        if self.verbose:
-            if cached:
-                print(
-                    f"[Blink zone {self.zone_number}] Attempting auth "
-                    f"(cached token present — refresh tried first)..."
-                )
-            else:
-                print(
-                    f"[Blink zone {self.zone_number}] Attempting OAuth v2 "
-                    f"PKCE web flow via blink.start()..."
-                )
-
-        # Path 1 + 2: token refresh (if cached) then PKCE web flow.
-        # BlinkTwoFARequiredError is only raised by the PKCE path.
-        try:
-            result = await self.blink.start()
-        except BlinkTwoFARequiredError:
-            if self.verbose:
-                print(
-                    f"[Blink zone {self.zone_number}] 2FA required. "
-                    f"Completing via send_2fa_code()..."
-                )
-            result = await self._complete_2fa_auth()
-            if not result:
-                raise ValueError(
-                    "2FA verification failed. Please check your "
-                    "verification code."
-                )
-            await self._save_token_cache()
-            return result
-
+        result = await self._run_primary_auth_flow()
         if result:
             if self.verbose:
-                print(
-                    f"[Blink zone {self.zone_number}] Authentication "
-                    f"succeeded."
-                )
+                print(f"[Blink zone {self.zone_number}] Authentication " f"succeeded.")
             await self._save_token_cache()
             return result
 
@@ -668,8 +618,66 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         # (HTTP 429 "2fa_rate_limit_exceeded") the password grant will
         # not help either — stop retrying immediately and inform the
         # user of the lockout period.
+        return await self._run_password_grant_fallback()
+
+    def _configure_auth_session(self, session):
+        """Initialize blink/auth objects with optional cached token metadata."""
+        # Merge cached tokens into the auth-init dict so that
+        # auth.startup() will attempt token refresh before PKCE.
+        cached = self._load_token_cache()
+        auth_init_data = dict(self.auth_dict)
+        if cached:
+            auth_init_data.update(cached)
+
+        self.blink = blinkpy.Blink(session=session)  # type: ignore[misc]
+        self.blink.auth = auth.Auth(  # type: ignore[misc]
+            auth_init_data, no_prompt=True, session=session
+        )
+        return cached
+
+    def _log_auth_start(self, cached) -> None:
+        """Log the selected authentication entry path."""
+        if not self.verbose:
+            return
+        if cached:
+            print(
+                f"[Blink zone {self.zone_number}] Attempting auth "
+                f"(cached token present — refresh tried first)..."
+            )
+            return
+        print(
+            f"[Blink zone {self.zone_number}] Attempting OAuth v2 "
+            f"PKCE web flow via blink.start()..."
+        )
+
+    async def _run_primary_auth_flow(self):
+        """Run the token-refresh/PKCE flow and handle PKCE 2FA."""
+        # Path 1 + 2: token refresh (if cached) then PKCE web flow.
+        # BlinkTwoFARequiredError is only raised by the PKCE path.
+        try:
+            return await self.blink.start()
+        except BlinkTwoFARequiredError:
+            return await self._handle_primary_flow_2fa()
+
+    async def _handle_primary_flow_2fa(self):
+        """Complete 2FA for PKCE path and return the result."""
+        if self.verbose:
+            print(
+                f"[Blink zone {self.zone_number}] 2FA required. "
+                f"Completing via send_2fa_code()..."
+            )
+        result = await self._complete_2fa_auth()
+        if not result:
+            raise ValueError(
+                "2FA verification failed. Please check your " "verification code."
+            )
+        return result
+
+    async def _run_password_grant_fallback(self):
+        """Run password-grant fallback unless a rate limit lockout is detected."""
         if getattr(self, "_rate_limit_detected", False):
             self._handle_rate_limit_error()  # never returns
+
         if self.verbose:
             print(
                 f"[Blink zone {self.zone_number}] OAuth v2 web flow "
@@ -703,8 +711,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         wait_hours = wait_secs // 3600
         wait_mins = (wait_secs % 3600) // 60
         error_lines = [
-            f"ERROR: Blink 2FA rate limit exceeded for zone "
-            f"{self.zone_number}.",
+            f"ERROR: Blink 2FA rate limit exceeded for zone " f"{self.zone_number}.",
             f"Blink has locked your account's 2FA for approximately "
             f"{wait_hours} hour(s) {wait_mins} minute(s) "
             f"({wait_secs} seconds).",
@@ -715,7 +722,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             "  2. Sign into the official Blink mobile app to verify "
             "your account is accessible.",
             f"  3. When the lockout expires, update {self.BL_2FA_KEY} "
-            f"in supervisor-env.txt with a fresh 2FA code sent by Blink.",
+            f"in site.ini [blink] with a fresh 2FA code sent by Blink.",
             f"  4. Delete {TOKEN_CACHE_FILE} (if present) to force a "
             f"clean login on the next run.",
         ]
@@ -791,7 +798,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
                 f"{self.zone_number}. [{error_type}] {error_detail}."
                 f"{extra_hint}"
                 f"Recommended actions: "
-                f"(1) Ensure your credentials in supervisor-env.txt "
+                f"(1) Ensure your credentials in site.ini [blink] "
                 f"are correct (username, password). "
                 f"(2) Update {self.BL_2FA_KEY} with a fresh 2FA code "
                 f"received from Blink. "
@@ -829,7 +836,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             raise ValueError(
                 "2FA verification failed for password grant. "
                 "The stored 2FA code may be expired or incorrect. "
-                f"Please update {self.BL_2FA_KEY} in supervisor-env.txt "
+                f"Please update {self.BL_2FA_KEY} in site.ini [blink] "
                 "with a fresh code and restart the application."
             )
         finally:
@@ -839,8 +846,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
 
         if not login_data:
             raise ValueError(
-                "2FA completion returned no token data for zone "
-                f"{self.zone_number}."
+                "2FA completion returned no token data for zone " f"{self.zone_number}."
             )
 
         return await self._setup_blink_after_login(login_data)
@@ -868,9 +874,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             return False
 
         if not self.blink.last_refresh:
-            self.blink.last_refresh = int(
-                time.time() - self.blink.refresh_rate * 1.05
-            )
+            self.blink.last_refresh = int(time.time() - self.blink.refresh_rate * 1.05)
 
         return await self.blink.setup_post_verify()
 
@@ -943,6 +947,142 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
         for name in ("blinkpy.auth", BLINKPY_BLINKPY_MODULE, "blinkpy.api"):
             logging.getLogger(name).setLevel(logging.DEBUG)
 
+    def _log_http_request_verbose(self, zone: int, params) -> None:
+        """
+        Print request start details to stdout in verbose mode.
+
+        inputs:
+            zone(int): zone number for log prefix
+            params: aiohttp TraceRequestStartParams
+        returns:
+            None
+        """
+        host = params.url.host or ""
+        path = params.url.path or ""
+        print(f"[Blink zone {zone}][HTTP→] " f"{params.method} {host}{path}")
+
+    def _log_http_response_verbose(self, zone: int, params, status: int) -> None:
+        """
+        Print response details to stdout in verbose mode.
+
+        inputs:
+            zone(int): zone number for log prefix
+            params: aiohttp TraceRequestEndParams
+            status(int): HTTP response status code
+        returns:
+            None
+        """
+        host = params.url.host or ""
+        path = params.url.path or ""
+        print(f"[Blink zone {zone}][HTTP←] " f"{status} {host}{path}")
+
+    async def _read_http_body_safe(self, params, status: int, zone: int) -> bytes:
+        """
+        Read the HTTP response body, logging any read error in verbose mode.
+
+        aiohttp caches the body after the first read() call so blinkpy can
+        still consume it afterwards.
+
+        inputs:
+            params: aiohttp TraceRequestEndParams
+            status(int): HTTP response status code
+            zone(int): zone number for log prefix
+        returns:
+            (bytes): response body, or b"" if the read failed
+        """
+        try:
+            return await params.response.read()
+        except Exception as exc:
+            if self.verbose:
+                print(
+                    f"[Blink zone {zone}][HTTP {status} body] "
+                    f"(could not read: {exc})"
+                )
+            return b""
+
+    def _detect_and_store_rate_limit(self, body_bytes: bytes) -> None:
+        """
+        Parse a 429 response body and set rate-limit instance attributes.
+
+        Sets ``_rate_limit_detected`` and ``_rate_limit_next_time_secs``
+        when the body contains ``"error_cause": "2fa_rate_limit_exceeded"``.
+
+        inputs:
+            body_bytes(bytes): raw response body from a HTTP 429 response
+        returns:
+            None
+        """
+        try:
+            body_json = json.loads(body_bytes)
+            if body_json.get("error_cause") == "2fa_rate_limit_exceeded":
+                self._rate_limit_detected = True
+                self._rate_limit_next_time_secs = body_json.get("next_time_in_secs")
+        except Exception:
+            pass
+
+    def _process_error_body(self, body_bytes: bytes, status: int, zone: int) -> None:
+        """
+        Log the error response body snippet and check for rate limits.
+
+        Logs a short body snippet in verbose mode and unconditionally
+        checks for 2FA rate-limit signals in HTTP 429 bodies.
+
+        inputs:
+            body_bytes(bytes): raw response body
+            status(int): HTTP response status code
+            zone(int): zone number for log prefix
+        returns:
+            None
+        """
+        if self.verbose:
+            snippet = body_bytes.decode("utf-8", errors="replace")[:500].replace(
+                "\n", " "
+            )
+            print(f"[Blink zone {zone}][HTTP {status} body] {snippet}")
+        # Detect 2FA rate limit (HTTP 429) unconditionally so we can stop
+        # retrying even when verbose=False.
+        if status == 429:
+            self._detect_and_store_rate_limit(body_bytes)
+
+    def _log_406_note(self, zone: int) -> None:
+        """
+        Print a verbose note about a HTTP 406 response.
+
+        inputs:
+            zone(int): zone number for log prefix
+        returns:
+            None
+        """
+        print(
+            f"[Blink zone {zone}] NOTE: HTTP 406 may "
+            f"indicate temporary account lockout or IP "
+            f"rate-limiting by Blink's server. "
+            f"If all auth paths fail, try waiting 15-30 "
+            f"minutes and signing into the official Blink "
+            f"mobile app before retrying."
+        )
+
+    async def _handle_error_response(self, params, status: int, zone: int) -> None:
+        """
+        Handle an HTTP error response: read and log the body, check limits.
+
+        Reads the response body safely, logs a body snippet when verbose,
+        checks for a 2FA rate-limit signal in HTTP 429 responses, and
+        prints a specific note for HTTP 406 responses.
+
+        inputs:
+            params: aiohttp TraceRequestEndParams
+            status(int): HTTP response status code (assumed >= 400)
+            zone(int): zone number for log prefix
+        returns:
+            None
+        """
+        body_bytes = await self._read_http_body_safe(params, status, zone)
+        if body_bytes:
+            self._process_error_body(body_bytes, status, zone)
+        if self.verbose and status == 406:
+            self._log_406_note(zone)
+
     def _create_http_trace_config(self) -> TraceConfig:
         """
         Build an aiohttp TraceConfig for HTTP monitoring during auth.
@@ -968,75 +1108,17 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
 
         async def _on_request_start(_session, _ctx, params) -> None:
             if self.verbose:
-                host = params.url.host or ""
-                path = params.url.path or ""
-                print(
-                    f"[Blink zone {zone}][HTTP→] "
-                    f"{params.method} {host}{path}"
-                )
+                self._log_http_request_verbose(zone, params)
             # Yield to the event loop; aiohttp trace callbacks must be async.
             await asyncio.sleep(0)
 
         async def _on_request_end(_session, _ctx, params) -> None:
             status = params.response.status
             if self.verbose:
-                host = params.url.host or ""
-                path = params.url.path or ""
-                print(
-                    f"[Blink zone {zone}][HTTP←] "
-                    f"{status} {host}{path}"
-                )
+                self._log_http_response_verbose(zone, params, status)
             if status >= 400:
-                # Read and cache the response body. aiohttp caches the
-                # body after the first read() so blinkpy can still
-                # consume it afterwards.
-                body_bytes = b""
-                try:
-                    body_bytes = await params.response.read()
-                except Exception as exc:
-                    if self.verbose:
-                        print(
-                            f"[Blink zone {zone}][HTTP {status} body] "
-                            f"(could not read: {exc})"
-                        )
-
-                if body_bytes:
-                    if self.verbose:
-                        snippet = (
-                            body_bytes.decode("utf-8", errors="replace")[
-                                :500
-                            ].replace("\n", " ")
-                        )
-                        print(
-                            f"[Blink zone {zone}]"
-                            f"[HTTP {status} body] {snippet}"
-                        )
-
-                    # Detect 2FA rate limit (HTTP 429) unconditionally
-                    # so we can stop retrying even when verbose=False.
-                    if status == 429:
-                        try:
-                            body_json = json.loads(body_bytes)
-                            if (
-                                body_json.get("error_cause")
-                                == "2fa_rate_limit_exceeded"
-                            ):
-                                self._rate_limit_detected = True
-                                self._rate_limit_next_time_secs = (
-                                    body_json.get("next_time_in_secs")
-                                )
-                        except Exception:
-                            pass
-
-                if self.verbose and status == 406:
-                    print(
-                        f"[Blink zone {zone}] NOTE: HTTP 406 may "
-                        f"indicate temporary account lockout or IP "
-                        f"rate-limiting by Blink's server. "
-                        f"If all auth paths fail, try waiting 15-30 "
-                        f"minutes and signing into the official Blink "
-                        f"mobile app before retrying."
-                    )
+                await self._handle_error_response(params, status, zone)
+            await asyncio.sleep(0)
 
         async def _on_request_exception(_session, _ctx, params) -> None:
             if self.verbose:
@@ -1160,7 +1242,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
                 f"be expired or incorrect. 2FA codes from authenticator apps "
                 f"expire after 30-60 seconds. Please update your "
                 f"{self.BL_2FA_KEY} environment variable or "
-                f"supervisor-env.txt file with a fresh code from your "
+                f"site.ini [blink] with a fresh code from your "
                 f"authenticator app and restart the application. "
                 f"Error: {error_str}"
             )
@@ -1181,7 +1263,7 @@ class ThermostatClass(blinkpy.Blink, tc.ThermostatCommon):  # type: ignore[misc]
             f"ERROR: Blink 2FA required but could not be completed for zone "
             f"{self.zone_number} ({auth_type} mode). Please ensure "
             f"{self.BL_2FA_KEY} is set in your environment or "
-            f"supervisor-env.txt with a valid, current 2FA code. "
+            f"site.ini [blink] with a valid, current 2FA code. "
             f"Error: {error_str}"
         )
 
@@ -1679,54 +1761,65 @@ class ThermostatZone(tc.ThermostatCommonZone):
             None, updates self.zone_metadata with fresh data from server
         """
         now_time = time.time()
-        # refresh if past expiration date or force_refresh option
-        if force_refresh or (
+        if self._should_refresh_zone_info(now_time, force_refresh):
+            self._refresh_zone_metadata(now_time)
+            return
+        self._log_cached_zone_metadata(now_time)
+
+    def _should_refresh_zone_info(self, now_time: float, force_refresh: bool) -> bool:
+        """Return whether zone metadata should be refreshed."""
+        return force_refresh or (
             now_time >= (self.last_fetch_time + self.fetch_interval_sec)
-        ):
+        )
+
+    def _refresh_zone_metadata(self, now_time: float) -> None:
+        """Refresh zone metadata and emit verbose status logs."""
+        if self.verbose:
+            util.log_msg(
+                f"Refreshing zone metadata for {self.zone_name} "
+                f"(last refresh: {now_time - self.last_fetch_time:.1f}s ago)",
+                mode=util.STDOUT_LOG,
+                func_name=1,
+            )
+
+        # Get fresh metadata from blink server
+        try:
+            self.zone_metadata = self.Thermostat.get_metadata(zone=self.zone_number)
+            self.last_fetch_time = time.time()
             if self.verbose:
                 util.log_msg(
-                    f"Refreshing zone metadata for {self.zone_name} "
-                    f"(last refresh: {now_time - self.last_fetch_time:.1f}s ago)",
+                    f"Zone metadata refreshed successfully for {self.zone_name}",
                     mode=util.STDOUT_LOG,
                     func_name=1,
                 )
-
-            # Get fresh metadata from blink server
-            try:
-                self.zone_metadata = self.Thermostat.get_metadata(zone=self.zone_number)
-                self.last_fetch_time = now_time
-                if self.verbose:
-                    util.log_msg(
-                        f"Zone metadata refreshed successfully for {self.zone_name}",
-                        mode=util.STDOUT_LOG,
-                        func_name=1,
-                    )
-            except Exception as e:
-                if self.verbose:
-                    util.log_msg(
-                        f"Failed to refresh zone metadata for {self.zone_name}: {e}",
-                        mode=util.STDOUT_LOG,
-                        func_name=1,
-                    )
-                # Don't update last_fetch_time on failure to retry sooner
-                raise
-        else:
+        except Exception as e:
             if self.verbose:
-                time_until_refresh = (
-                    self.last_fetch_time + self.fetch_interval_sec - now_time
+                util.log_msg(
+                    f"Failed to refresh zone metadata for {self.zone_name}: {e}",
+                    mode=util.STDOUT_LOG,
+                    func_name=1,
                 )
-                # Only log if refresh time has changed significantly from last print
-                rounded_refresh_time = round(time_until_refresh)
-                if (self.last_printed_refresh_time is None or
-                        abs(rounded_refresh_time -
-                            self.last_printed_refresh_time) >= 1):
-                    util.log_msg(
-                        f"Using cached data for {self.zone_name} "
-                        f"(refresh in {time_until_refresh:.1f}s)",
-                        mode=util.STDOUT_LOG,
-                        func_name=1,
-                    )
-                    self.last_printed_refresh_time = rounded_refresh_time
+            # Don't update last_fetch_time on failure to retry sooner
+            raise
+
+    def _log_cached_zone_metadata(self, now_time: float) -> None:
+        """Log cache usage while reducing repeated messages."""
+        if not self.verbose:
+            return
+        time_until_refresh = self.last_fetch_time + self.fetch_interval_sec - now_time
+        # Only log if refresh time has changed significantly from last print
+        rounded_refresh_time = round(time_until_refresh)
+        if self.last_printed_refresh_time is not None and (
+            abs(rounded_refresh_time - self.last_printed_refresh_time) < 1
+        ):
+            return
+        util.log_msg(
+            f"Using cached data for {self.zone_name} "
+            f"(refresh in {time_until_refresh:.1f}s)",
+            mode=util.STDOUT_LOG,
+            func_name=1,
+        )
+        self.last_printed_refresh_time = rounded_refresh_time
 
 
 if __name__ == "__main__":
@@ -1742,15 +1835,14 @@ if __name__ == "__main__":
         blink_config.ALIAS, zone_number, ThermostatClass, ThermostatZone
     )
 
-    # this code is rem'd out because it will trigger blink server spam detectors.
-    # tc.print_select_data_from_all_zones(
-    #     blink_config.ALIAS,
-    #     blink_config.get_available_zones(),
-    #     ThermostatClass,
-    #     ThermostatZone,
-    #     display_wifi=True,
-    #     display_battery=True,
-    # )
+    tc.print_select_data_from_all_zones(
+        blink_config.ALIAS,
+        blink_config.get_available_zones(),
+        ThermostatClass,
+        ThermostatZone,
+        display_wifi=True,
+        display_battery=True,
+    )
 
     # measure thermostat response time
     if blink_config.check_response_time:

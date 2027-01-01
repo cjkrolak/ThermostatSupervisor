@@ -39,6 +39,9 @@ Check the issue backlog for issues of interest, or create your own issue.  Look 
 5. Submit pull request back to `develop` branch of this project.  Add relevant reviewers to the pull request for code review.
 
 # Getting started:
+AI coding agents share the repository instructions in [AGENTS.md](../AGENTS.md).
+Claude Code loads these instructions through the root `CLAUDE.md` pointer.
+
 1. Install python3 and any dependencies listed in the readme file.
 2. fork the repo, use `develop` branch for your training.
 3. setup any required envirenment variables (see readme for details).

@@ -8,13 +8,13 @@ to simulate hardware interactions.
 # built-in imports
 import os
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
-# third party imports
+# third-party imports
 
 # local imports
-from src import sht31_flask_server as sht31_fs
 from src import sht31_config
+from src import sht31_flask_server as sht31_fs
 from src import utilities as util
 from src.sht31_flask_server import app
 from tests import unit_test_common as utc
@@ -174,9 +174,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
             ):
                 for seed in test_seeds:
                     # Mock Flask request args with specific seed and measurements=1
-                    with patch(
-                        "src.sht31_flask_server.request"
-                    ) as mock_request:
+                    with patch("src.sht31_flask_server.request") as mock_request:
                         # Create a proper mock that returns values based on the key
                         def mock_args_get(
                             key, default=None, type=None, current_seed=seed
@@ -235,9 +233,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
                         )
 
                 # Test reproducibility - same seed should give same results
-                with patch(
-                    "src.sht31_flask_server.request"
-                ) as mock_request:
+                with patch("src.sht31_flask_server.request") as mock_request:
 
                     def mock_args_get_repeat(key, default=None, type=None):
                         values = {
@@ -269,9 +265,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
     def test_i2c_read_logic_levels(self):
         """Test i2c logic levels reading method."""
         # Mock the pi_library_exception to None (successful GPIO import)
-        with patch(
-            "src.sht31_flask_server.pi_library_exception", None
-        ):
+        with patch("src.sht31_flask_server.pi_library_exception", None):
             # Mock the GPIO module
             with patch("src.sht31_flask_server.GPIO") as mock_gpio:
                 # Mock GPIO setup and input calls
@@ -319,9 +313,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
     def test_i2c_bus_health_check(self):
         """Test comprehensive i2c bus health check method."""
         # Mock the pi_library_exception to None (successful GPIO import)
-        with patch(
-            "src.sht31_flask_server.pi_library_exception", None
-        ):
+        with patch("src.sht31_flask_server.pi_library_exception", None):
             # Mock the GPIO module
             with patch("src.sht31_flask_server.GPIO") as mock_gpio:
                 # Mock GPIO calls for healthy bus (both pins high)
@@ -363,9 +355,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
     def test_i2c_bus_health_check_stuck_low(self):
         """Test i2c bus health check for stuck low condition."""
         # Mock the pi_library_exception to None (successful GPIO import)
-        with patch(
-            "src.sht31_flask_server.pi_library_exception", None
-        ):
+        with patch("src.sht31_flask_server.pi_library_exception", None):
             # Mock the GPIO module
             with patch("src.sht31_flask_server.GPIO") as mock_gpio:
                 # Mock GPIO calls for stuck bus (both pins low)
@@ -412,9 +402,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
     def test_set_sht31_address(self):
         """Test setting SHT31 address configuration."""
         # Mock GPIO when library is available
-        with patch(
-            "src.sht31_flask_server.pi_library_exception", None
-        ):
+        with patch("src.sht31_flask_server.pi_library_exception", None):
             with patch("src.sht31_flask_server.GPIO") as mock_gpio:
                 mock_gpio.BCM = "BCM"
                 mock_gpio.OUT = "OUT"
@@ -497,9 +485,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
 
     def test_get_iwconfig_wifi_strength_windows(self):
         """Test WiFi strength detection on Windows."""
-        with patch(
-            "src.environment.is_windows_environment", return_value=True
-        ):
+        with patch("src.environment.is_windows_environment", return_value=True):
             with patch.object(self.sensors, "shell_cmd") as mock_shell:
                 mock_shell.return_value = "Signal: 75%"
 
@@ -528,9 +514,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
 
     def test_get_iwlist_wifi_strength_windows_error(self):
         """Test that iwlist method raises error on Windows."""
-        with patch(
-            "src.environment.is_windows_environment", return_value=True
-        ):
+        with patch("src.environment.is_windows_environment", return_value=True):
             with self.assertRaises(EnvironmentError):
                 self.sensors.get_iwlist_wifi_strength()
 
@@ -538,7 +522,8 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
         """Test shell command execution."""
         with patch("subprocess.Popen") as mock_popen:
             mock_proc = MagicMock()
-            mock_proc.stdout.read.return_value = b"test\n"
+            mock_proc.communicate.return_value = (b"test\n", b"")
+            mock_proc.returncode = 0
             mock_proc.__enter__.return_value = mock_proc
             mock_popen.return_value = mock_proc
 
@@ -546,6 +531,21 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
 
             self.assertEqual(result, "test\n")
             mock_popen.assert_called_once()
+
+    def test_i2c_detect_missing_bus(self) -> None:
+        """Report an unavailable bus instead of a successful empty scan."""
+        with patch.object(sht31_fs.env, "is_windows_environment", return_value=False):
+            with patch("subprocess.Popen") as popen:
+                proc = popen.return_value.__enter__.return_value
+                proc.communicate.return_value = (
+                    b"",
+                    b"Error: Could not open file /dev/i2c-0: No such file or directory",
+                )
+                proc.returncode = 1
+                result = self.sensors.i2c_detect(0)
+
+        bus = result["i2c_detect"]["bus_0"]
+        self.assertEqual(bus["i2c_detect"]["error"], "Error: could not open I2C bus")
 
     def test_shell_cmd_error(self):
         """Test shell command execution with error."""
@@ -560,9 +560,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
         expected_data = [0x4A, 0xEA, 0xFC, 0x4A, 0x9B, 0x35]
         mock_bus.read_i2c_block_data.return_value = expected_data
 
-        with patch(
-            "src.utilities.execute_with_extended_retries"
-        ) as mock_retry:
+        with patch("src.utilities.execute_with_extended_retries") as mock_retry:
             mock_retry.return_value = expected_data
 
             result = self.sensors.read_i2c_data(mock_bus, 0x44, 0x00, 6)
@@ -576,9 +574,7 @@ class Sht31FlaskServerSensorUnit(utc.UnitTest):
         # Return fewer bytes than expected
         mock_bus.read_i2c_block_data.return_value = [0x4A, 0xEA]
 
-        with patch(
-            "src.utilities.execute_with_extended_retries"
-        ) as mock_retry:
+        with patch("src.utilities.execute_with_extended_retries") as mock_retry:
             mock_retry.side_effect = ValueError("Length mismatch")
 
             with self.assertRaises(ValueError):
@@ -835,6 +831,57 @@ class TestSht31FlaskEndpoints(utc.UnitTest):
                 endpoint.get()
                 mock_health.assert_called_once()
 
+    def test_i2c_diagnostic_http_responses(self) -> None:
+        """Serialize both diagnostics with real-valued mocked GPIO readings."""
+        flask_app = sht31_fs.create_app()
+        flask_app.config["TESTING"] = True
+        gpio = MagicMock()
+        gpio.input.side_effect = [1, 0, 1, 0]
+        with (
+            patch.object(sht31_fs, "GPIO", gpio),
+            patch.object(sht31_fs, "pi_library_exception", None),
+            patch.object(
+                sht31_fs.Sensors, "i2c_detect", return_value={"i2c_detect": {}}
+            ),
+        ):
+            client = flask_app.test_client()
+            levels_response = client.get("/i2c_logic_levels")
+            health_response = client.get("/i2c_bus_health")
+
+        self.assertEqual(levels_response.status_code, 200)
+        self.assertEqual(health_response.status_code, 200)
+        levels = levels_response.get_json()["i2c_logic_levels"]
+        health = health_response.get_json()["i2c_bus_health"]
+        self.assertEqual((levels["sda_level"], levels["scl_level"]), (1, 0))
+        self.assertEqual(health["logic_levels"]["sda_level"], 1)
+        self.assertEqual(health["logic_levels"]["scl_level"], 0)
+        self.assertEqual(health["bus_status"], "SCL_STUCK_LOW")
+        self.assertEqual(gpio.cleanup.call_count, 2)
+
+    def test_i2c_diagnostic_http_responses_without_gpio(self) -> None:
+        """Serialize the unavailable-hardware fallback for both diagnostics."""
+        flask_app = sht31_fs.create_app()
+        flask_app.config["TESTING"] = True
+        with (
+            patch.object(sht31_fs, "pi_library_exception", ImportError("no GPIO")),
+            patch.object(
+                sht31_fs.Sensors, "i2c_detect", return_value={"i2c_detect": {}}
+            ),
+        ):
+            client = flask_app.test_client()
+            levels_response = client.get("/i2c_logic_levels")
+            health_response = client.get("/i2c_bus_health")
+
+        self.assertEqual(levels_response.status_code, 200)
+        self.assertEqual(health_response.status_code, 200)
+        levels = levels_response.get_json()["i2c_logic_levels"]
+        health = health_response.get_json()["i2c_bus_health"]
+        self.assertIsNone(levels["sda_level"])
+        self.assertIsNone(levels["scl_level"])
+        self.assertEqual(health["bus_status"], "TEST_MODE")
+        self.assertIsNone(health["logic_levels"]["sda_level"])
+        self.assertIsNone(health["logic_levels"]["scl_level"])
+
     def test_i2c_detect_bus0_endpoint(self):
         """Test I2CDetectBus0 endpoint class."""
         with patch("src.sht31_flask_server.app", self.mock_app):
@@ -864,16 +911,9 @@ class TestSht31FlaskEndpoints(utc.UnitTest):
             self.assertIsInstance(endpoint, sht31_fs.PrintIPBanBlockList)
 
             # Mock the ip_ban object and flask functions
-            with patch(
-                "src.flask_generic."
-                "print_ipban_block_list_with_timestamp"
-            ):
-                with patch(
-                    "src.sht31_flask_server.ip_ban"
-                ) as mock_ip_ban:
-                    with patch(
-                        "src.sht31_flask_server.jsonify"
-                    ) as mock_jsonify:
+            with patch("src.flask_generic." "print_ipban_block_list_with_timestamp"):
+                with patch("src.sht31_flask_server.ip_ban") as mock_ip_ban:
+                    with patch("src.sht31_flask_server.jsonify") as mock_jsonify:
                         mock_ip_ban.get_block_list.return_value = {"test": "data"}
                         mock_jsonify.return_value = {"test": "data"}
 
@@ -888,12 +928,8 @@ class TestSht31FlaskEndpoints(utc.UnitTest):
 
             # Mock the ip_ban object and flask functions
             with patch("src.flask_generic.clear_ipban_block_list"):
-                with patch(
-                    "src.sht31_flask_server.ip_ban"
-                ) as mock_ip_ban:
-                    with patch(
-                        "src.sht31_flask_server.jsonify"
-                    ) as mock_jsonify:
+                with patch("src.sht31_flask_server.ip_ban") as mock_ip_ban:
+                    with patch("src.sht31_flask_server.jsonify") as mock_jsonify:
                         mock_ip_ban.get_block_list.return_value = {"cleared": "data"}
                         mock_jsonify.return_value = {"cleared": "data"}
 

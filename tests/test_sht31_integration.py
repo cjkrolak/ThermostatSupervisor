@@ -1,24 +1,69 @@
 """
 Integration test module for sht31.py.
 
-This test requires connection to sht31 thermostat.
+These tests use the local SHT31 emulator.
 """
 
 # built-in imports
+import os
 import unittest
+from unittest.mock import patch
+
+# third-party imports
 
 # local imports
-from src import sht31
-from src import sht31_config
+from src import sht31, sht31_config, site_config, site_settings
 from src import utilities as util
 from tests import unit_test_common as utc
 
 
-@unittest.skipIf(not utc.ENABLE_SHT31_TESTS, "sht31 tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_SHT31_TESTS,
+    utc.SHT31_INTEGRATION_TESTS_DISABLED,
+)
 class IntegrationTest(utc.IntegrationTest):
     """
     Test functions in sht31.py.
     """
+
+    def setup_common(self) -> None:
+        """Isolate live endpoint settings from the shared example fixture."""
+        self.enterContext(patch.dict(sht31_config.__dict__))
+        self.enterContext(patch.dict(sht31_config.metadata))
+        self.enterContext(patch.dict(sht31_config.supported_configs))
+        self.enterContext(patch.object(sht31_config, "argv", sht31_config.argv.copy()))
+
+        if site_settings.DEFAULT_SITE_SETTINGS_PATH.exists():
+            site_config.load_module_settings(sht31_config.__dict__)
+            sht31_config.default_zone = int(sht31_config.get_preferred_zone())
+            sht31_config.default_zone_name = sht31_config.metadata[
+                sht31_config.default_zone
+            ]["zone_name"]
+            sht31_config.argv[2] = str(sht31_config.default_zone)
+            return
+
+        # Native CI still supplies the pre-INI remote endpoint secret.
+        remote_host = os.environ.get("SHT31_REMOTE_IP_ADDRESS_1", "").strip()
+        if not remote_host or remote_host == "***":
+            self.skipTest(
+                "SHT31 integration tests require site.ini or "
+                "SHT31_REMOTE_IP_ADDRESS_1"
+            )
+        sht31_config.metadata.clear()
+        sht31_config.metadata.update(
+            {
+                1: {"zone_name": "remote", "host_name": remote_host},
+                sht31_config.UNIT_TEST_ZONE: {
+                    "zone_name": "unittest",
+                    "host_name": "none",
+                },
+            }
+        )
+        sht31_config.supported_configs["zones"] = list(sht31_config.metadata)
+        sht31_config.default_zone = 1
+        sht31_config.default_zone_name = "remote"
+        sht31_config.argv[2] = "1"
+        sht31_config.__dict__["_site_settings_loaded"] = True
 
     def setUpIntTest(self):
         """
@@ -28,7 +73,7 @@ class IntegrationTest(utc.IntegrationTest):
         The command-line arguments include:
             - Module name ("supervise.py")
             - Thermostat type ("sht31")
-            - Zone configuration (default zone from sht31_config)
+            - Zone configuration (configured default zone from sht31_config)
             - Poll time in seconds (5)
             - Reconnect time in seconds (12)
             - Tolerance value (2)
@@ -46,8 +91,6 @@ class IntegrationTest(utc.IntegrationTest):
         self.unit_test_argv = [
             "supervise.py",  # module
             "sht31",  # thermostat
-            # loopback does not work so use local sht31 zone if testing
-            # on the local net.  If not, use the DNS name.
             str(sht31_config.default_zone),
             "5",  # poll time in sec
             "12",  # reconnect time in sec
@@ -59,7 +102,10 @@ class IntegrationTest(utc.IntegrationTest):
         self.mod_config = sht31_config
 
 
-@unittest.skipIf(not utc.ENABLE_SHT31_TESTS, "sht31 tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_SHT31_TESTS,
+    utc.SHT31_INTEGRATION_TESTS_DISABLED,
+)
 class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
     """
     Test functional performance of sht31.py.
@@ -73,7 +119,10 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
         self.metadata_type = float
 
 
-@unittest.skipIf(not utc.ENABLE_SHT31_TESTS, "sht31 tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_SHT31_TESTS,
+    utc.SHT31_INTEGRATION_TESTS_DISABLED,
+)
 class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
     """
     Test supervise functionality of sht31.py.
@@ -84,7 +133,10 @@ class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
         self.setUpIntTest()
 
 
-@unittest.skipIf(not utc.ENABLE_SHT31_TESTS, "sht31 tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_SHT31_TESTS,
+    utc.SHT31_INTEGRATION_TESTS_DISABLED,
+)
 class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest):
     """
     Test performance of sht31.py.

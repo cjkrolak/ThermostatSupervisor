@@ -5,8 +5,10 @@ Unit test module for thermostat_api.py.
 # built-in imports
 import os
 import sys
-from types import ModuleType
 import unittest
+from types import ModuleType, SimpleNamespace
+
+# third-party imports
 
 # local imports
 from src import emulator_config
@@ -109,6 +111,14 @@ class Test(utc.UnitTest):
         """
         Verify load_hardware_library() runs without error
         """
+        with unittest.mock.patch.object(
+            api,
+            "uip",
+            SimpleNamespace(zone_name="emulator_0", user_inputs={}),
+        ):
+            pkg = api.load_hardware_library(emulator_config.ALIAS)
+            self.assertIsInstance(pkg, ModuleType)
+
         # test successful case
         pkg = api.load_hardware_library(emulator_config.ALIAS)
         print(f"default thermostat returned package type {type(pkg)}")
@@ -160,37 +170,38 @@ class Test(utc.UnitTest):
             },
         }
         # backup max_measurements
-        api.uip = api.UserInputs(
+        new_uip = api.UserInputs(
             self.unit_test_argv,
             "unit test parser",
             thermostat_type=self.tstat,
             zone_name=self.zone_name,
         )
-        max_measurement_bkup = api.uip.get_user_inputs(
-            api.uip.zone_name, api.input_flds.measurements
-        )
-        try:
-            for test_case, parameters in test_cases.items():
-                api.uip.set_user_inputs(
-                    api.uip.zone_name,
-                    api.input_flds.measurements,
-                    parameters["max_measurements"],
-                )
-                act_result = api.uip.max_measurement_count_exceeded(
-                    parameters["measurement"]
-                )
-                exp_result = parameters["exp_result"]
-                self.assertEqual(
-                    exp_result,
-                    act_result,
-                    f"test case '{test_case}', "
-                    f"expected={exp_result}, actual={act_result}",
-                )
-        finally:
-            # restore max masurements
-            api.uip.set_user_inputs(
-                api.uip.zone_name, api.input_flds.measurements, max_measurement_bkup
+        with unittest.mock.patch.object(api, "uip", new_uip):
+            max_measurement_bkup = api.uip.get_user_inputs(
+                api.uip.zone_name, api.input_flds.measurements
             )
+            try:
+                for test_case, parameters in test_cases.items():
+                    api.uip.set_user_inputs(
+                        api.uip.zone_name,
+                        api.input_flds.measurements,
+                        parameters["max_measurements"],
+                    )
+                    act_result = api.uip.max_measurement_count_exceeded(
+                        parameters["measurement"]
+                    )
+                    exp_result = parameters["exp_result"]
+                    self.assertEqual(
+                        exp_result,
+                        act_result,
+                        f"test case '{test_case}', "
+                        f"expected={exp_result}, actual={act_result}",
+                    )
+            finally:
+                # restore max measurements
+                api.uip.set_user_inputs(
+                    api.uip.zone_name, api.input_flds.measurements, max_measurement_bkup
+                )
 
     def test_load_user_inputs(self):
         """Test load_user_inputs() function."""
@@ -244,19 +255,14 @@ class Test(utc.UnitTest):
             "os.environ",
             {"BLINK_USERNAME": "test_user", "BLINK_PASSWORD": "test_pass"},
             clear=True,
-        ), patch("src.environment._read_supervisor_env_file", return_value={}):
+        ):
             self.assertTrue(
                 api.verify_required_env_variables("blink", "0", verbose=False)
             )
 
     def test_verify_required_env_variables_sht31_deferred_validation(self):
         """Verify sht31 env validation is deferred to module runtime logic."""
-        with unittest.mock.patch.dict(
-            "os.environ", {}, clear=True
-        ), unittest.mock.patch(
-            "src.environment._read_supervisor_env_file",
-            return_value={},
-        ):
+        with unittest.mock.patch.dict("os.environ", {}, clear=True):
             self.assertTrue(
                 api.verify_required_env_variables("sht31", "0", verbose=False)
             )

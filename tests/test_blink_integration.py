@@ -4,16 +4,20 @@ Integration test module for blink.py.
 
 # built-in imports
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
+
+# third-party imports
 
 # local imports
-from src import blink
-from src import blink_config
+from src import blink, blink_config
 from src import utilities as util
 from tests import unit_test_common as utc
 
 
-@unittest.skipIf(not utc.ENABLE_BLINK_TESTS, "Blink camera tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_BLINK_TESTS,
+    utc.BLINK_INTEGRATION_TESTS_DISABLED,
+)
 class IntegrationTest(utc.IntegrationTest):
     """
     Test functions in blink.py.
@@ -51,7 +55,10 @@ class IntegrationTest(utc.IntegrationTest):
         self.mod_config = blink_config
 
 
-@unittest.skipIf(not utc.ENABLE_BLINK_TESTS, "Blink camera tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_BLINK_TESTS,
+    utc.BLINK_INTEGRATION_TESTS_DISABLED,
+)
 class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
     """
     Test functional performance of blink.py.
@@ -65,7 +72,10 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
         self.metadata_type = int  # type of raw value in metadata dict.
 
 
-@unittest.skipIf(not utc.ENABLE_BLINK_TESTS, "blink tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_BLINK_TESTS,
+    utc.BLINK_INTEGRATION_TESTS_DISABLED,
+)
 class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
     """
     Test supervise functionality of blink.py.
@@ -76,7 +86,10 @@ class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
         self.setUpIntTest()
 
 
-@unittest.skipIf(not utc.ENABLE_BLINK_TESTS, "blink tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_BLINK_TESTS,
+    utc.BLINK_INTEGRATION_TESTS_DISABLED,
+)
 class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest):
     """
     Test performance of blink.py.
@@ -98,8 +111,7 @@ class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest
         self.poll_interval_sec = 1  # delay between repeatability measurements
 
 
-@unittest.skipIf(not utc.ENABLE_BLINK_TESTS, "blink tests are disabled")
-class BlinkSpamMitigationTest(unittest.TestCase):
+class BlinkSpamMitigationTest(utc.UnitTest):
     """
     Test blink spam mitigation functionality.
     """
@@ -124,18 +136,17 @@ class BlinkSpamMitigationTest(unittest.TestCase):
         # Setup time progression
         start_time = 1000.0
         mock_time.side_effect = [
+            start_time - 120,  # Base constructor time
             start_time - 120,  # Constructor time (force initial refresh)
-            start_time,  # First refresh check
+            start_time - 120,  # First refresh check (expired)
+            start_time,  # First refresh completed
             start_time + 30,  # Second refresh check (within cache time)
             start_time + 70,  # Third refresh check (past cache time)
+            start_time + 70,  # Third refresh completed
         ]
 
         # Create zone instance
-        with patch(
-            "src.thermostat_common.time.time",
-            return_value=start_time - 120,
-        ):
-            zone = blink.ThermostatZone(self.mock_thermostat, verbose=False)
+        zone = blink.ThermostatZone(self.mock_thermostat, verbose=False)
 
         # Reset the get_metadata call count
         self.mock_thermostat.get_metadata.reset_mock()
@@ -157,17 +168,16 @@ class BlinkSpamMitigationTest(unittest.TestCase):
         """Test that force_refresh=True bypasses cache."""
         start_time = 1000.0
         mock_time.side_effect = [
-            start_time - 120,  # Constructor time
-            start_time,  # First refresh
-            start_time + 10,  # Force refresh (within cache time)
+            start_time - 120,  # Base constructor time
+            start_time - 120,  # Constructor time (force initial refresh)
+            start_time - 120,  # First refresh check
+            start_time,  # First refresh completed
+            start_time + 10,  # Force refresh check (within cache time)
+            start_time + 10,  # Force refresh completed
         ]
 
         # Create zone instance
-        with patch(
-            "src.thermostat_common.time.time",
-            return_value=start_time - 120,
-        ):
-            zone = blink.ThermostatZone(self.mock_thermostat, verbose=False)
+        zone = blink.ThermostatZone(self.mock_thermostat, verbose=False)
 
         # Reset the get_metadata call count
         self.mock_thermostat.get_metadata.reset_mock()
@@ -228,7 +238,8 @@ class BlinkSpamMitigationTest(unittest.TestCase):
 
         # Count calls that contain "Using cached data"
         cached_data_calls = [
-            call for call in mock_log.call_args_list
+            call
+            for call in mock_log.call_args_list
             if len(call[0]) > 0 and "Using cached data" in call[0][0]
         ]
 

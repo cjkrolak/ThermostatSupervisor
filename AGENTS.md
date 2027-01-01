@@ -8,6 +8,17 @@ This project is a **Thermostat Supervisor** application that:
 - Runs on Raspberry Pi and standard Linux systems
 - Uses Python 3.13 as the primary development version
 
+### Thermostat Architecture
+- Keep `src/thermostat_common.py` thermostat-brand independent: do not add
+  brand-specific imports, alias checks, or metadata-resolution rules.
+- Put brand-specific behavior in the corresponding thermostat or configuration
+  module. Common code should use generic interfaces or optional hooks, such as
+  `get_zone_metadata(zone)` or
+  `get_temperature_policy_metadata(thermostat, zone)` on configuration modules,
+  with brand-neutral defaults.
+- A metadata hook returning an empty dictionary is authoritative; do not retry
+  positional lookup, which could select a different zone after API reordering.
+
 ### Python Instructions
 - **Python Version**: This project uses Python 3.13. Ensure all code is
   compatible.
@@ -20,6 +31,11 @@ This project is a **Thermostat Supervisor** application that:
 - Break down complex functions into smaller, more manageable functions.
 - Keep cyclomatic complexity for every new or modified function at **15 or
   lower** (use helper functions instead of adding nested branches).
+- Keep **cognitive complexity** (as measured by SonarQube) for every new or
+  modified function at **15 or lower**.  Extract helper functions to reduce
+  nested branching and improve readability.
+- **Verify** cognitive complexity is **<=15** for every new or modified Python
+  function before committing changes.
 
 ### General Instructions
 - Always prioritize readability and clarity.
@@ -33,6 +49,11 @@ This project is a **Thermostat Supervisor** application that:
 
 ### Code Style and Formatting
 - Follow the <a href="https://peps.python.org/pep-0008/">PEP 8</a> style guide for Python.
+- Group Python imports into these three sections, in this order:
+  `# built-in imports`, `# third-party imports`, and `# local imports`.
+  Keep all three section headers in every Python file, including empty
+  sections, and sort imports alphabetically within each section. Keep
+  `__future__` imports before these sections.
 - Maintain proper indentation (use 4 spaces for each level of indentation).
 - **Ensure lines do not exceed 88 characters** (as configured in setup.cfg for 
   black compatibility).
@@ -59,6 +80,9 @@ This project is a **Thermostat Supervisor** application that:
   - Hardware sensors like SHT31 temperature/humidity sensors
 - **Testing Strategy**:
   - Always mock hardware dependencies in unit tests using `unittest.mock`
+  - Scope hardware mocks to each test; restore `sys.modules` and avoid leaving
+    imported modules bound to mocks. Do not install mocks globally during
+    test-module import. Use realistic, JSON-serializable API return values.
   - Tests must run successfully in CI/CD environments without physical hardware
   - Use conditional imports with try/except blocks for hardware libraries
   - Implement graceful fallbacks when hardware is not available
@@ -109,6 +133,9 @@ This project is a **Thermostat Supervisor** application that:
     tests
 - **Iterative testing approach**: Test after each small change, not just at the
   end
+- After applying review or automated fixes, rerun affected tests on the final
+  code, including exception expectations and caller fallback paths. Ambiguous
+  zone names must not silently fall back to an arbitrary device by position.
 - **Validation checklist before ANY commit**:
   1. Syntax validation (bash -n for scripts, yamllint for YAML, flake8 for
      Python)
@@ -210,6 +237,17 @@ This project is a **Thermostat Supervisor** application that:
 - Strive to maintain or improve overall project coverage with each change.
 
 ### Unit Test Requirements and Failure Handling
+- Place Python unittest modules in `tests/` with names beginning `test_`.
+- Define test cases as `unittest.TestCase` subclasses with `test_` methods.
+- End each Python test module with this exact guard so it can also run as
+  `python -m tests.test_name`:
+  ```python
+  if __name__ == "__main__":
+      util.log_msg.debug = True  # type: ignore[attr-defined]
+      unittest.main(verbosity=2)
+  ```
+  Import `src.utilities` as `util` in each test module.
+  Test helpers and the Playwright suite are not Python unittest modules.
 - **MANDATORY**: All unit tests MUST pass before committing code changes.
 - **ALWAYS run unit tests** using `python -m unittest <test_module>` or `python -m tests.unit_test_coverage` to verify functionality.
 - **AUTOMATIC FAILURE ANALYSIS**: When unit tests fail, automatically analyze and fix test failures:
@@ -223,6 +261,13 @@ This project is a **Thermostat Supervisor** application that:
   - Handle missing hardware-specific libraries (e.g., RPi.GPIO, smbus) gracefully in tests
   - Use proper mocking strategies to simulate hardware behavior
   - Ensure tests can run in CI/CD environments without physical hardware dependencies
+  - Never use `site.ini.example` network addresses for live integration requests.
+    Keep opted-in endpoint configuration separate from shared unit-test fixtures,
+    restore configuration mutations with test cleanups, and verify inherited
+    integration tests after configuration migrations.
+  - When migrating endpoint configuration, test both local INI settings and
+    existing CI endpoint inputs. Mock HTTP calls and assert the selected host,
+    port, and path; selecting `/unit` alone does not isolate a remote host.
 - **Zero test failures policy**: Address ALL test failures before committing - no exceptions.
 - Run a focused test suite on modified code areas before running the full test suite.
 

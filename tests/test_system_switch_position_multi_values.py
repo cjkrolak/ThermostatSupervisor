@@ -7,13 +7,65 @@ This test module verifies that system_switch_position can handle:
 - Mode detection with get_key_from_value()
 """
 
+# built-in imports
 import unittest
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
+# third-party imports
+
+# local imports
 from src import thermostat_common as tc
 from src import utilities as util
 from tests import unit_test_common as utc
+
+
+class TestSwitchPositionIsolation(unittest.TestCase):
+    """Mode mappings must not leak between thermostat instances."""
+
+    def test_auto_mode_survives_other_zone_configuration(self) -> None:
+        """A 3M50 AUTO code must not become an emulator DRY code."""
+        cls = tc.ThermostatCommonZone
+        baseline_mapping = {
+            cls.UNKNOWN_MODE: util.BOGUS_INT,
+            cls.HEAT_MODE: util.BOGUS_INT - 1,
+            cls.COOL_MODE: util.BOGUS_INT - 2,
+            cls.AUTO_MODE: util.BOGUS_INT - 3,
+            cls.DRY_MODE: util.BOGUS_INT - 4,
+            cls.FAN_MODE: util.BOGUS_INT - 5,
+            cls.OFF_MODE: util.BOGUS_INT - 6,
+            cls.ECO_MODE: util.BOGUS_INT - 7,
+        }
+        with patch.dict(cls.system_switch_position, baseline_mapping, clear=True):
+            first = cls()
+            first.system_switch_position.update(
+                {cls.AUTO_MODE: 3, cls.DRY_MODE: util.BOGUS_INT}
+            )
+            with patch.object(first, "get_system_switch_position", return_value=3):
+                first.store_current_mode()
+                self.assertEqual(cls.AUTO_MODE, first.current_mode)
+
+                second = cls()
+                second.system_switch_position.update(
+                    {cls.AUTO_MODE: 4, cls.DRY_MODE: 3}
+                )
+                with patch.object(second, "get_system_switch_position", return_value=3):
+                    second.store_current_mode()
+                    self.assertEqual(cls.DRY_MODE, second.current_mode)
+
+                first.store_current_mode()
+                self.assertEqual(cls.AUTO_MODE, first.current_mode)
+
+    def test_list_modes_are_not_shared(self) -> None:
+        """A mutable multi-value mode list is also private to each zone."""
+        cls = tc.ThermostatCommonZone
+        with patch.dict(cls.system_switch_position, {cls.AUTO_MODE: [5, "auto"]}):
+            first = cls()
+            second = cls()
+            aliases = first.system_switch_position[cls.AUTO_MODE]
+            self.assertIsInstance(aliases, list)
+            aliases.append("autoHeat")
+            self.assertEqual([5, "auto"], second.system_switch_position[cls.AUTO_MODE])
 
 
 class TestSystemSwitchPositionMultiValues(utc.UnitTest):
@@ -77,9 +129,11 @@ class TestSystemSwitchPositionMultiValues(utc.UnitTest):
         # type: ignore[attr-defined, assignment]
         self.Zone.system_switch_position[tc.ThermostatCommonZone.HEAT_MODE] = "heat"
         # type: ignore[attr-defined, assignment]
-        self.Zone.system_switch_position[
-            tc.ThermostatCommonZone.AUTO_MODE
-        ] = ["auto", "autoHeat", "autoCool"]
+        self.Zone.system_switch_position[tc.ThermostatCommonZone.AUTO_MODE] = [
+            "auto",
+            "autoHeat",
+            "autoCool",
+        ]
         # type: ignore[attr-defined, assignment]
         self.Zone.system_switch_position[tc.ThermostatCommonZone.COOL_MODE] = "cool"
 
@@ -93,17 +147,13 @@ class TestSystemSwitchPositionMultiValues(utc.UnitTest):
         # type: ignore[attr-defined]
         self.Zone.get_system_switch_position = MagicMock(return_value="autoHeat")
         result = self.Zone.is_auto_mode()  # type: ignore[attr-defined]
-        self.assertEqual(
-            1, result, 'Expected "autoHeat" to be detected as auto mode'
-        )
+        self.assertEqual(1, result, 'Expected "autoHeat" to be detected as auto mode')
 
         # Test: "autoCool" should be detected as AUTO_MODE
         # type: ignore[attr-defined]
         self.Zone.get_system_switch_position = MagicMock(return_value="autoCool")
         result = self.Zone.is_auto_mode()  # type: ignore[attr-defined]
-        self.assertEqual(
-            1, result, 'Expected "autoCool" to be detected as auto mode'
-        )
+        self.assertEqual(1, result, 'Expected "autoCool" to be detected as auto mode')
 
         # Test: "heat" should not be detected as AUTO_MODE
         # type: ignore[attr-defined]
@@ -117,9 +167,7 @@ class TestSystemSwitchPositionMultiValues(utc.UnitTest):
         # type: ignore[attr-defined]
         self.Zone.system_switch_position[tc.ThermostatCommonZone.HEAT_MODE] = 1
         # type: ignore[attr-defined, assignment]
-        self.Zone.system_switch_position[
-            tc.ThermostatCommonZone.AUTO_MODE
-        ] = [4, 5, 6]
+        self.Zone.system_switch_position[tc.ThermostatCommonZone.AUTO_MODE] = [4, 5, 6]
         # type: ignore[attr-defined]
         self.Zone.system_switch_position[tc.ThermostatCommonZone.COOL_MODE] = 2
 
@@ -153,9 +201,12 @@ class TestSystemSwitchPositionMultiValues(utc.UnitTest):
         # type: ignore[attr-defined, assignment]
         self.Zone.system_switch_position[tc.ThermostatCommonZone.HEAT_MODE] = "heat"
         # type: ignore[attr-defined, assignment]
-        self.Zone.system_switch_position[
-            tc.ThermostatCommonZone.AUTO_MODE
-        ] = ["auto", 4, "autoHeat", 5]
+        self.Zone.system_switch_position[tc.ThermostatCommonZone.AUTO_MODE] = [
+            "auto",
+            4,
+            "autoHeat",
+            5,
+        ]
         # type: ignore[attr-defined, assignment]
         self.Zone.system_switch_position[tc.ThermostatCommonZone.COOL_MODE] = "cool"
 
@@ -209,35 +260,31 @@ class TestSystemSwitchPositionMultiValues(utc.UnitTest):
         """Test the _is_mode helper method directly."""
         # Setup
         # type: ignore[attr-defined, assignment]
-        self.Zone.system_switch_position[
-            tc.ThermostatCommonZone.AUTO_MODE
-        ] = ["auto", "autoHeat", "autoCool"]
+        self.Zone.system_switch_position[tc.ThermostatCommonZone.AUTO_MODE] = [
+            "auto",
+            "autoHeat",
+            "autoCool",
+        ]
 
         # Test with "auto"
         # type: ignore[attr-defined]
         self.Zone.get_system_switch_position = MagicMock(return_value="auto")
         # type: ignore[attr-defined]
-        result = getattr(self.Zone, "_is_mode")(
-            tc.ThermostatCommonZone.AUTO_MODE
-        )
+        result = getattr(self.Zone, "_is_mode")(tc.ThermostatCommonZone.AUTO_MODE)
         self.assertTrue(result, 'Expected _is_mode to return True for "auto"')
 
         # Test with "autoHeat"
         # type: ignore[attr-defined]
         self.Zone.get_system_switch_position = MagicMock(return_value="autoHeat")
         # type: ignore[attr-defined]
-        result = getattr(self.Zone, "_is_mode")(
-            tc.ThermostatCommonZone.AUTO_MODE
-        )
+        result = getattr(self.Zone, "_is_mode")(tc.ThermostatCommonZone.AUTO_MODE)
         self.assertTrue(result, 'Expected _is_mode to return True for "autoHeat"')
 
         # Test with non-matching value
         # type: ignore[attr-defined]
         self.Zone.get_system_switch_position = MagicMock(return_value="heat")
         # type: ignore[attr-defined]
-        result = getattr(self.Zone, "_is_mode")(
-            tc.ThermostatCommonZone.AUTO_MODE
-        )
+        result = getattr(self.Zone, "_is_mode")(tc.ThermostatCommonZone.AUTO_MODE)
         self.assertFalse(result, 'Expected _is_mode to return False for "heat"')
 
     def test_get_key_from_value_with_list(self):
@@ -275,9 +322,11 @@ class TestSystemSwitchPositionMultiValues(utc.UnitTest):
         # type: ignore[attr-defined]
         self.Zone.system_switch_position[tc.ThermostatCommonZone.DRY_MODE] = 3
         # type: ignore[attr-defined, assignment]
-        self.Zone.system_switch_position[
-            tc.ThermostatCommonZone.AUTO_MODE
-        ] = ["auto", "autoHeat", "autoCool"]
+        self.Zone.system_switch_position[tc.ThermostatCommonZone.AUTO_MODE] = [
+            "auto",
+            "autoHeat",
+            "autoCool",
+        ]
         # type: ignore[attr-defined, assignment]
         self.Zone.system_switch_position[tc.ThermostatCommonZone.FAN_MODE] = "fan"
         # type: ignore[attr-defined]
@@ -312,4 +361,5 @@ class TestSystemSwitchPositionMultiValues(utc.UnitTest):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    util.log_msg.debug = True  # type: ignore[attr-defined]
+    unittest.main(verbosity=2)

@@ -10,6 +10,7 @@ import logging
 import time
 import types
 import unittest
+from pathlib import Path
 from unittest import mock
 
 # third-party imports
@@ -17,15 +18,15 @@ import pyhtcc
 import urllib3.exceptions
 
 # local imports
-from src import honeywell
 import src.thermostat_common as tc
+from src import honeywell
 from src import utilities as util
 from tests import unit_test_common as utc
 
 
-@unittest.skipIf(
-    not utc.ENABLE_HONEYWELL_TESTS,
-    "Honeywell tests are disabled",
+@mock.patch(
+    "src.site_settings.DEFAULT_SITE_SETTINGS_PATH",
+    Path(__file__).resolve().parent.parent / "site.ini.example",
 )
 class Test(utc.UnitTest):
     """Test functions in honeywell.py."""
@@ -119,39 +120,40 @@ class Test(utc.UnitTest):
         flag is set in thermostat_common.
         """
 
-        # Reset the server_spamming_detected flag
-        tc.server_spamming_detected = False
+        # Reset the server_spamming_detected flag; patch ensures it is
+        # restored automatically once the test completes.
+        with mock.patch.object(tc, "server_spamming_detected", False):
+            # Mock time.sleep and email notifications to speed up the test
+            with mock.patch("time.sleep"), mock.patch(
+                "src.email_notification.send_email_alert"
+            ):
+                # Mock a function that always raises TooManyAttemptsError
+                def mock_func():
+                    raise pyhtcc.pyhtcc.TooManyAttemptsError(
+                        "mock TooManyAttemptsError for server spamming detection"
+                    )
 
-        # Mock time.sleep and email notifications to speed up the test
-        with mock.patch("time.sleep"), mock.patch(
-            "src.email_notification.send_email_alert"
-        ):
-            # Mock a function that always raises TooManyAttemptsError
-            def mock_func():
-                raise pyhtcc.pyhtcc.TooManyAttemptsError(
-                    "mock TooManyAttemptsError for server spamming detection"
+                # Test that the function raises TooManyAttemptsError after
+                # retries
+                with self.assertRaises(pyhtcc.pyhtcc.TooManyAttemptsError):
+                    honeywell.get_zones_info_with_retries(
+                        mock_func, "test_thermostat", "test_zone"
+                    )
+
+                # Verify the server_spamming_detected flag was set
+                self.assertTrue(
+                    tc.server_spamming_detected,
+                    "server_spamming_detected flag should be set when "
+                    "TooManyAttemptsError is detected",
                 )
 
-            # Test that the function raises TooManyAttemptsError after retries
-            with self.assertRaises(pyhtcc.pyhtcc.TooManyAttemptsError):
-                honeywell.get_zones_info_with_retries(
-                    mock_func, "test_thermostat", "test_zone"
+                # Test reset functionality
+                tc.reset_server_spamming_flag()
+                self.assertFalse(
+                    tc.server_spamming_detected,
+                    "server_spamming_detected flag should be reset after "
+                    "calling reset_server_spamming_flag()",
                 )
-
-            # Verify the server_spamming_detected flag was set
-            self.assertTrue(
-                tc.server_spamming_detected,
-                "server_spamming_detected flag should be set when "
-                "TooManyAttemptsError is detected",
-            )
-
-            # Test reset functionality
-            tc.reset_server_spamming_flag()
-            self.assertFalse(
-                tc.server_spamming_detected,
-                "server_spamming_detected flag should be reset after calling "
-                "reset_server_spamming_flag()",
-            )
 
     def test_refresh_zone_info_caching_with_slow_api(self):
         """
@@ -405,12 +407,8 @@ class Test(utc.UnitTest):
                     if not isinstance(metadata, dict):
                         self.fail("metadata should be a dict")
 
-                    self.assertEqual(
-                        metadata["DeviceID"], 111
-                    )
-                    self.assertEqual(
-                        metadata["Name"], "TestZone"
-                    )
+                    self.assertEqual(metadata["DeviceID"], 111)
+                    self.assertEqual(metadata["Name"], "TestZone")
 
     def test_get_metadata_specific_parameter(self):
         """Test get_metadata with specific parameter."""
@@ -447,8 +445,7 @@ class Test(utc.UnitTest):
                     return_value=mock_zones,
                 ):
                     with mock.patch(
-                        "src.utilities."
-                        "execute_with_extended_retries"
+                        "src.utilities." "execute_with_extended_retries"
                     ) as mock_retry:
                         mock_retry.return_value = mock_zones[0]
                         tstat = honeywell.ThermostatClass(zone=0)
@@ -461,9 +458,7 @@ class Test(utc.UnitTest):
                         if not isinstance(metadata, dict):
                             self.fail("metadata should be a dict")
 
-                        self.assertEqual(
-                            metadata["Name"], "TestZone"
-                        )
+                        self.assertEqual(metadata["Name"], "TestZone")
 
     def test_get_metadata_index_error(self):
         """Test get_metadata with invalid zone index."""
@@ -533,9 +528,7 @@ class Test(utc.UnitTest):
                     return_value=mock_zones,
                 ):
                     tstat = honeywell.ThermostatClass(zone=0)
-                    with mock.patch(
-                        "src.utilities.log_msg"
-                    ) as mock_log:
+                    with mock.patch("src.utilities.log_msg") as mock_log:
                         latest_data = tstat.get_latestdata(zone=0, debug=True)
 
                         # Verify logging was called with debug
@@ -756,8 +749,7 @@ class Test(utc.UnitTest):
         # Mock both parent class __init__ methods to avoid resetting attributes
         with mock.patch("pyhtcc.Zone.__init__", return_value=None):
             with mock.patch(
-                "src.thermostat_common."
-                "ThermostatCommonZone.__init__",
+                "src.thermostat_common." "ThermostatCommonZone.__init__",
                 return_value=None,
             ):
                 # Mock get_zone_name to avoid refresh_zone_info call in __init__
@@ -1164,16 +1156,12 @@ class Test(utc.UnitTest):
                 zone = honeywell.ThermostatZone(mock_tstat)
 
                 # Test power on (position > 0)
-                zone.zone_info = {
-                    "latestData": {"uiData": {"SystemSwitchPosition": 1}}
-                }
+                zone.zone_info = {"latestData": {"uiData": {"SystemSwitchPosition": 1}}}
                 with mock.patch.object(zone, "refresh_zone_info"):
                     self.assertEqual(zone.is_power_on(), 1)
 
                 # Test power off (position = 0)
-                zone.zone_info = {
-                    "latestData": {"uiData": {"SystemSwitchPosition": 0}}
-                }
+                zone.zone_info = {"latestData": {"uiData": {"SystemSwitchPosition": 0}}}
                 with mock.patch.object(zone, "refresh_zone_info"):
                     self.assertEqual(zone.is_power_on(), 0)
 
@@ -1287,9 +1275,7 @@ class Test(utc.UnitTest):
                 honeywell.ThermostatZone, "get_zone_name", return_value="TestZone"
             ):
                 zone = honeywell.ThermostatZone(mock_tstat)
-                zone.zone_info = {
-                    "latestData": {"uiData": {"ScheduleHeatSp": 68}}
-                }
+                zone.zone_info = {"latestData": {"uiData": {"ScheduleHeatSp": 68}}}
 
                 with mock.patch.object(zone, "refresh_zone_info"):
                     heat_sp = zone.get_schedule_heat_sp()
@@ -1306,9 +1292,7 @@ class Test(utc.UnitTest):
                 honeywell.ThermostatZone, "get_zone_name", return_value="TestZone"
             ):
                 zone = honeywell.ThermostatZone(mock_tstat)
-                zone.zone_info = {
-                    "latestData": {"uiData": {"ScheduleCoolSp": 74}}
-                }
+                zone.zone_info = {"latestData": {"uiData": {"ScheduleCoolSp": 74}}}
 
                 with mock.patch.object(zone, "refresh_zone_info"):
                     cool_sp = zone.get_schedule_cool_sp()
@@ -1327,16 +1311,12 @@ class Test(utc.UnitTest):
                 zone = honeywell.ThermostatZone(mock_tstat)
 
                 # Test vacation hold enabled
-                zone.zone_info = {
-                    "latestData": {"uiData": {"IsInVacationHoldMode": 1}}
-                }
+                zone.zone_info = {"latestData": {"uiData": {"IsInVacationHoldMode": 1}}}
                 with mock.patch.object(zone, "refresh_zone_info"):
                     self.assertTrue(zone.get_is_invacation_hold_mode())
 
                 # Test vacation hold disabled
-                zone.zone_info = {
-                    "latestData": {"uiData": {"IsInVacationHoldMode": 0}}
-                }
+                zone.zone_info = {"latestData": {"uiData": {"IsInVacationHoldMode": 0}}}
                 with mock.patch.object(zone, "refresh_zone_info"):
                     self.assertFalse(zone.get_is_invacation_hold_mode())
 
@@ -1353,16 +1333,12 @@ class Test(utc.UnitTest):
                 zone = honeywell.ThermostatZone(mock_tstat)
 
                 # Test vacation hold set
-                zone.zone_info = {
-                    "latestData": {"uiData": {"VacationHold": True}}
-                }
+                zone.zone_info = {"latestData": {"uiData": {"VacationHold": True}}}
                 with mock.patch.object(zone, "refresh_zone_info"):
                     self.assertTrue(zone.get_vacation_hold())
 
                 # Test vacation hold not set
-                zone.zone_info = {
-                    "latestData": {"uiData": {"VacationHold": False}}
-                }
+                zone.zone_info = {"latestData": {"uiData": {"VacationHold": False}}}
                 with mock.patch.object(zone, "refresh_zone_info"):
                     self.assertFalse(zone.get_vacation_hold())
 
@@ -1441,9 +1417,7 @@ class Test(utc.UnitTest):
                 honeywell.ThermostatZone, "get_zone_name", return_value="TestZone"
             ):
                 zone = honeywell.ThermostatZone(mock_tstat)
-                zone.zone_info = {
-                    "latestData": {"uiData": {"SystemSwitchPosition": 1}}
-                }
+                zone.zone_info = {"latestData": {"uiData": {"SystemSwitchPosition": 1}}}
 
                 with mock.patch.object(zone, "refresh_zone_info"):
                     position = zone.get_system_switch_position()
@@ -1461,9 +1435,7 @@ class Test(utc.UnitTest):
             ):
                 zone = honeywell.ThermostatZone(mock_tstat)
 
-                with mock.patch.object(
-                    zone, "submit_control_changes"
-                ) as mock_submit:
+                with mock.patch.object(zone, "submit_control_changes") as mock_submit:
                     zone.set_heat_setpoint(70)
 
                     # Verify submit_control_changes was called with correct params
@@ -1487,9 +1459,7 @@ class Test(utc.UnitTest):
             ):
                 zone = honeywell.ThermostatZone(mock_tstat)
 
-                with mock.patch.object(
-                    zone, "submit_control_changes"
-                ) as mock_submit:
+                with mock.patch.object(zone, "submit_control_changes") as mock_submit:
                     zone.set_cool_setpoint(74)
 
                     # Verify submit_control_changes was called with correct params

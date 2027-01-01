@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+from pathlib import Path
 
 # third-party imports
 
@@ -26,6 +27,67 @@ class EnvironmentTests(utc.UnitTest):
     def setUp(self):
         super().setUp()
         util.log_msg.file_name = "unit_test.txt"  # type: ignore[attr-defined]
+
+    def test_site_ini_credentials_take_precedence(self) -> None:
+        """Read literal INI values before process settings."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text(
+                "[honeywell]\nTCC_PASSWORD = value%with=equals\n",
+                encoding="utf-8",
+            )
+            with (
+                unittest.mock.patch.object(
+                    env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+                ),
+                unittest.mock.patch.dict(os.environ, {"TCC_PASSWORD": "process"}),
+            ):
+                result = env.get_env_variable("TCC_PASSWORD")
+                self.assertEqual(result["value"], "value%with=equals")
+                self.assertEqual(result["source"], "site.ini")
+                self.assertEqual(env.get_config_value("TCC_PASSWORD"), result["value"])
+
+    def test_site_ini_credential_fallbacks(self) -> None:
+        """Use environment and default values for missing INI keys."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text("[honeywell]\n", encoding="utf-8")
+            with (
+                unittest.mock.patch.object(
+                    env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+                ),
+                unittest.mock.patch.dict(os.environ, {"PROCESS": "shell"}, clear=True),
+            ):
+                self.assertEqual(env.get_config_value("PROCESS"), "shell")
+                self.assertEqual(
+                    env.get_config_value("MISSING", "fallback"), "fallback"
+                )
+
+    def test_site_ini_invalid_credentials_file_is_not_ignored(self) -> None:
+        """Reject malformed INI files instead of silently using other credentials."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text("[honeywell\nPASSWORD=bad\n", encoding="utf-8")
+            with unittest.mock.patch.object(
+                env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+            ):
+                with self.assertRaises(ValueError):
+                    env.get_config_value("PASSWORD")
+
+    def test_generic_credentials_section_is_not_used(self) -> None:
+        """Credentials are only read from their designated integration section."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "site.ini"
+            path.write_text("[credentials]\nTCC_PASSWORD = ignored\n", encoding="utf-8")
+            with (
+                unittest.mock.patch.object(
+                    env.site_settings, "DEFAULT_SITE_SETTINGS_PATH", path
+                ),
+                unittest.mock.patch.dict(
+                    os.environ, {"TCC_PASSWORD": "environment"}, clear=True
+                ),
+            ):
+                self.assertEqual(env.get_config_value("TCC_PASSWORD"), "environment")
 
     def test_is_interactive_environment(self):
         """
@@ -63,6 +125,15 @@ class EnvironmentTests(utc.UnitTest):
         mock_parent.name.return_value = "pycharm.exe"
         mock_proc.return_value.parent.return_value = mock_parent
         self.assertTrue(env.is_interactive_environment())
+
+    @unittest.mock.patch("src.environment.psutil.Process")
+    def test_is_interactive_environment_no_parent_not_interactive(self, mock_proc):
+        """
+        Verify a missing parent process (parent() returns None) is treated
+        as non-interactive instead of raising an exception.
+        """
+        mock_proc.return_value.parent.return_value = None
+        self.assertFalse(env.is_interactive_environment())
 
     def test_get_env_variable_with_default(self):
         """
@@ -129,19 +200,31 @@ class EnvironmentTests(utc.UnitTest):
         self.assertEqual(result["value"], "default_val")
         self.assertEqual(result["source"], "default")
 
-    def test_get_env_variable_2fa_masking(self):
+    def test_get_env_variable_2fa_masking(self) -> None:
         """
-        Test that 2FA keys are properly masked in get_env_variable().
+        Test that secret-like keys are properly masked in get_env_variable().
         """
-        # Test that 2FA keys are masked in logs
-        os.environ["TEST_2FA"] = "123456"
-        try:
-            result = env.get_env_variable("TEST_2FA")
-            self.assertEqual(result["status"], util.NO_ERROR)
-            self.assertEqual(result["value"], "123456")
-            # The actual masking is done in logging, not in the return value
-        finally:
-            del os.environ["TEST_2FA"]
+        secret_variants = ["TEST_2FA", "OPENWEATHER_API_KEY", "ACCESS_TOKEN"]
+        # Local configuration must not override or be deleted by this fixture.
+        with (
+            unittest.mock.patch.object(
+                env.site_settings,
+                "DEFAULT_SITE_SETTINGS_PATH",
+                Path(__file__).resolve().parent.parent / "site.ini.example",
+            ),
+            unittest.mock.patch.dict(
+                os.environ, dict.fromkeys(secret_variants, "secret_value")
+            ),
+        ):
+            for env_key in secret_variants:
+                result = env.get_env_variable(env_key)
+                self.assertEqual(result["status"], util.NO_ERROR)
+                self.assertEqual(result["value"], "secret_value")
+                self.assertEqual(result["source"], "environment_variable")
+                self.assertEqual(
+                    env._mask_sensitive_env_value(env_key, "secret_value"),
+                    "(hidden)",
+                )
 
     def test_get_env_variable(self):
         """
@@ -156,142 +239,32 @@ class EnvironmentTests(utc.UnitTest):
             self.assertEqual(buff["status"], util.NO_ERROR)
             self.assertGreater(len(buff["value"]), 0)
 
-    def test_get_env_variable_from_file(self):
-        """
-        Test get_env_variable() with supervisor-env.txt file.
-        """
-        # Create temporary directory
-        test_dir = tempfile.mkdtemp()
-        original_cwd = os.getcwd()
-
-        try:
-            # Change to test directory
-            os.chdir(test_dir)
-
-            # Create supervisor-env.txt file
-            env_content = """# Test environment file
-TEST_KEY1=test_value1
-TEST_KEY2=test_value2
-# Comment line
-TEST_PASSWORD=secret123
-
-EMPTY_LINE_ABOVE=yes
-"""
-            with open("supervisor-env.txt", "w", encoding="utf-8") as f:
-                f.write(env_content)
-
-            # Test reading from file
-            result = env.get_env_variable("TEST_KEY1")
-            self.assertEqual(result["status"], util.NO_ERROR)
-            self.assertEqual(result["value"], "test_value1")
-
-            result = env.get_env_variable("TEST_KEY2")
-            self.assertEqual(result["status"], util.NO_ERROR)
-            self.assertEqual(result["value"], "test_value2")
-
-            result = env.get_env_variable("TEST_PASSWORD")
-            self.assertEqual(result["status"], util.NO_ERROR)
-            self.assertEqual(result["value"], "secret123")
-
-            # Test fallback to environment variable
-            os.environ["FALLBACK_TEST"] = "fallback_value"
-            result = env.get_env_variable("FALLBACK_TEST")
-            self.assertEqual(result["status"], util.NO_ERROR)
-            self.assertEqual(result["value"], "fallback_value")
-
-            # Test missing variable
-            result = env.get_env_variable("MISSING_VAR")
-            self.assertEqual(result["status"], util.ENVIRONMENT_ERROR)
-
-        finally:
-            # Cleanup
-            os.chdir(original_cwd)
-            if "FALLBACK_TEST" in os.environ:
-                del os.environ["FALLBACK_TEST"]
-            shutil.rmtree(test_dir, ignore_errors=True)
-
-    def test_read_supervisor_env_file_function(self):
-        """
-        Test the _read_supervisor_env_file() function directly.
-        """
-        # Create temporary directory
-        test_dir = tempfile.mkdtemp()
-        original_cwd = os.getcwd()
-
-        try:
-            # Change to test directory
-            os.chdir(test_dir)
-
-            # Test with no file
-            result = getattr(env, "_read_supervisor_env_file")()
-            self.assertEqual(result, {})
-
-            # Test with valid file
-            env_content = """# Comment
-KEY1=value1
-KEY2=value with spaces
-# Another comment
-
-KEY3=value3
-INVALID_LINE_NO_EQUALS
-KEY4=value4=with=equals
-"""
-            with open("supervisor-env.txt", "w", encoding="utf-8") as f:
-                f.write(env_content)
-
-            result = getattr(env, "_read_supervisor_env_file")()
-            expected = {
-                "KEY1": "value1",
-                "KEY2": "value with spaces",
-                "KEY3": "value3",
-                "KEY4": "value4=with=equals",
-            }
-            self.assertEqual(result, expected)
-
-        finally:
-            # Cleanup
-            os.chdir(original_cwd)
-            shutil.rmtree(test_dir, ignore_errors=True)
-
-    def test_read_supervisor_env_file_bom(self):
-        """
-        Test that _read_supervisor_env_file() handles UTF-8 BOM correctly.
-
-        Windows Notepad and many Windows editors save UTF-8 files with a
-        Byte Order Mark (BOM: \\xef\\xbb\\xbf / \\ufeff) prepended.  When the
-        file is opened with ``encoding='utf-8'`` the BOM is not stripped,
-        causing the first key to become ``\\ufeffKEY`` instead of ``KEY`` and
-        silently producing a lookup miss.  Opening with ``encoding='utf-8-sig'``
-        strips the BOM automatically.
-        """
-        test_dir = tempfile.mkdtemp()
-        original_cwd = os.getcwd()
-
-        try:
-            os.chdir(test_dir)
-
-            # Write the file with an explicit UTF-8 BOM prefix so the test
-            # works on both Windows and Linux.
-            bom = b"\xef\xbb\xbf"
-            content = b"BLINK_USERNAME=user@example.com\nBLINK_PASSWORD=secret\n"
-            with open("supervisor-env.txt", "wb") as f:
-                f.write(bom + content)
-
-            result = getattr(env, "_read_supervisor_env_file")()
-
-            # With utf-8-sig encoding the BOM must be stripped, so the keys
-            # must match exactly.
-            self.assertIn(
-                "BLINK_USERNAME",
-                result,
-                "BLINK_USERNAME key not found; BOM may not have been stripped",
+    def test_legacy_file_is_ignored(self) -> None:
+        """A legacy file cannot override process settings or provide missing keys."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "supervisor-env.txt").write_text(
+                "TEST_PROCESS=legacy\nTEST_MISSING=legacy\n", encoding="utf-8"
             )
-            self.assertEqual(result["BLINK_USERNAME"], "user@example.com")
-            self.assertEqual(result["BLINK_PASSWORD"], "secret")
-
-        finally:
-            os.chdir(original_cwd)
-            shutil.rmtree(test_dir, ignore_errors=True)
+            previous_cwd = os.getcwd()
+            try:
+                os.chdir(directory)
+                with (
+                    unittest.mock.patch.object(
+                        env.site_settings,
+                        "DEFAULT_SITE_SETTINGS_PATH",
+                        path / "site.ini",
+                    ),
+                    unittest.mock.patch.dict(
+                        os.environ, {"TEST_PROCESS": "process"}, clear=True
+                    ),
+                ):
+                    self.assertEqual(env.get_config_value("TEST_PROCESS"), "process")
+                    self.assertEqual(
+                        env.get_config_value("TEST_MISSING", "default"), "default"
+                    )
+            finally:
+                os.chdir(previous_cwd)
 
     def test_load_all_env_variables(self):
         """
@@ -405,12 +378,22 @@ KEY4=value4=with=equals
         del sys.modules[package_name]
         del pkg
 
-        # test failing case
-        with self.assertRaises(ImportError):
-            print("attempting to open bogus package name, expect exception...")
-            pkg = env.dynamic_module_import(util.PACKAGE_NAME + "." + "bogus")
-            print(f"'bogus' module returned package type {type(pkg)}")
-        print("test passed")
+    def test_dynamic_module_import_missing_module(self) -> None:
+        """Check the expected import failure without writing it to the test logs."""
+        module_name = f"{util.PACKAGE_NAME}.bogus"
+        with (
+            unittest.mock.patch.object(util, "log_msg") as log_msg,
+            self.assertRaises(ModuleNotFoundError) as error,
+        ):
+            env.dynamic_module_import(module_name)
+
+        self.assertIn(module_name, str(error.exception))
+        log_msg.assert_any_call(
+            f"module load failed: {module_name} "
+            f"(ModuleNotFoundError: {error.exception})",
+            mode=util.BOTH_LOG,
+            func_name=1,
+        )
 
     def test_get_parent_path(self):
         """
@@ -483,8 +466,7 @@ KEY4=value4=with=equals
         try:
             # Create a test module file
             with open(test_module_path, "w", encoding="utf-8") as f:
-                f.write(
-                    '''"""Test module for import reuse."""
+                f.write('''"""Test module for import reuse."""
 __version__ = "1.0.0"
 import_count = 0
 
@@ -492,8 +474,7 @@ def get_import_count():
     global import_count
     import_count += 1
     return import_count
-'''
-                )
+''')
 
             # First import should print warning
             mod1 = env.dynamic_module_import("test_reuse_module", path=test_dir)
@@ -612,9 +593,7 @@ def get_import_count():
             # Test with verbose=True
             with unittest.mock.patch("builtins.print") as mock_print:
                 # type: ignore on next line for protected member access
-                getattr(env, "_add_package_to_path")(
-                    test_pkg, verbose=True
-                )
+                getattr(env, "_add_package_to_path")(test_pkg, verbose=True)
 
                 # Should print twice - the adding message and the sys.path
                 self.assertEqual(mock_print.call_count, 2)
@@ -622,6 +601,20 @@ def get_import_count():
         finally:
             # Restore original sys.path
             sys.path[:] = original_path
+
+    def test_dynamic_module_import_error_logs_summary_without_traceback(self):
+        """Expected import failures log a summary, not a full traceback (#1557)."""
+        with unittest.mock.patch("src.environment.util.log_msg") as mock_log:
+            with self.assertRaises(ModuleNotFoundError):
+                env.dynamic_module_import("src.bogus", None)
+
+            messages = [call.args[0] for call in mock_log.call_args_list]
+            self.assertTrue(
+                any("module load failed: src.bogus" in msg for msg in messages)
+            )
+            self.assertFalse(
+                any("Traceback (most recent call last)" in msg for msg in messages)
+            )
 
 
 if __name__ == "__main__":

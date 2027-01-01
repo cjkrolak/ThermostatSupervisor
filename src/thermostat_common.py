@@ -3,19 +3,23 @@ Common Thermostat Class
 """
 
 # built-ins
+# built-in imports
 import datetime
 import operator
 import pprint
 import statistics
 import time
 import traceback
+from copy import deepcopy
+from typing import Any, List, Optional, Sequence, Tuple, Type, Union
+
+# third-party imports
 
 # local imports
 from src import email_notification as eml
 from src import thermostat_api as api
 from src import utilities as util
 from src import weather
-
 
 DEGREE_SIGN = "\N{DEGREE SIGN}"
 
@@ -143,6 +147,8 @@ class ThermostatCommonZone:
     tolerance_degrees_default = 2  # allowed override vs. the scheduled value.
 
     def __init__(self, *_, **__):
+        # Integrations customize these codes, including mutable lists of aliases.
+        self.system_switch_position = deepcopy(self.system_switch_position)
         self.verbose = False
         self.thermostat_type = "unknown"  # placeholder
         self.zone_number = util.BOGUS_INT  # placeholder
@@ -184,6 +190,26 @@ class ThermostatCommonZone:
         self._set_current_temperature_and_humidity()
         self._configure_mode_specific_parameters()
         self.temperature_is_deviated = self.is_temp_deviated_from_schedule()
+
+    def get_temperature_policy(self, key: str, default: float) -> float:
+        """Resolve a zone override, integration setting, or default."""
+        config = next(
+            (item for item in api.config_modules if item.ALIAS == self.thermostat_type),
+            None,
+        )
+        if config is None:
+            return float(default)
+        thermostat = getattr(self, "Thermostat", None)
+        number = getattr(thermostat, "zone_number", self.zone_number)
+        metadata = getattr(config, "metadata", {})
+        metadata_resolver = getattr(config, "get_temperature_policy_metadata", None)
+        zone = (
+            metadata_resolver(thermostat, number)
+            if metadata_resolver is not None
+            else metadata.get(number, {})
+        )
+        policy = getattr(config, "temperature_policy", {})
+        return float(zone.get(key, policy.get(key, default)))
 
     def _set_current_temperature_and_humidity(self):
         """Set current temperature and humidity values."""
@@ -245,7 +271,9 @@ class ThermostatCommonZone:
         self.schedule_setpoint = int(self.get_schedule_heat_sp())
         self.tolerance_sign = 1
         self._set_deviation_behavior(operator.gt, operator.ne)
-        self.global_limit = self.max_scheduled_heat_allowed
+        self.global_limit = self.get_temperature_policy(
+            "max_scheduled_heat_allowed", self.max_scheduled_heat_allowed
+        )
         self.global_operator = operator.gt
         self.revert_setpoint_func = self.set_heat_setpoint
         self.get_setpoint_func = self.get_heat_setpoint_raw
@@ -257,7 +285,9 @@ class ThermostatCommonZone:
         self.schedule_setpoint = float(self.get_schedule_cool_sp())
         self.tolerance_sign = -1
         self._set_deviation_behavior(operator.lt, operator.ne)
-        self.global_limit = self.min_scheduled_cool_allowed
+        self.global_limit = self.get_temperature_policy(
+            "min_scheduled_cool_allowed", self.min_scheduled_cool_allowed
+        )
         self.global_operator = operator.lt
         self.revert_setpoint_func = self.set_cool_setpoint
         self.get_setpoint_func = self.get_cool_setpoint_raw
@@ -269,7 +299,9 @@ class ThermostatCommonZone:
         self.schedule_setpoint = float(self.get_schedule_cool_sp())
         self.tolerance_sign = -1
         self._set_deviation_behavior(operator.lt, operator.ne)
-        self.global_limit = self.min_scheduled_cool_allowed
+        self.global_limit = self.get_temperature_policy(
+            "min_scheduled_cool_allowed", self.min_scheduled_cool_allowed
+        )
         self.global_operator = operator.lt
         self.revert_setpoint_func = self.function_not_supported
         self.get_setpoint_func = self.function_not_supported
@@ -1014,18 +1046,10 @@ class ThermostatCommonZone:
             target_mode(str) target_mode, which may get updated by
             this function.
         """
-        # do not switch directly from hot to cold
-        if self.current_mode in self.heat_modes and target_mode in self.cool_modes:
-            util.log_msg(
-                f"WARNING: target mode={target_mode}, switching from "
-                f"{self.current_mode} to OFF_MODE to prevent damage to HVAC",
-                mode=util.BOTH_LOG,
-                func_name=1,
-            )
-            target_mode = self.OFF_MODE
-
-        # do not switch directly from cold to hot
-        elif self.current_mode in self.cool_modes and target_mode in self.heat_modes:
+        # do not switch directly between hot and cold modes
+        if (
+            self.current_mode in self.heat_modes and target_mode in self.cool_modes
+        ) or (self.current_mode in self.cool_modes and target_mode in self.heat_modes):
             util.log_msg(
                 f"WARNING: target mode={target_mode}, switching from "
                 f"{self.current_mode} to OFF_MODE to prevent damage to HVAC",
@@ -1329,6 +1353,163 @@ class ThermostatCommonZone:
             mode=util.BOTH_LOG,
         )
 
+    def _init_loop_timing(self, max_measurements):
+        """
+        Compute the maximum loop time and log it.
+
+        inputs:
+            max_measurements(int | None): total number of measurements planned
+        returns:
+            (tuple): (max_loop_time_sec, loop_start_time) where both are None
+                     when max_measurements is falsy.
+        """
+        if max_measurements:
+            # Calculate max time: (measurements * poll_time) + generous buffer
+            # for network operations and retries
+            max_loop_time_sec = (max_measurements * self.poll_time_sec) + (
+                max_measurements * 300
+            )  # 5 min buffer per measurement
+            loop_start_time = time.time()
+            util.log_msg(
+                f"supervisor_loop: max_loop_time="
+                f"{max_loop_time_sec / 86400.0:.1f} days "
+                f"for {max_measurements} measurements",
+                mode=util.DUAL_STREAM_LOG,
+                func_name=1,
+            )
+            return max_loop_time_sec, loop_start_time
+        return None, None
+
+    def _check_loop_timed_out(
+        self,
+        max_loop_time_sec,
+        loop_start_time,
+        measurement,
+        max_measurements,
+        context: str = "",
+    ):
+        """
+        Check whether the overall loop wall-clock time has been exceeded.
+
+        Logs a warning and sets measurement beyond max_measurements when
+        the timeout is reached so the outer loop terminates gracefully.
+
+        inputs:
+            max_loop_time_sec(float | None): maximum allowed elapsed seconds
+            loop_start_time(float | None): epoch time when loop started
+            measurement(int): current measurement index
+            max_measurements(int): total measurements planned
+            context(str): optional description added to the log message
+        returns:
+            (tuple): (timed_out: bool, measurement: int)
+        """
+        if max_loop_time_sec and loop_start_time:
+            elapsed_time = time.time() - loop_start_time
+            if elapsed_time > max_loop_time_sec:
+                suffix = f" {context}" if context else ""
+                util.log_msg(
+                    f"supervisor_loop: exceeded max loop time{suffix} "
+                    f"({elapsed_time:.1f}s > {max_loop_time_sec}s), "
+                    f"exiting loop at measurement {measurement}",
+                    mode=util.BOTH_LOG,
+                    func_name=1,
+                )
+                return True, max_measurements + 1
+        return False, measurement
+
+    def _warn_slow_iteration(
+        self,
+        iteration_elapsed: float,
+        max_loop_time_sec,
+        max_measurements,
+    ) -> None:
+        """
+        Log a warning when a single get_current_mode() call takes too long.
+
+        inputs:
+            iteration_elapsed(float): seconds the iteration took
+            max_loop_time_sec(float | None): maximum loop time budget
+            max_measurements(int | None): total measurements planned
+        returns:
+            None
+        """
+        if max_loop_time_sec and iteration_elapsed > (
+            max_loop_time_sec / max_measurements
+        ):
+            util.log_msg(
+                f"supervisor_loop: single iteration took "
+                f"{iteration_elapsed:.1f}s "
+                f"(exceeds "
+                f"{max_loop_time_sec / max_measurements:.1f}s threshold), "
+                "may indicate network issues",
+                mode=util.BOTH_LOG,
+                func_name=1,
+            )
+
+    def _update_mode_state(
+        self,
+        current_mode_dict: dict,
+        previous_mode_dict: dict,
+        debug: bool,
+    ) -> dict:
+        """
+        Report heating parameters when mode changes and latch new state.
+
+        inputs:
+            current_mode_dict(dict): mode dict from this poll cycle
+            previous_mode_dict(dict): mode dict from the previous cycle
+            debug(bool): debug flag
+        returns:
+            (dict): updated previous_mode_dict (equals current_mode_dict
+                    if a change was detected, unchanged otherwise)
+        """
+        if current_mode_dict != previous_mode_dict:
+            if debug:
+                self.report_heating_parameters()
+            return current_mode_dict  # latch
+        return previous_mode_dict
+
+    def _revert_mode_if_needed(self) -> None:
+        """
+        Revert the thermostat mode to target if it doesn't match.
+
+        inputs:
+            None
+        returns:
+            None
+        """
+        if not self.verify_current_mode(
+            api.uip.get_user_inputs(api.uip.zone_name, api.input_flds.target_mode)
+        ):
+            api.uip.set_user_inputs(
+                api.uip.zone_name,
+                api.input_flds.target_mode,
+                self.revert_thermostat_mode(
+                    api.uip.get_user_inputs(
+                        api.uip.zone_name, api.input_flds.target_mode
+                    )
+                ),
+            )
+
+    def _revert_temp_if_needed(self, current_mode_dict: dict) -> None:
+        """
+        Revert the temperature setpoint if a schedule deviation is detected.
+
+        inputs:
+            current_mode_dict(dict): current mode information including
+                status_msg
+        returns:
+            None
+        """
+        if (
+            self.revert_deviations
+            and self.is_controlled_mode()
+            and self.is_temp_deviated_from_schedule()
+        ):
+            self.revert_temperature_deviation(
+                self.schedule_setpoint, current_mode_dict["status_msg"]
+            )
+
     def supervisor_loop(self, Thermostat, session_count, measurement, debug):
         """
         Loop through supervisor algorithm.
@@ -1348,52 +1529,22 @@ class ThermostatCommonZone:
         previous_mode_dict = {}
 
         # Calculate maximum loop time based on expected measurements
-        # Allow enough time for all measurements plus network operations
         max_measurements = api.uip.get_user_inputs(
             api.uip.zone_name, api.input_flds.measurements
         )
-        if max_measurements:
-            # Calculate max time: (measurements * poll_time) + generous buffer
-            # for network operations and retries
-            max_loop_time_sec = (max_measurements * self.poll_time_sec) + (
-                max_measurements * 300
-            )  # 5 min buffer per measurement
-            loop_start_time = time.time()
-            util.log_msg(
-                f"supervisor_loop: max_loop_time="
-                f"{max_loop_time_sec / 86400.0:.1f} days "
-                f"for {max_measurements} measurements",
-                mode=util.DUAL_STREAM_LOG,
-                func_name=1,
-            )
-        else:
-            max_loop_time_sec = None
-            loop_start_time = None
+        max_loop_time_sec, loop_start_time = self._init_loop_timing(max_measurements)
 
         # poll thermostat settings
         while not api.uip.max_measurement_count_exceeded(measurement):
-            # Check for overall loop timeout to prevent indefinite hanging
-            # This check must happen BEFORE potentially blocking operations
-            if max_loop_time_sec and loop_start_time:
-                elapsed_time = time.time() - loop_start_time
-                if elapsed_time > max_loop_time_sec:
-                    util.log_msg(
-                        f"supervisor_loop: exceeded max loop time "
-                        f"({elapsed_time:.1f}s > {max_loop_time_sec}s), "
-                        f"exiting loop at measurement {measurement}",
-                        mode=util.BOTH_LOG,
-                        func_name=1,
-                    )
-                    # Set measurement to exceed max to exit outer loop in
-                    # supervise.py The outer loop will terminate when
-                    # measurement > max_measurements
-                    measurement = max_measurements + 1
-                    break
+            # Check for overall loop timeout before any blocking operations
+            timed_out, measurement = self._check_loop_timed_out(
+                max_loop_time_sec, loop_start_time, measurement, max_measurements
+            )
+            if timed_out:
+                break
 
             # query thermostat for current settings and set points
-            # Record start time for this iteration
             iteration_start_time = time.time()
-            # Wrap in try/except to catch any unexpected hangs/exceptions
             try:
                 current_mode_dict = self.get_current_mode(
                     session_count,
@@ -1407,66 +1558,35 @@ class ThermostatCommonZone:
                     func_name=1,
                 )
                 # Check if we've exceeded max time due to retries
-                if max_loop_time_sec and loop_start_time:
-                    elapsed_time = time.time() - loop_start_time
-                    if elapsed_time > max_loop_time_sec:
-                        util.log_msg(
-                            f"supervisor_loop: exceeded max loop time after "
-                            f"exception ({elapsed_time:.1f}s > "
-                            f"{max_loop_time_sec}s), exiting loop",
-                            mode=util.BOTH_LOG,
-                            func_name=1,
-                        )
-                        # Set measurement to exceed max to exit outer loop
-                        measurement = max_measurements + 1
-                        break
+                timed_out, measurement = self._check_loop_timed_out(
+                    max_loop_time_sec,
+                    loop_start_time,
+                    measurement,
+                    max_measurements,
+                    context="after exception",
+                )
+                if timed_out:
+                    break
                 # Re-raise to maintain existing error handling behavior
                 raise
 
-            # Check if get_current_mode took too long
-            iteration_elapsed = time.time() - iteration_start_time
-            if max_loop_time_sec and iteration_elapsed > (
-                max_loop_time_sec / max_measurements
-            ):
-                util.log_msg(
-                    f"supervisor_loop: single iteration took {iteration_elapsed:.1f}s "
-                    f"(exceeds {max_loop_time_sec / max_measurements:.1f}s threshold), "
-                    "may indicate network issues",
-                    mode=util.BOTH_LOG,
-                    func_name=1,
-                )
+            # Warn if single iteration was unusually slow
+            self._warn_slow_iteration(
+                time.time() - iteration_start_time,
+                max_loop_time_sec,
+                max_measurements,
+            )
 
             # debug data on change from previous poll
-            # note this check is probably hyper-sensitive, since status msg
-            # change could trigger this extra report.
-            if current_mode_dict != previous_mode_dict:
-                if debug:
-                    self.report_heating_parameters()
-                previous_mode_dict = current_mode_dict  # latch
+            previous_mode_dict = self._update_mode_state(
+                current_mode_dict, previous_mode_dict, debug
+            )
 
             # revert thermostat mode if not matching target
-            if not self.verify_current_mode(
-                api.uip.get_user_inputs(api.uip.zone_name, api.input_flds.target_mode)
-            ):
-                api.uip.set_user_inputs(
-                    api.uip.zone_name,
-                    api.input_flds.target_mode,
-                    self.revert_thermostat_mode(
-                        api.uip.get_user_inputs(
-                            api.uip.zone_name, api.input_flds.target_mode
-                        )
-                    ),
-                )
+            self._revert_mode_if_needed()
 
             # revert thermostat to schedule if heat override is detected
-            if (
-                self.revert_deviations
-                and self.is_controlled_mode()
-                and self.is_temp_deviated_from_schedule()
-            ):
-                self.revert_temperature_deviation(
-                    self.schedule_setpoint, current_mode_dict["status_msg"]
-                )
+            self._revert_temp_if_needed(current_mode_dict)
 
             # increment poll count
             poll_count += 1
@@ -1602,19 +1722,19 @@ def get_battery_status_display(battery_status):
 
 
 def print_select_data_from_all_zones(
-    thermostat_type,
-    zone_lst,
-    ThermostatClass,
-    ThermostatZone,
-    display_wifi=True,
-    display_battery=True,
-    display_outdoor_weather=True,
-):
+    thermostat_type: str,
+    zone_lst: Sequence[Union[int, str]],
+    ThermostatClass: Type[ThermostatCommon],
+    ThermostatZone: Type[ThermostatCommonZone],
+    display_wifi: bool = True,
+    display_battery: bool = True,
+    display_outdoor_weather: bool = True,
+) -> Tuple[Optional[ThermostatCommon], Optional[ThermostatCommonZone]]:
     """
-    Cycle through all zones and print out select data.
+    Print an aligned table with each zone followed by its selected data.
 
     inputs:
-        tstat(int):  thermostat_type
+        thermostat_type(str): thermostat type
         zone_lst(list): list of zones
         ThermostatClass(cls): Thermostat class
         ThermostatZone(cls): ThermostatZone class
@@ -1633,61 +1753,146 @@ def print_select_data_from_all_zones(
         print("No zones to query")
         return None, None
 
-    # Get outdoor weather data once if enabled (same for all zones)
-    outdoor_weather_data = None
-    if display_outdoor_weather:
-        try:
-            # Get zip code from thermostat configuration
-            zip_code = api.SUPPORTED_THERMOSTATS.get(thermostat_type, {}).get(
-                "zip_code"
-            )
-            if zip_code:
-                api_key = weather.get_weather_api_key()
-                outdoor_weather_data = weather.get_outdoor_weather(zip_code, api_key)
-        except Exception as e:
-            util.log_msg(
-                f"Failed to get outdoor weather data: {e}",
-                mode=util.BOTH_LOG,
-                func_name=1,
-            )
+    outdoor_weather_data = _get_outdoor_weather_data(
+        thermostat_type, zone_lst, display_outdoor_weather
+    )
+    headers = ["Zone", "Name", "Temperature"]
+    if display_wifi:
+        headers.append("Wi-Fi")
+    if display_battery:
+        headers.append("Battery")
+    has_weather_data = any(outdoor_weather_data.values())
+    if has_weather_data:
+        headers.append("Outdoor weather")
 
+    Thermostat = None
+    Zone = None
+    rows = []
     for zone in zone_lst:
         # create class instances
         Thermostat, Zone = create_thermostat_instance(
             thermostat_type, zone, ThermostatClass, ThermostatZone, verbose=False
         )
-        # zone temperature
-        display_temp = Zone.get_display_temp()
-        temp_display = (
-            f"{display_temp:.1f} °F" if display_temp is not None else "N/A"
+        zone_weather = outdoor_weather_data.get(
+            _get_zone_zip_code(thermostat_type, zone)
         )
-        msg = f"zone: {zone}, name: {Zone.zone_name}, temp: {temp_display}"
-
-        # zone wifi strength
-        if display_wifi:
-            wifi_strength = Zone.get_wifi_strength()
-            wifi_status = Zone.get_wifi_status()
-            wifi_status_display = get_wifi_status_display(wifi_status)
-            msg += f", wifi strength: {wifi_strength} dBm ({wifi_status_display})"
-
-        # zone battery stats
-        if display_battery:
-            battery_voltage = Zone.get_battery_voltage()
-            battery_status = Zone.get_battery_status()
-            battery_status_display = get_battery_status_display(battery_status)
-            msg += (
-                f", battery voltage: {battery_voltage:.2f} volts "
-                f"({battery_status_display})"
+        weather_display = None
+        if has_weather_data:
+            weather_display = (
+                weather.format_weather_display(zone_weather) if zone_weather else "N/A"
             )
-
-        # outdoor weather data
-        if display_outdoor_weather and outdoor_weather_data:
-            weather_display = weather.format_weather_display(outdoor_weather_data)
-            msg += f", {weather_display}"
-
-        print(msg)
+        rows.append(
+            _build_zone_select_data_row(
+                zone, Zone, display_wifi, display_battery, weather_display
+            )
+        )
+    _print_select_data_table(headers, rows)
 
     return Thermostat, Zone
+
+
+def _get_outdoor_weather_data(
+    thermostat_type: str,
+    zone_lst: Sequence[Union[int, str]],
+    display_outdoor_weather: bool,
+) -> dict[str, dict[str, Any]]:
+    """Return weather data once per distinct zone zip code."""
+    if not display_outdoor_weather:
+        return {}
+
+    weather_data_by_zip = {}
+    try:
+        zip_codes = dict.fromkeys(
+            zip_code
+            for zone in zone_lst
+            if (zip_code := _get_zone_zip_code(thermostat_type, zone))
+        )
+        if not zip_codes:
+            return weather_data_by_zip
+
+        api_key = weather.get_weather_api_key()
+    except Exception as e:
+        util.log_msg(
+            f"Failed to get outdoor weather data: {e}",
+            mode=util.BOTH_LOG,
+            func_name=1,
+        )
+        return weather_data_by_zip
+
+    for zip_code in zip_codes:
+        try:
+            weather_data_by_zip[zip_code] = weather.get_outdoor_weather(
+                zip_code, api_key
+            )
+        except Exception as e:
+            util.log_msg(
+                f"Failed to get outdoor weather data for ZIP {zip_code}: {e}",
+                mode=util.BOTH_LOG,
+                func_name=1,
+            )
+    return weather_data_by_zip
+
+
+def _get_zone_zip_code(thermostat_type: str, zone: int | str) -> str | None:
+    """Return a zone's zip code, falling back to its thermostat default."""
+    thermostat_config = api.SUPPORTED_THERMOSTATS.get(thermostat_type, {})
+    config_module = next(
+        (module for module in api.config_modules if module.ALIAS == thermostat_type),
+        None,
+    )
+    metadata = getattr(config_module, "metadata", {})
+    metadata_resolver = getattr(config_module, "get_zone_metadata", None)
+    if metadata_resolver is not None:
+        zone_metadata = metadata_resolver(zone)
+        return zone_metadata.get("zip_code") or thermostat_config.get("zip_code")
+
+    zone_metadata = metadata.get(zone, {})
+    if not zone_metadata:
+        zone_metadata = next(
+            (
+                zone_data
+                for metadata_zone, zone_data in metadata.items()
+                if str(metadata_zone) == str(zone)
+            ),
+            {},
+        )
+    return zone_metadata.get("zip_code") or thermostat_config.get("zip_code")
+
+
+def _build_zone_select_data_row(
+    zone: Union[int, str],
+    zone_obj: ThermostatCommonZone,
+    display_wifi: bool,
+    display_battery: bool,
+    weather_display: Optional[str],
+) -> List[str]:
+    """Build a table row without querying disabled optional fields."""
+    display_temp = zone_obj.get_display_temp()
+    temp_display = f"{display_temp:.1f} °F" if display_temp is not None else "N/A"
+    row = [str(zone), str(zone_obj.zone_name), temp_display]
+
+    if display_wifi:
+        wifi_strength = zone_obj.get_wifi_strength()
+        wifi_status = get_wifi_status_display(zone_obj.get_wifi_status())
+        row.append(f"{wifi_strength} dBm ({wifi_status})")
+
+    if display_battery:
+        battery_voltage = zone_obj.get_battery_voltage()
+        battery_status = get_battery_status_display(zone_obj.get_battery_status())
+        row.append(f"{battery_voltage:.2f} volts ({battery_status})")
+
+    if weather_display is not None:
+        row.append(weather_display)
+    return row
+
+
+def _print_select_data_table(headers: List[str], rows: List[List[str]]) -> None:
+    """Size columns to fit the headers and all zone values before printing."""
+    widths = [max(len(value) for value in column) for column in zip(headers, *rows)]
+    for index, row in enumerate([headers] + rows):
+        print(" | ".join(value.ljust(width) for value, width in zip(row, widths)))
+        if index == 0:
+            print("-+-".join("-" * width for width in widths))
 
 
 class AuthenticationError(ValueError):

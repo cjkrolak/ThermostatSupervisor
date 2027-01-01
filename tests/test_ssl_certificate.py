@@ -2,19 +2,25 @@
 Unit tests for SSL certificate management functionality.
 """
 
-import unittest
-import pathlib
-import tempfile
-import shutil
+# built-in imports
 import os
+import pathlib
 import platform
+import shutil
 import subprocess
+import tempfile
+import unittest
 from unittest.mock import patch
 
+# third-party imports
+
+# local imports
 from src import ssl_certificate
+from src import utilities as util
+from tests import unit_test_common as utc
 
 
-class TestSSLCertificate(unittest.TestCase):
+class TestSSLCertificate(utc.UnitTest):
     """Test SSL certificate generation and management."""
 
     def setUp(self):
@@ -82,13 +88,13 @@ class TestSSLCertificate(unittest.TestCase):
                 cert_perms,
                 ["600", "666"],
                 f"Certificate permissions '{cert_perms}' unexpected. "
-                f"Expected '600' or '666' on Windows, got '{cert_perms}'."
+                f"Expected '600' or '666' on Windows, got '{cert_perms}'.",
             )
             self.assertIn(
                 key_perms,
                 ["600", "666"],
                 f"Key permissions '{key_perms}' unexpected. "
-                f"Expected '600' or '666' on Windows, got '{key_perms}'."
+                f"Expected '600' or '666' on Windows, got '{key_perms}'.",
             )
         else:
             # On Unix-like systems, expect strict 600 permissions
@@ -96,13 +102,13 @@ class TestSSLCertificate(unittest.TestCase):
                 cert_perms,
                 "600",
                 f"Certificate permissions '{cert_perms}' unexpected. "
-                f"Expected '600' (owner read/write only)."
+                f"Expected '600' (owner read/write only).",
             )
             self.assertEqual(
                 key_perms,
                 "600",
                 f"Key permissions '{key_perms}' unexpected. "
-                f"Expected '600' (owner read/write only)."
+                f"Expected '600' (owner read/write only).",
             )
 
         # Verify certificate content
@@ -146,15 +152,15 @@ class TestSSLCertificate(unittest.TestCase):
 
     def test_get_ssl_context_with_adhoc_fallback(self):
         """Test SSL context generation with adhoc fallback."""
-        # Mock a failure scenario by temporarily breaking OpenSSL
-        original_generate = ssl_certificate.generate_self_signed_certificate
 
         def mock_generate_failure(*args, **kwargs):
             raise RuntimeError("Mocked OpenSSL failure")
 
-        ssl_certificate.generate_self_signed_certificate = mock_generate_failure
-
-        try:
+        with patch.object(
+            ssl_certificate,
+            "generate_self_signed_certificate",
+            mock_generate_failure,
+        ):
             ssl_context = ssl_certificate.get_ssl_context(
                 cert_file="fallback_test.crt",
                 key_file="fallback_test.key",
@@ -163,10 +169,6 @@ class TestSSLCertificate(unittest.TestCase):
 
             # Should fallback to 'adhoc'
             self.assertEqual(ssl_context, "adhoc")
-
-        finally:
-            # Restore original function
-            ssl_certificate.generate_self_signed_certificate = original_generate
 
     def test_certificate_reuse(self):
         """Test that existing recent certificates are reused."""
@@ -229,6 +231,47 @@ MQswCQYDVQQGEwJBVTETMBEGA1UECAwKU29tZS1TdGF0ZTEhMB8GA1UECgwYSW50
             content = f.read()
             self.assertIn("-----BEGIN CERTIFICATE-----", content)
             self.assertIn(ssl_certificate.PEM_END_CERTIFICATE_MARKER, content)
+
+    @patch("src.ssl_certificate.subprocess.run")
+    def test_download_ssl_certificate_rejects_unsafe_inputs(self, mock_subprocess):
+        """Reject option-like, path-like, malformed, and nonnumeric inputs."""
+        invalid_servers = [
+            ("-exec", 443),
+            ("../outside", 443),
+            ("host/name", 443),
+            ("host\\name", 443),
+            ("host\n", 443),
+            ("host name", 443),
+            ("", 443),
+            ("a" * 254, 443),
+            (None, 443),
+            ("example.com", "-exec"),
+            ("example.com", 0),
+            ("example.com", 65536),
+            ("example.com", True),
+        ]
+        with patch("src.ssl_certificate.get_ssl_cert_directory") as get_directory:
+            for hostname, port in invalid_servers:
+                with self.subTest(hostname=hostname, port=port):
+                    with self.assertRaises(ValueError):
+                        ssl_certificate.download_ssl_certificate(hostname, port)
+            get_directory.assert_not_called()
+        mock_subprocess.assert_not_called()
+
+    @patch("src.ssl_certificate.subprocess.run")
+    def test_download_ssl_certificate_valid_server_arguments(self, mock_subprocess):
+        """Keep valid DNS and IPv4 hosts and port boundaries as single arguments."""
+        mock_subprocess.return_value.returncode = 0
+        mock_subprocess.return_value.stdout = (
+            "-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----"
+        )
+        for hostname, port in [("my-host.example.com", 1), ("127.0.0.1", 65535)]:
+            with self.subTest(hostname=hostname, port=port):
+                path = ssl_certificate.download_ssl_certificate(hostname, port)
+                self.assertEqual(path.name, f"{hostname}_{port}.crt")
+                command = mock_subprocess.call_args.args[0]
+                self.assertEqual(command[3], f"{hostname}:{port}")
+                self.assertEqual(command[5], hostname)
 
     @patch("src.ssl_certificate.subprocess.run")
     def test_download_ssl_certificate_failure(self, mock_subprocess):
@@ -331,7 +374,7 @@ MQswCQYDVQQGEwJBVTETMBEGA1UECAwKU29tZS1TdGF0ZTEhMB8GA1UECgwYSW50
         result_cert, result_key = ssl_certificate.generate_self_signed_certificate(
             cert_file="windows_test.crt",
             key_file="windows_test.key",
-            common_name="windows.test"
+            common_name="windows.test",
         )
 
         # Verify the OpenSSL command was called with Windows-specific config
@@ -355,9 +398,7 @@ MQswCQYDVQQGEwJBVTETMBEGA1UECAwKU29tZS1TdGF0ZTEhMB8GA1UECgwYSW50
 
     @patch("src.ssl_certificate.platform.system")
     @patch("src.ssl_certificate.subprocess.run")
-    def test_download_ssl_certificate_windows(
-        self, mock_subprocess, mock_platform
-    ):
+    def test_download_ssl_certificate_windows(self, mock_subprocess, mock_platform):
         """Test SSL certificate download on Windows."""
         mock_platform.return_value = "Windows"
 
@@ -391,9 +432,7 @@ MIIDXTCCAkWgAwIBAgIJAKuK0VGDJJhjMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
 
     @patch("src.ssl_certificate.platform.system")
     @patch("src.ssl_certificate.subprocess.run")
-    def test_validate_ssl_certificate_windows(
-        self, mock_subprocess, mock_platform
-    ):
+    def test_validate_ssl_certificate_windows(self, mock_subprocess, mock_platform):
         """Test SSL certificate validation on Windows."""
         mock_platform.return_value = "Windows"
         mock_subprocess.return_value.returncode = 0
@@ -571,9 +610,7 @@ MIIDXTCCAkWgAwIBAgIJAKuK0VGDJJhjMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
         """Test validation of certificate missing BEGIN marker."""
         # Create a certificate file missing BEGIN marker
         cert_path = pathlib.Path(self.test_dir) / "incomplete.crt"
-        cert_path.write_text(
-            "Some content\n-----END CERTIFICATE-----"
-        )
+        cert_path.write_text("Some content\n-----END CERTIFICATE-----")
 
         result = ssl_certificate.validate_ssl_certificate(cert_path)
         self.assertFalse(result)
@@ -582,9 +619,7 @@ MIIDXTCCAkWgAwIBAgIJAKuK0VGDJJhjMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
         """Test validation of certificate missing END marker."""
         # Create a certificate file missing END marker
         cert_path = pathlib.Path(self.test_dir) / "incomplete2.crt"
-        cert_path.write_text(
-            "-----BEGIN CERTIFICATE-----\nSome content"
-        )
+        cert_path.write_text("-----BEGIN CERTIFICATE-----\nSome content")
 
         result = ssl_certificate.validate_ssl_certificate(cert_path)
         self.assertFalse(result)
@@ -683,9 +718,7 @@ MIIDXTCCAkWgAwIBAgIJAKuK0VGDJJhjMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
 
     @patch("src.ssl_certificate.platform.system")
     @patch("src.ssl_certificate.subprocess.run")
-    def test_import_cert_linux_subprocess_timeout(
-        self, mock_subprocess, mock_platform
-    ):
+    def test_import_cert_linux_subprocess_timeout(self, mock_subprocess, mock_platform):
         """Test Linux certificate import with subprocess timeout."""
         mock_platform.return_value = "Linux"
 
@@ -707,9 +740,7 @@ MIIDXTCCAkWgAwIBAgIJAKuK0VGDJJhjMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
 
     @patch("src.ssl_certificate.platform.system")
     @patch("src.ssl_certificate.subprocess.run")
-    def test_import_cert_windows_subprocess_error(
-        self, mock_subprocess, mock_platform
-    ):
+    def test_import_cert_windows_subprocess_error(self, mock_subprocess, mock_platform):
         """Test Windows certificate import with subprocess error."""
         mock_platform.return_value = "Windows"
 
@@ -761,55 +792,48 @@ MIIDXTCCAkWgAwIBAgIJAKuK0VGDJJhjMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
 
         with self.assertRaises(RuntimeError) as context:
             ssl_certificate.generate_self_signed_certificate(
-                cert_file="timeout_test.crt",
-                key_file="timeout_test.key"
+                cert_file="timeout_test.crt", key_file="timeout_test.key"
             )
 
         self.assertIn("timed out", str(context.exception))
 
     @patch("src.ssl_certificate.subprocess.run")
-    def test_generate_self_signed_certificate_openssl_not_found(
-        self, mock_subprocess
-    ):
+    def test_generate_self_signed_certificate_openssl_not_found(self, mock_subprocess):
         """Test certificate generation with OpenSSL not found."""
         # Mock subprocess to raise FileNotFoundError
         mock_subprocess.side_effect = FileNotFoundError("OpenSSL not found")
 
         with self.assertRaises(RuntimeError) as context:
             ssl_certificate.generate_self_signed_certificate(
-                cert_file="missing_openssl.crt",
-                key_file="missing_openssl.key"
+                cert_file="missing_openssl.crt", key_file="missing_openssl.key"
             )
 
         self.assertIn("OpenSSL not found", str(context.exception))
 
     @patch("src.ssl_certificate.subprocess.run")
-    def test_generate_self_signed_certificate_files_not_created(
-        self, mock_subprocess
-    ):
+    def test_generate_self_signed_certificate_files_not_created(self, mock_subprocess):
         """Test certificate generation when files are not created."""
         # Mock subprocess to succeed but don't create files
         mock_subprocess.return_value.returncode = 0
 
         with self.assertRaises(RuntimeError) as context:
             ssl_certificate.generate_self_signed_certificate(
-                cert_file="not_created.crt",
-                key_file="not_created.key"
+                cert_file="not_created.crt", key_file="not_created.key"
             )
 
         self.assertIn("Certificate files were not created", str(context.exception))
 
     def test_get_ssl_context_without_fallback(self):
         """Test SSL context generation without adhoc fallback."""
-        # Mock generate_self_signed_certificate to fail
-        original_generate = ssl_certificate.generate_self_signed_certificate
 
         def mock_generate_failure(*args, **kwargs):
             raise RuntimeError("Mocked failure")
 
-        ssl_certificate.generate_self_signed_certificate = mock_generate_failure
-
-        try:
+        with patch.object(
+            ssl_certificate,
+            "generate_self_signed_certificate",
+            mock_generate_failure,
+        ):
             ssl_context = ssl_certificate.get_ssl_context(
                 cert_file="no_fallback.crt",
                 key_file="no_fallback.key",
@@ -818,10 +842,6 @@ MIIDXTCCAkWgAwIBAgIJAKuK0VGDJJhjMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
 
             # Should return None
             self.assertIsNone(ssl_context)
-
-        finally:
-            # Restore original function
-            ssl_certificate.generate_self_signed_certificate = original_generate
 
     @patch("src.ssl_certificate.download_ssl_certificate")
     @patch("src.ssl_certificate.import_ssl_certificate_to_system")
@@ -855,7 +875,7 @@ MIIDXTCCAkWgAwIBAgIJAKuK0VGDJJhjMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
                 self.assertEqual(
                     timeout,
                     120,
-                    f"ARM platform '{platform_str}' should use 120s timeout"
+                    f"ARM platform '{platform_str}' should use 120s timeout",
                 )
 
     @patch("src.ssl_certificate.platform.machine")
@@ -871,14 +891,12 @@ MIIDXTCCAkWgAwIBAgIJAKuK0VGDJJhjMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
                 self.assertEqual(
                     timeout,
                     30,
-                    f"Non-ARM platform '{platform_str}' should use 30s timeout"
+                    f"Non-ARM platform '{platform_str}' should use 30s timeout",
                 )
 
     @patch("src.ssl_certificate.platform.machine")
     @patch("src.ssl_certificate.subprocess.run")
-    def test_generate_certificate_uses_arm_timeout(
-        self, mock_subprocess, mock_machine
-    ):
+    def test_generate_certificate_uses_arm_timeout(self, mock_subprocess, mock_machine):
         """Test that ARM platforms use 120s timeout in certificate generation."""
         # Mock ARM platform
         mock_machine.return_value = "aarch64"
@@ -904,8 +922,7 @@ MIIDXTCCAkWgAwIBAgIJAKuK0VGDJJhjMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
 
         # Generate certificate
         ssl_certificate.generate_self_signed_certificate(
-            cert_file="arm_test.crt",
-            key_file="arm_test.key"
+            cert_file="arm_test.crt", key_file="arm_test.key"
         )
 
         # Verify subprocess.run was called with 120s timeout
@@ -914,7 +931,7 @@ MIIDXTCCAkWgAwIBAgIJAKuK0VGDJJhjMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
         self.assertEqual(
             call_args.kwargs.get("timeout"),
             120,
-            "ARM platform should use 120s timeout in subprocess call"
+            "ARM platform should use 120s timeout in subprocess call",
         )
 
     @patch("src.ssl_certificate.platform.machine")
@@ -947,8 +964,7 @@ MIIDXTCCAkWgAwIBAgIJAKuK0VGDJJhjMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
 
         # Generate certificate
         ssl_certificate.generate_self_signed_certificate(
-            cert_file="x86_test.crt",
-            key_file="x86_test.key"
+            cert_file="x86_test.crt", key_file="x86_test.key"
         )
 
         # Verify subprocess.run was called with 30s timeout
@@ -957,9 +973,10 @@ MIIDXTCCAkWgAwIBAgIJAKuK0VGDJJhjMA0GCSqGSIb3DQEBCwUAMEUxCzAJBgNV
         self.assertEqual(
             call_args.kwargs.get("timeout"),
             30,
-            "Non-ARM platform should use 30s timeout in subprocess call"
+            "Non-ARM platform should use 30s timeout in subprocess call",
         )
 
 
 if __name__ == "__main__":
-    unittest.main()
+    util.log_msg.debug = True  # type: ignore[attr-defined]
+    unittest.main(verbosity=2)

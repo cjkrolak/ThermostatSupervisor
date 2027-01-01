@@ -8,12 +8,17 @@ Usage: gunicorn --config gunicorn.sht31.conf.py \\
 import multiprocessing
 import platform
 
-# Third-party imports
+# third-party imports
 
 # local imports
+from src import sht31_config, site_config
+
+site_config.ensure_module_settings(vars(sht31_config))
 
 # Server socket
-bind = "0.0.0.0:5000"
+bind = f"0.0.0.0:{sht31_config.FLASK_PORT}"
+if sht31_config.FLASK_SSL_CERT:
+    certfile, keyfile = sht31_config.FLASK_SSL_CERT
 backlog = 2048
 
 # Worker processes

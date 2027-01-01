@@ -7,10 +7,13 @@ support.
 """
 
 # built-ins
-from datetime import datetime
+# built-in imports
 import threading
 import time
+from datetime import datetime
 from typing import Dict, Optional
+
+# third-party imports
 
 # local imports
 from src import site_config
@@ -28,11 +31,7 @@ class ThermostatSite:
     thermostat inclusion/exclusion.
     """
 
-    def __init__(
-        self,
-        site_config_dict: Optional[Dict] = None,
-        verbose: bool = True
-    ):
+    def __init__(self, site_config_dict: Optional[Dict] = None, verbose: bool = True):
         """
         Initialize ThermostatSite with configuration.
 
@@ -56,9 +55,7 @@ class ThermostatSite:
         # Validate configuration structure
         self._validate_config()
 
-        self.site_name = self.site_config.get(
-            "site_name", "unnamed_site"
-        )
+        self.site_name = self.site_config.get("site_name", "unnamed_site")
         self.thermostats = []
         # Shared measurement cache updated from multiple supervision threads
         self.measurement_results = {}
@@ -80,19 +77,13 @@ class ThermostatSite:
                 fields.
         """
         if not isinstance(self.site_config, dict):
-            raise ValueError(
-                "site_config_dict must be a dictionary"
-            )
+            raise ValueError("site_config_dict must be a dictionary")
 
         if "thermostats" not in self.site_config:
-            raise ValueError(
-                "site_config_dict must contain 'thermostats' key"
-            )
+            raise ValueError("site_config_dict must contain 'thermostats' key")
 
         if not isinstance(self.site_config["thermostats"], list):
-            raise ValueError(
-                "'thermostats' must be a list"
-            )
+            raise ValueError("'thermostats' must be a list")
 
         # Validate each thermostat configuration
         for idx, tstat in enumerate(self.site_config["thermostats"]):
@@ -183,8 +174,7 @@ class ThermostatSite:
         and humidity readings.
         """
         util.log_msg(
-            f"\n{'='*60}\nSite Temperature Summary: {self.site_name}\n"
-            f"{'='*60}",
+            f"\n{'='*60}\nSite Temperature Summary: {self.site_name}\n" f"{'='*60}",
             mode=util.BOTH_LOG,
         )
 
@@ -244,10 +234,7 @@ class ThermostatSite:
         util.log_msg(f"{'='*60}\n", mode=util.BOTH_LOG)
 
     def _supervise_single_thermostat(
-        self,
-        tstat_config: Dict,
-        thread_id: int,
-        measurement_count: int = 1
+        self, tstat_config: Dict, thread_id: int, measurement_count: int = 1
     ) -> None:
         """
         Supervise a single thermostat in a separate thread.
@@ -271,9 +258,7 @@ class ThermostatSite:
         """
         thermostat_type = tstat_config.get("thermostat_type")
         zone_num = tstat_config.get("zone")
-        thread_name = (
-            f"Thread-{thread_id}-{thermostat_type}-Zone{zone_num}"
-        )
+        thread_name = f"Thread-{thread_id}-{thermostat_type}-Zone{zone_num}"
 
         util.log_msg(
             f"{thread_name}: Starting supervision",
@@ -323,18 +308,18 @@ class ThermostatSite:
                     if result_key not in self.measurement_results:
                         self.measurement_results[result_key] = []
 
-                    self.measurement_results[result_key].append({
-                        "timestamp": time.time(),
-                        "measurement": measurement,
-                        "temperature": Zone.display_temp,
-                        "humidity": Zone.display_humidity,
-                        "mode": Zone.current_mode,
-                        "thread": thread_name,
-                    })
+                    self.measurement_results[result_key].append(
+                        {
+                            "timestamp": time.time(),
+                            "measurement": measurement,
+                            "temperature": Zone.display_temp,
+                            "humidity": Zone.display_humidity,
+                            "mode": Zone.current_mode,
+                            "thread": thread_name,
+                        }
+                    )
 
-                timestamp = datetime.now().strftime(
-                    "%Y-%m-%d %H:%M:%S"
-                )
+                timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 util.log_msg(
                     f"[{timestamp}] {thread_name}: Measurement {measurement}/"
                     f"{max_measurements} - "
@@ -375,16 +360,84 @@ class ThermostatSite:
                 func_name=1,
             )
             import traceback
+
             util.log_msg(
                 f"{thread_name}: Traceback:\n{traceback.format_exc()}",
                 mode=util.DEBUG_LOG,
                 func_name=1,
             )
 
+    def _run_threaded_supervision(self, measurement_count: int) -> None:
+        """
+        Launch and join supervision threads for all thermostats.
+
+        Creates one daemon thread per thermostat, starts them in parallel,
+        then waits for all to finish using a calculated per-thermostat
+        timeout.
+
+        inputs:
+            measurement_count(int): default number of measurements if not
+                specified in the per-thermostat config
+        returns:
+            None
+        """
+        threads = []
+        thread_configs = []
+        for idx, tstat_config in enumerate(self.thermostats, 1):
+            measurements = tstat_config.get("measurements", measurement_count)
+            thread_configs.append((tstat_config, measurements))
+            thread = threading.Thread(
+                target=self._supervise_single_thermostat,
+                args=(tstat_config, idx, measurements),
+                daemon=False,
+            )
+            threads.append(thread)
+            thread.start()
+
+        # Calculate timeout: max(connection_time + poll_time * measurements)
+        max_timeout = 0
+        for tstat_config, measurements in thread_configs:
+            conn_time = tstat_config.get("connection_time", 300)
+            poll_time = tstat_config.get("poll_time", 60)
+            safety_margin = 60  # Extra time for processing
+            timeout = conn_time + (poll_time * measurements) + safety_margin
+            max_timeout = max(max_timeout, timeout)
+
+        for thread in threads:
+            thread.join(timeout=max_timeout)
+            if thread.is_alive():
+                util.log_msg(
+                    f"WARNING: Thread {thread.name} did not complete "
+                    f"within timeout ({max_timeout}s)",
+                    mode=util.BOTH_LOG,
+                    func_name=1,
+                )
+
+        util.log_msg(
+            f"All {len(threads)} supervision threads completed",
+            mode=util.BOTH_LOG,
+            func_name=1,
+        )
+
+    def _run_sequential_supervision(self, measurement_count: int) -> None:
+        """
+        Supervise all thermostats sequentially (no threading).
+
+        Intended for testing or debugging scenarios where thread isolation
+        is not desired.
+
+        inputs:
+            measurement_count(int): default number of measurements if not
+                specified in the per-thermostat config
+        returns:
+            None
+        """
+        for idx, tstat_config in enumerate(self.thermostats, 1):
+            measurements = tstat_config.get("measurements", measurement_count)
+            self._supervise_single_thermostat(tstat_config, idx, measurements)
+
     def supervise_all_zones(
-        self,
-        measurement_count: int = 1,
-        use_threading: bool = True
+        self, measurement_count: int = 1, use_threading: bool = True
     ) -> Dict:
         """
         Supervise all enabled zones within the site.
@@ -429,60 +482,10 @@ class ThermostatSite:
 
         try:
             if use_threading:
-                # Multi-threaded approach for parallel supervision
-                threads = []
-                thread_configs = []
-                for idx, tstat_config in enumerate(self.thermostats, 1):
-                    # Use measurement count from config if available
-                    measurements = tstat_config.get(
-                        "measurements", measurement_count
-                    )
-                    thread_configs.append((tstat_config, measurements))
-                    thread = threading.Thread(
-                        target=self._supervise_single_thermostat,
-                        args=(tstat_config, idx, measurements),
-                        daemon=False,
-                    )
-                    threads.append(thread)
-                    thread.start()
-
-                # Wait for all threads to complete with timeout
-                # Calculate timeout: max(connection_time +
-                # poll_time * measurements)
-                max_timeout = 0
-                for tstat_config, measurements in thread_configs:
-                    conn_time = tstat_config.get("connection_time", 300)
-                    poll_time = tstat_config.get("poll_time", 60)
-                    safety_margin = 60  # Extra time for processing
-                    timeout = (
-                        conn_time + (poll_time * measurements) + safety_margin
-                    )
-                    max_timeout = max(max_timeout, timeout)
-
-                for thread in threads:
-                    thread.join(timeout=max_timeout)
-                    if thread.is_alive():
-                        util.log_msg(
-                            f"WARNING: Thread {thread.name} did not complete "
-                            f"within timeout ({max_timeout}s)",
-                            mode=util.BOTH_LOG,
-                            func_name=1,
-                        )
-
-                util.log_msg(
-                    f"All {len(threads)} supervision threads completed",
-                    mode=util.BOTH_LOG,
-                    func_name=1,
-                )
+                self._run_threaded_supervision(measurement_count)
             else:
                 # Sequential approach (for testing or debugging)
-                for idx, tstat_config in enumerate(self.thermostats, 1):
-                    measurements = tstat_config.get(
-                        "measurements", measurement_count
-                    )
-                    self._supervise_single_thermostat(
-                        tstat_config, idx, measurements
-                    )
+                self._run_sequential_supervision(measurement_count)
         except KeyboardInterrupt:
             util.log_msg(
                 "\nKeyboardInterrupt received, aborting site supervision",
@@ -500,9 +503,7 @@ class ThermostatSite:
         )
 
         # Calculate total measurements efficiently (only done once at end)
-        total_measurements = sum(
-            len(v) for v in self.measurement_results.values()
-        )
+        total_measurements = sum(len(v) for v in self.measurement_results.values())
         util.log_msg(
             f"Total results collected: {total_measurements} "
             f"measurements across {len(self.measurement_results)} "
@@ -519,7 +520,4 @@ class ThermostatSite:
                 func_name=1,
             )
 
-        return {
-            "results": self.measurement_results,
-            "errors": self.thread_errors
-        }
+        return {"results": self.measurement_results, "errors": self.thread_errors}

@@ -15,7 +15,11 @@ open /htmlcov/index.html to see the html report index.
 """
 
 # built-in imports
+
+# third-party imports
 import coverage
+
+# local imports
 
 
 def code_coverage_all_tests():

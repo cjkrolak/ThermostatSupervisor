@@ -6,10 +6,12 @@ This test requires connection to nest thermostat.
 
 # built-in imports
 import unittest
+from unittest import mock
+
+# third-party imports
 
 # local imports
-from src import nest
-from src import nest_config
+from src import nest, nest_config
 from src import utilities as util
 from tests import unit_test_common as utc
 
@@ -39,7 +41,10 @@ class IntegrationTest(utc.IntegrationTest):
         self.mod_config = nest_config
 
 
-@unittest.skipIf(not utc.ENABLE_NEST_TESTS, "nest tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_NEST_TESTS,
+    utc.NEST_INTEGRATION_TESTS_DISABLED,
+)
 class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
     """
     Test functional performance of nest.py.
@@ -54,7 +59,10 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
         self.metadata_type = str
 
 
-@unittest.skipIf(not utc.ENABLE_NEST_TESTS, "nest tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_NEST_TESTS,
+    utc.NEST_INTEGRATION_TESTS_DISABLED,
+)
 class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
     """
     Test supervise functionality of nest.py.
@@ -65,7 +73,10 @@ class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
         self.setUpIntTest()
 
 
-@unittest.skipIf(not utc.ENABLE_NEST_TESTS, "nest tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_NEST_TESTS,
+    utc.NEST_INTEGRATION_TESTS_DISABLED,
+)
 class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest):
     """
     Test performance of nest.py.
@@ -77,6 +88,7 @@ class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest
         # network timing measurement
         self.timeout_limit = 30
         self.timing_measurements = 30
+        self.Thermostat, self.Zone = self.setup_thermostat_zone()
         self.timing_func = self.Zone.refresh_zone_info  # type: ignore[attr-defined]
 
         # temperature and humidity repeatability measurements
@@ -89,6 +101,26 @@ class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest
         self.poll_interval_sec = (
             nest_config.cache_period_sec + 0.5
         )  # delay between repeatability measurements
+
+
+class PerformanceSetupUnitTest(unittest.TestCase):
+    """Verify Nest timing is bound to the initialized zone."""
+
+    def test_timing_function_uses_initialized_zone(self) -> None:
+        """Create the timing callback only after the zone exists."""
+        case = PerformanceIntegrationTest("test_network_timing")
+        zone = mock.Mock()
+        thermostat = mock.Mock()
+        with (
+            mock.patch.object(IntegrationTest, "setUp"),
+            mock.patch.object(case, "setUpIntTest"),
+            mock.patch.object(
+                case, "setup_thermostat_zone", return_value=(thermostat, zone)
+            ),
+        ):
+            case.setUp()
+        self.assertIs(case.Zone, zone)
+        self.assertIs(case.timing_func, zone.refresh_zone_info)
 
 
 if __name__ == "__main__":

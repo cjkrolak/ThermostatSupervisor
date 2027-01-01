@@ -5,7 +5,13 @@ Unit test module for utilities.py.
 # built-in imports
 import os
 import shutil
+import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from unittest.mock import patch
+
+# third-party imports
 
 # local imports
 from src import environment as env
@@ -19,6 +25,56 @@ class FileAndLoggingTests(utc.UnitTest):
     def setUp(self):
         super().setUp()
         util.log_msg.file_name = "unit_test.txt"  # type: ignore[attr-defined]
+
+    def _capture_streams(self, callback):
+        """Capture stdout and stderr while running a callback."""
+        stdout_buffer = StringIO()
+        stderr_buffer = StringIO()
+        with redirect_stdout(stdout_buffer), redirect_stderr(stderr_buffer):
+            callback()
+        return stdout_buffer.getvalue(), stderr_buffer.getvalue()
+
+    def test_retry_summaries_point_to_full_capture(self) -> None:
+        """Summaries identify the file containing each full retry message."""
+        messages = [
+            "execute_with_extended_retries: starting operation",
+            "execute_with_extended_retries: trial 1 of 5",
+            "execute_with_extended_retries: trial 1",
+            "execute_with_extended_retries: other progress",
+            "WARNING: exception on trial 1",
+            "Traceback (most recent call last):\nexception details",
+            "ERROR: exhausted 5 retries during operation",
+            "<html>error details</html>",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(util, "FILE_PATH", directory):
+                capture_path = os.path.abspath(
+                    util.get_full_file_path(util.STDOUT_CAPTURE_FILE)
+                )
+                for message in messages:
+                    with self.subTest(message=message):
+                        stdout, _ = self._capture_streams(
+                            lambda message=message: util.log_msg(
+                                message, util.DUAL_STREAM_LOG
+                            )
+                        )
+                        self.assertIn(capture_path, stdout)
+                        with open(capture_path, encoding="utf-8") as capture:
+                            self.assertIn(message, capture.read())
+
+    def test_failed_capture_prints_full_message(self) -> None:
+        """A failed capture prints details rather than a misleading file reference."""
+        message = "Traceback (most recent call last):\nexception details"
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(util, "FILE_PATH", directory):
+                with patch.object(
+                    util, "manage_stdout_capture_file", return_value=False
+                ):
+                    stdout, _ = self._capture_streams(
+                        lambda: util.log_msg(message, util.DUAL_STREAM_LOG)
+                    )
+        self.assertIn(message, stdout)
+        self.assertNotIn("full traceback in log file", stdout)
 
     def test_log_msg_create_folder(self):
         """
@@ -94,6 +150,166 @@ class FileAndLoggingTests(utc.UnitTest):
             log_msg = f"to log mode '{mode}': {mode_msg}"
             print(f"printing '{log_msg}' to console")
             util.log_msg(f"logging '{log_msg}'", mode, func_name=1)
+
+    def test_sanitize_log_message_redacts_sensitive_values(self):
+        """_sanitize_log_message masks common secret-bearing fields."""
+        bearer_token = "abc" + "123"
+        password_value = "secret" + "123"
+        refresh_token = "rtok" + "456"
+        twofa_code = "123" + "456"
+        access_token = "tok" + "789"
+        private_key_value = "private" + "-key-material"
+        pem_private_key = (
+            "-----BEGIN "
+            + "PRIVATE KEY-----\n"
+            + "pem-placeholder\n"
+            + "-----END "
+            + "PRIVATE KEY-----"
+        )
+        spaced_private_key_value = "spaced" + "-key-material"
+        msg = (
+            "Authorization"
+            + ": Bearer "
+            + bearer_token
+            + " "
+            + "password"
+            + "="
+            + password_value
+            + ' refresh_token: "'
+            + refresh_token
+            + '" 2FA code: '
+            + twofa_code
+            + ' "access_token": "'
+            + access_token
+            + '" private_key="'
+            + private_key_value
+            + '" "private key": "'
+            + pem_private_key
+            + '" private key="'
+            + spaced_private_key_value
+            + '"'
+        )
+
+        sanitized_msg = util._sanitize_log_message(msg)
+
+        self.assertNotIn(bearer_token, sanitized_msg)
+        self.assertNotIn(password_value, sanitized_msg)
+        self.assertNotIn(refresh_token, sanitized_msg)
+        self.assertNotIn(twofa_code, sanitized_msg)
+        self.assertNotIn(access_token, sanitized_msg)
+        self.assertNotIn(private_key_value, sanitized_msg)
+        self.assertNotIn(pem_private_key, sanitized_msg)
+        self.assertNotIn(spaced_private_key_value, sanitized_msg)
+        self.assertIn("Authorization: ******", sanitized_msg)
+        self.assertIn("******", sanitized_msg)
+        self.assertIn('refresh_token: "******"', sanitized_msg)
+        self.assertIn("2FA code: ******", sanitized_msg)
+        self.assertIn('"access_token": "******"', sanitized_msg)
+        self.assertIn('private_key="******"', sanitized_msg)
+        self.assertIn('"private key": "******"', sanitized_msg)
+        self.assertIn('private key="******"', sanitized_msg)
+
+    def test_log_msg_redacts_sensitive_values_in_stdout_and_file(self):
+        """log_msg writes redacted sensitive values to stdout and data logs."""
+        file_name = "unit_test_redacted.txt"
+        original_file_path = util.FILE_PATH
+        temp_dir = tempfile.mkdtemp()
+        util.FILE_PATH = temp_dir
+        full_path = util.get_full_file_path(file_name)
+        password_value = "secret" + "123"
+        refresh_token = "rtok" + "456"
+        private_key_value = "private" + "-key-material"
+        pem_private_key = (
+            "-----BEGIN "
+            + "PRIVATE KEY-----\n"
+            + "pem-placeholder\n"
+            + "-----END "
+            + "PRIVATE KEY-----"
+        )
+        msg = (
+            "password"
+            + "="
+            + password_value
+            + " "
+            + "refresh_token"
+            + "="
+            + refresh_token
+            + " private_key="
+            + private_key_value
+            + ' private key="'
+            + pem_private_key
+            + '"'
+        )
+
+        try:
+            stdout, stderr = self._capture_streams(
+                lambda: util.log_msg(msg, mode=util.BOTH_LOG, file_name=file_name)
+            )
+
+            self.assertIn("******", stdout)
+            self.assertIn("refresh_token=******", stdout)
+            self.assertIn("private_key=******", stdout)
+            self.assertIn('private key="******"', stdout)
+            self.assertNotIn(password_value, stdout)
+            self.assertNotIn(refresh_token, stdout)
+            self.assertNotIn(private_key_value, stdout)
+            self.assertNotIn(pem_private_key, stdout)
+            self.assertEqual("", stderr)
+
+            with open(full_path, encoding="utf-8") as file_handle:
+                file_contents = file_handle.read()
+
+            self.assertIn("******", file_contents)
+            self.assertIn("refresh_token=******", file_contents)
+            self.assertIn("private_key=******", file_contents)
+            self.assertIn('private key="******"', file_contents)
+            self.assertNotIn(password_value, file_contents)
+            self.assertNotIn(refresh_token, file_contents)
+            self.assertNotIn(private_key_value, file_contents)
+            self.assertNotIn(pem_private_key, file_contents)
+        finally:
+            util.FILE_PATH = original_file_path
+            shutil.rmtree(temp_dir)
+
+    def test_dual_stream_capture_file_redacts_sensitive_values(self):
+        """DUAL_STREAM_LOG stores redacted values in the capture file."""
+        original_file_path = util.FILE_PATH
+        temp_dir = tempfile.mkdtemp()
+        util.FILE_PATH = temp_dir
+        capture_file = util.get_full_file_path(util.STDOUT_CAPTURE_FILE)
+        bearer_token = "abc" + "123"
+        client_secret = "secret" + "789"
+        msg = (
+            "Authorization"
+            + ": Bearer "
+            + bearer_token
+            + " "
+            + "client_secret"
+            + "="
+            + client_secret
+        )
+
+        try:
+            stdout, stderr = self._capture_streams(
+                lambda: util.log_msg(msg, mode=util.DUAL_STREAM_LOG)
+            )
+
+            self.assertIn("Authorization: ******", stdout)
+            self.assertIn("client_secret=******", stdout)
+            self.assertNotIn(bearer_token, stdout)
+            self.assertNotIn(client_secret, stdout)
+            self.assertEqual("", stderr)
+
+            with open(capture_file, encoding="utf-8") as file_handle:
+                file_contents = file_handle.read()
+
+            self.assertIn("Authorization: ******", file_contents)
+            self.assertIn("client_secret=******", file_contents)
+            self.assertNotIn(bearer_token, file_contents)
+            self.assertNotIn(client_secret, file_contents)
+        finally:
+            util.FILE_PATH = original_file_path
+            shutil.rmtree(temp_dir)
 
     def test_get_file_size_bytes(self):
         """
@@ -255,9 +471,7 @@ class MetricsTests(utc.UnitTest):
             expected_val = f"{test_case}"
         else:
             expected_val = f"{formatted}°{disp_unit}"
-        actual_val = util.temp_value_with_units(
-            test_case, disp_unit, precision
-        )
+        actual_val = util.temp_value_with_units(test_case, disp_unit, precision)
         self.assertEqual(
             expected_val,
             actual_val,
@@ -532,11 +746,9 @@ class MiscTests(utc.UnitTest):
         """
         test_cases = [
             # [host_name, ip_address, expected_result]
-            [
-                "testwifi.here",
-                None,
-                not env.is_azure_environment(),
-            ],  # Google wifi router
+            # "testwifi.here" (Google wifi router) is excluded: some DNS
+            # resolvers (e.g. Azure DevOps) resolve unknown hosts to a
+            # parking IP, so the result is not site-agnostic.
             ["bogus_host", "192.168.86.145", False],  # bogus host
             ["bogus_host", None, False],  # bogus host without IP
             # ["dns.google", "8.8.8.8", True],  # should pass everywhere

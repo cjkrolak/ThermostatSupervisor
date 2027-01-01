@@ -6,6 +6,10 @@ This script shows how to use the ThermostatSite class to monitor
 multiple thermostats at a single site simultaneously.
 """
 
+# built-in imports
+
+# third-party imports
+
 # local imports
 from src import thermostat_site as ts
 from src import utilities as util
@@ -162,10 +166,7 @@ def example_disabled_thermostats():
         ],
     }
 
-    site = ts.ThermostatSite(
-        site_config_dict=config_with_exclusions,
-        verbose=True
-    )
+    site = ts.ThermostatSite(site_config_dict=config_with_exclusions, verbose=True)
 
     # Display zones (notice only enabled ones in supervision list)
     site.display_all_zones()
@@ -175,9 +176,9 @@ def main():
     """Run all examples."""
     util.log_msg.debug = True  # type: ignore[attr-defined]
 
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("ThermostatSite Usage Examples")
-    print("="*60)
+    print("=" * 60)
 
     # Run examples
     example_basic_usage()
@@ -185,9 +186,9 @@ def main():
     example_disabled_thermostats()
     example_supervise_site()
 
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("Examples completed successfully!")
-    print("="*60 + "\n")
+    print("=" * 60 + "\n")
 
 
 if __name__ == "__main__":

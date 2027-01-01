@@ -1,13 +1,13 @@
 ---
 name: GitHub Native Unit Tests
-# Conditional trigger based on repository variable
-# This workflow will only run if repository variable USE_GITHUB_UNIT_TESTS
-# is set to 'true'
+# Fork and Dependabot PRs always run secret-free tests.
 on:
   pull_request:
     branches: [develop]
     paths:
       - '**/*.py'
+      - requirements.txt
+      - requirements_dev.txt
       - .github/workflows/github-unit-tests.yml
       - .github/workflows/sonarqube.yml
   workflow_dispatch:  # Allow manual triggering
@@ -21,16 +21,32 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       should-run: ${{ steps.check.outputs.should-run }}
+      untrusted: ${{ steps.check.outputs.untrusted }}
     steps:
       - name: Check if GitHub unit tests should run
         id: check
+        env:
+          USE_GITHUB_TESTS: ${{ vars.USE_GITHUB_UNIT_TESTS }}
+          UNTRUSTED_PR: >-
+            ${{ github.event_name == 'pull_request' &&
+                (github.event.pull_request.head.repo.full_name != github.repository
+            ||
+                 github.actor == 'dependabot[bot]') }}
         run: |
-          # Check if repository variable USE_GITHUB_UNIT_TESTS is 'true'
-          # Use bash parameter expansion to default to 'false' if unset/empty
-          USE_GITHUB_TESTS="${{ vars.USE_GITHUB_UNIT_TESTS }}"
-          USE_GITHUB_TESTS="${USE_GITHUB_TESTS:-false}"
+          echo "untrusted=${UNTRUSTED_PR}" >> "$GITHUB_OUTPUT"
+          if [[ "${UNTRUSTED_PR}" == "true" ]]; then
+            echo "should-run=true" >> "$GITHUB_OUTPUT"
+            echo "Running secret-free tests for an external pull request"
+            exit 0
+          fi
+          # Default to GitHub tests when the owner has not configured the toggle.
+          USE_GITHUB_TESTS="${USE_GITHUB_TESTS:-true}"
+          if [[ "${USE_GITHUB_TESTS}" != "true" &&
+                "${USE_GITHUB_TESTS}" != "false" ]]; then
+            echo "::error::Set USE_GITHUB_UNIT_TESTS to true or false"
+            exit 1
+          fi
           echo "Repository variable USE_GITHUB_UNIT_TESTS: '${USE_GITHUB_TESTS}'"
-          echo "Raw value from vars context: '${{ vars.USE_GITHUB_UNIT_TESTS }}'"
           if [[ "${USE_GITHUB_TESTS}" == "true" ]]; then
             echo "should-run=true" >> $GITHUB_OUTPUT
             echo "✅ GitHub unit tests are ENABLED"
@@ -55,7 +71,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
@@ -74,16 +90,75 @@ jobs:
         timeout-minutes: 45
         env:
           # Integration test environment variables (same as Azure pipeline)
-          GMAIL_USERNAME: ${{ secrets.GMAIL_USERNAME }}
-          GMAIL_PASSWORD: ${{ secrets.GMAIL_PASSWORD }}
-          TCC_USERNAME: ${{ secrets.TCC_USERNAME }}
-          TCC_PASSWORD: ${{ secrets.TCC_PASSWORD }}
-          SHT31_REMOTE_IP_ADDRESS_1: ${{ secrets.SHT31_REMOTE_IP_ADDRESS_1 }}
-          KUMO_USERNAME: ${{ secrets.KUMO_USERNAME }}
-          KUMO_PASSWORD: ${{ secrets.KUMO_PASSWORD }}
-          BLINK_USERNAME: ${{ secrets.BLINK_USERNAME }}
-          BLINK_PASSWORD: ${{ secrets.BLINK_PASSWORD }}
-          BLINK_2FA: ${{ secrets.BLINK_2FA }}
+          GMAIL_USERNAME: >-
+            ${{ needs.check-toggle.outputs.untrusted == 'true' &&
+                'ci@example.invalid' || secrets.GMAIL_USERNAME }}
+          GMAIL_PASSWORD: >-
+            ${{ needs.check-toggle.outputs.untrusted == 'true' &&
+                'unused-ci-placeholder' || secrets.GMAIL_PASSWORD }}
+          TCC_USERNAME: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.TCC_USERNAME || '' }}
+          TCC_PASSWORD: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.TCC_PASSWORD || '' }}
+          SHT31_REMOTE_IP_ADDRESS_1: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.SHT31_REMOTE_IP_ADDRESS_1 || '' }}
+          KUMO_USERNAME: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.KUMO_USERNAME || '' }}
+          KUMO_PASSWORD: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.KUMO_PASSWORD || '' }}
+          BLINK_USERNAME: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.BLINK_USERNAME || '' }}
+          BLINK_PASSWORD: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.BLINK_PASSWORD || '' }}
+          BLINK_2FA: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.BLINK_2FA || '' }}
+          GCLOUD_CLIENT_ID: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.GCLOUD_CLIENT_ID || '' }}
+          GCLOUD_CLIENT_SECRET: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.GCLOUD_CLIENT_SECRET || '' }}
+          DAC_PROJECT_ID: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.DAC_PROJECT_ID || '' }}
+          NEST_ACCESS_TOKEN: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.NEST_ACCESS_TOKEN || '' }}
+          NEST_REFRESH_TOKEN: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.NEST_REFRESH_TOKEN || '' }}
+          NEST_TOKEN_EXPIRES_IN: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                secrets.NEST_TOKEN_EXPIRES_IN || '' }}
+          ENABLE_HONEYWELL_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_HONEYWELL_TESTS || 'false' }}
+          ENABLE_KUMOCLOUD_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_KUMOCLOUD_TESTS || 'false' }}
+          ENABLE_KUMOLOCAL_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_KUMOLOCAL_TESTS || 'false' }}
+          ENABLE_MMM_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_MMM_TESTS || 'false' }}
+          ENABLE_SHT31_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_SHT31_TESTS || 'false' }}
+          ENABLE_BLINK_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_BLINK_TESTS || 'false' }}
+          ENABLE_NEST_TESTS: >-
+            ${{ needs.check-toggle.outputs.untrusted != 'true' &&
+                vars.ENABLE_NEST_TESTS || 'false' }}
         run: |
           # Run unit tests with coverage (matches Azure pipeline approach)
           python -m tests.unit_test_coverage
@@ -97,7 +172,11 @@ jobs:
             htmlcov/
           retention-days: 30
       - name: Upload coverage to GitHub
-        if: steps.lint.outcome == 'success'
+        if: >-
+          steps.lint.outcome == 'success' &&
+          github.actor != 'dependabot[bot]' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
         env:
           THERMOSTATSUPERVISOR_PR: ${{ secrets.THERMOSTATSUPERVISOR_PR }}
         run: |
@@ -176,7 +255,11 @@ jobs:
             exit 1
           fi
       - name: Trigger SonarQube workflow
-        if: steps.lint.outcome == 'success'
+        if: >-
+          steps.lint.outcome == 'success' &&
+          github.actor != 'dependabot[bot]' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
         env:
           THERMOSTATSUPERVISOR_PR: ${{ secrets.THERMOSTATSUPERVISOR_PR }}
         run: |-

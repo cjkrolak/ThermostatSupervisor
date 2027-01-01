@@ -4,12 +4,19 @@ Unit tests for the version increment script.
 Tests version comparison, increment logic, and file operations.
 """
 
+# built-in imports
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
-from unittest.mock import mock_open, patch, MagicMock
-import sys
+from unittest.mock import MagicMock, mock_open, patch
+
+# third-party imports
+
+# local imports
+from src import utilities as util
+from tests import unit_test_common as utc
 
 # Add the scripts directory to the path to import our module
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".github", "scripts"))
@@ -36,7 +43,7 @@ except ImportError:
     version_increment = MockVersionIncrement()  # type: ignore[assignment]
 
 
-class TestVersionIncrement(unittest.TestCase):
+class TestVersionIncrement(utc.UnitTest):
     """Test version increment functionality."""
 
     def setUp(self):
@@ -49,6 +56,23 @@ class TestVersionIncrement(unittest.TestCase):
 name = "Thermostatsupervisor"
 __version__ = "1.0.12"
 '''
+
+    def test_main_accepts_local_version_file(self) -> None:
+        """A local CLI version file is still passed to the update operation."""
+        with (
+            patch.object(
+                sys, "argv", ["version_increment.py", "--init-file", "src/__init__.py"]
+            ),
+            patch.object(
+                version_increment, "get_version_from_file", return_value="1.0.0"
+            ),
+            patch.object(
+                version_increment, "get_main_branch_version", return_value="1.0.0"
+            ),
+            patch.object(version_increment, "update_version_in_file") as update,
+        ):
+            version_increment.main()
+        update.assert_called_once_with("src/__init__.py", "1.0.1")
 
     def test_get_version_from_file_success(self):
         """Test successful version extraction from file."""
@@ -154,7 +178,7 @@ name = "Thermostatsupervisor"
                     self.assertEqual(written_content, expected)
 
 
-class TestGetMainBranchVersion(unittest.TestCase):
+class TestGetMainBranchVersion(utc.UnitTest):
     """Test get_main_branch_version functionality with path fallback."""
 
     def setUp(self):
@@ -188,6 +212,7 @@ __version__ = "1.0.12"
     @patch("subprocess.run")
     def test_get_main_branch_version_fallback_to_legacy(self, mock_run):
         """Test fallback to legacy thermostatsupervisor/ path."""
+
         def mock_subprocess_run(cmd, **kwargs):
             """Mock subprocess.run with fallback behavior."""
             if len(cmd) >= 2 and cmd[:2] == ["git", "fetch"]:
@@ -202,10 +227,7 @@ __version__ = "1.0.12"
                         1, cmd, stderr="path does not exist"
                     )
                 # Second call with thermostatsupervisor/ path succeeds
-                elif (
-                    len(cmd) >= 3
-                    and "thermostatsupervisor/__init__.py" in cmd[2]
-                ):
+                elif len(cmd) >= 3 and "thermostatsupervisor/__init__.py" in cmd[2]:
                     result = MagicMock()
                     result.stdout = self.sample_version_content
                     return result
@@ -246,7 +268,7 @@ __version__ = "1.0.12"
         self.assertIn("origin/main", str(context.exception))
 
 
-class TestVersionIncrementIntegration(unittest.TestCase):
+class TestVersionIncrementIntegration(utc.UnitTest):
     """Integration tests for version increment functionality."""
 
     def test_real_file_operations(self):
@@ -291,4 +313,5 @@ __version__ = "1.0.12"
 
 
 if __name__ == "__main__":
-    unittest.main()
+    util.log_msg.debug = True  # type: ignore[attr-defined]
+    unittest.main(verbosity=2)

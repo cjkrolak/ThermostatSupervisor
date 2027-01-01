@@ -2,47 +2,70 @@
 Common functions used in multiple unit tests.
 """
 
+# built-in imports
 import argparse
-from datetime import datetime
-from io import TextIOWrapper
 import os
 import pprint
 import sys
 import threading
 import time
-from typing import Any
 import unittest
+from datetime import datetime
+from io import TextIOWrapper
+from pathlib import Path
+from typing import Any
 from unittest.mock import patch
-
-# third party imports
 from zoneinfo import ZoneInfo
+
+# third-party imports
 from str2bool import str2bool
 
 # local imports
 from src import emulator_config
+from src import environment as env
 from src import honeywell_config
 from src import supervise as sup
 from src import thermostat_api as api
 from src import thermostat_common as tc
-from src import environment as env
 from src import utilities as util
 
+
+def integration_tests_enabled(variable: str, default: str = "false") -> bool:
+    """Read an integration test flag, using its default when absent."""
+    value = env.get_env_variable(variable, default=default)["value"]
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+HONEYWELL_INTEGRATION_TESTS_DISABLED = "Honeywell integration tests are disabled"
+KUMOCLOUD_INTEGRATION_TESTS_DISABLED = "KumoCloud integration tests are disabled"
+KUMOLOCAL_INTEGRATION_TESTS_DISABLED = "Kumo Local integration tests are disabled"
+MMM_INTEGRATION_TESTS_DISABLED = "3M50 integration tests are disabled"
+SHT31_INTEGRATION_TESTS_DISABLED = "SHT31 integration tests are disabled"
+BLINK_INTEGRATION_TESTS_DISABLED = "Blink integration tests are disabled"
+NEST_INTEGRATION_TESTS_DISABLED = "Nest integration tests are disabled"
+
+
 # enable modes
-ENABLE_FUNCTIONAL_INTEGRATION_TESTS = True  # enable func int tests
-ENABLE_PERFORMANCE_INTEGRATION_TESTS = False  # enable performance int tests
-ENABLE_SUPERVISE_INTEGRATION_TESTS = True  # enable supervise int tests
-ENABLE_FLASK_INTEGRATION_TESTS = True  # enable flask int tests
-ENABLE_SITE1_TESTS = True  # site1 tests enabled
-ENABLE_SITE2_TESTS = True  # site2 tests enabled
-ENABLE_HONEYWELL_TESTS = ENABLE_SITE1_TESTS  # noqa: PLR0133
-ENABLE_KUMOLOCAL_TESTS = False  # noqa: PLR0133
-ENABLE_KUMOCLOUD_TESTS = ENABLE_SITE2_TESTS  # noqa: PLR0133
-ENABLE_MMM_TESTS = False  # noqa: PLR0133
+ENABLE_FUNCTIONAL_INTEGRATION_TESTS = integration_tests_enabled(
+    "ENABLE_FUNCTIONAL_INTEGRATION_TESTS", "true"
+)
+ENABLE_PERFORMANCE_INTEGRATION_TESTS = integration_tests_enabled(
+    "ENABLE_PERFORMANCE_INTEGRATION_TESTS"
+)
+ENABLE_SUPERVISE_INTEGRATION_TESTS = integration_tests_enabled(
+    "ENABLE_SUPERVISE_INTEGRATION_TESTS", "true"
+)
+ENABLE_FLASK_INTEGRATION_TESTS = integration_tests_enabled(
+    "ENABLE_FLASK_INTEGRATION_TESTS", "true"
+)
+ENABLE_HONEYWELL_TESTS = integration_tests_enabled("ENABLE_HONEYWELL_TESTS")
+ENABLE_KUMOLOCAL_TESTS = integration_tests_enabled("ENABLE_KUMOLOCAL_TESTS")
+ENABLE_KUMOCLOUD_TESTS = integration_tests_enabled("ENABLE_KUMOCLOUD_TESTS")
+ENABLE_MMM_TESTS = integration_tests_enabled("ENABLE_MMM_TESTS")
 ENABLE_SHT31_UNIT_TESTS = True  # unit tests use mocks, no hardware required
-ENABLE_SHT31_TESTS = False  # noqa: PLR0133  # integration tests require hardware
-ENABLE_BLINK_TESTS = False  # Blink cameras, TODO #638
-# nest thermostats
-ENABLE_NEST_TESTS = False  # Nest thermostats, TODO #638
+ENABLE_SHT31_TESTS = integration_tests_enabled("ENABLE_SHT31_TESTS")
+ENABLE_BLINK_TESTS = integration_tests_enabled("ENABLE_BLINK_TESTS")
+ENABLE_NEST_TESTS = integration_tests_enabled("ENABLE_NEST_TESTS")
 
 # generic argv list for unit testing
 unit_test_emulator = emulator_config.argv
@@ -76,7 +99,7 @@ class TestMetricsTracker:
         self.total_tests_passed = 0
         self.total_tests_failed = 0
         self.failed_tests = []
-        self.central_tz = ZoneInfo('US/Central')
+        self.central_tz = ZoneInfo("US/Central")
 
     def start_suite(self):
         """Mark the start of the test suite."""
@@ -102,10 +125,9 @@ class TestMetricsTracker:
             self.total_tests_passed += 1
         else:
             self.total_tests_failed += 1
-            self.failed_tests.append({
-                'name': test_name,
-                'error': error_message or 'Test failed'
-            })
+            self.failed_tests.append(
+                {"name": test_name, "error": error_message or "Test failed"}
+            )
 
         # Print metrics after each test completion
         self.print_test_metrics(test_name)
@@ -122,20 +144,26 @@ class TestMetricsTracker:
 
         # Get Central US timestamp
         central_time = datetime.now(self.central_tz)
-        timestamp_str = central_time.strftime('%Y-%m-%d %H:%M:%S %Z')
+        timestamp_str = central_time.strftime("%Y-%m-%d %H:%M:%S %Z")
 
         # Print cumulative metrics in one row
-        print(f"\n{timestamp_str} | Suite: {suite_elapsed_minutes:.1f}min | "
-              f"Completed: {self.total_tests_completed} | "
-              f"Passed: {self.total_tests_passed} | "
-              f"Failed: {self.total_tests_failed}")
+        print(
+            f"\n{timestamp_str} | Suite: {suite_elapsed_minutes:.1f}min | "
+            f"Completed: {self.total_tests_completed} | "
+            f"Passed: {self.total_tests_passed} | "
+            f"Failed: {self.total_tests_failed}"
+        )
 
         # Print previous test info if available
-        if (self.previous_test_name is not None and
-                self.previous_test_start_time is not None):
+        if (
+            self.previous_test_name is not None
+            and self.previous_test_start_time is not None
+        ):
             prev_test_elapsed = time.time() - self.previous_test_start_time
-            print(f"Previous test: {self.previous_test_name} | "
-                  f"Time: {prev_test_elapsed:.3f}s")
+            print(
+                f"Previous test: {self.previous_test_name} | "
+                f"Time: {prev_test_elapsed:.3f}s"
+            )
 
         # Print failing tests if any
         if self.failed_tests:
@@ -193,11 +221,15 @@ class UnitTest(unittest.TestCase, metaclass=PatchMeta):
         # (e.g., IntegrationTest.setUpIntTest()).
         # Empty list [] is treated as "not set" since class variable default
         # is [].
-        if not hasattr(self, 'unit_test_argv') or not self.unit_test_argv:
+        if not hasattr(self, "unit_test_argv") or not self.unit_test_argv:
             self.unit_test_argv = unit_test_argv
         self.thermostat_type = self.unit_test_argv[1]
         self.zone_number = self.unit_test_argv[2]
         util.unit_test_mode = True
+        example = Path(__file__).resolve().parent.parent / "site.ini.example"
+        for config_module in api.config_modules:
+            if config_module.ALIAS != "site":
+                api.site_config.load_module_settings(config_module.__dict__, example)
 
     def tearDown(self):
         """Default teardown method."""
@@ -208,13 +240,11 @@ class UnitTest(unittest.TestCase, metaclass=PatchMeta):
         self.print_test_result()
 
         # Complete test tracking only if not using runner metrics
-        use_runner = getattr(_thread_locals, 'use_runner_metrics', False)
+        use_runner = getattr(_thread_locals, "use_runner_metrics", False)
         if not use_runner:
-            _test_metrics_tracker.complete_test(
-                self.id(), test_passed, error_message
-            )
+            _test_metrics_tracker.complete_test(self.id(), test_passed, error_message)
 
-    def setup_thermostat_zone(self):
+    def setup_thermostat_zone(self) -> tuple[Any, Any]:
         """
         Create a Thermostat and Zone instance for unit testing if needed.
 
@@ -224,7 +254,9 @@ class UnitTest(unittest.TestCase, metaclass=PatchMeta):
         api.uip = api.UserInputs(self.unit_test_argv)
 
         # create new Thermostat and Zone instances
-        if self.Thermostat is None and self.Zone is None:
+        if not isinstance(self.Thermostat, self.mod.ThermostatClass) or not isinstance(
+            self.Zone, self.mod.ThermostatZone
+        ):
             util.log_msg.debug = True  # type: ignore[attr-defined]
             thermostat_type = api.uip.get_user_inputs(
                 api.uip.zone_name, api.input_flds.thermostat_type
@@ -263,7 +295,6 @@ class UnitTest(unittest.TestCase, metaclass=PatchMeta):
                 "GMAIL_PASSWORD": None,
             },
         }
-        self.unit_test_argv = unit_test_argv  # use defaults
         self.user_inputs_backup = getattr(api.uip, "user_inputs", None)
         # parse runtime arguments
         api.uip = api.UserInputs(self.unit_test_argv)
@@ -295,9 +326,7 @@ class UnitTest(unittest.TestCase, metaclass=PatchMeta):
             getattr(self, "_feedErrorsToResult")(  # type: ignore[attr-defined]
                 result, getattr(getattr(self, "_outcome"), "errors")
             )
-        elif hasattr(self, "_outcome") and hasattr(
-            getattr(self, "_outcome"), "result"
-        ):
+        elif hasattr(self, "_outcome") and hasattr(getattr(self, "_outcome"), "result"):
             # These two methods have no side effects
             # Python 3.11
             result = getattr(
@@ -611,7 +640,9 @@ class FunctionalIntegrationTest(IntegrationTest):
         # type: ignore[attr-defined]
         metadata = self.Thermostat.get_metadata(
             # type: ignore[attr-defined]
-            zone=self.Thermostat.zone_name, trait=trait, parameter=parameter
+            zone=self.Thermostat.zone_name,
+            trait=trait,
+            parameter=parameter,
         )
         self.assertIsInstance(
             metadata,
@@ -693,7 +724,7 @@ class PerformanceIntegrationTest(IntegrationTest):
         )
         # type: ignore[attr-defined]
         meas_data = self.Zone.measure_thermostat_repeatability(
-            measurements, func=self.timing_func
+            measurements, func=self.timing_func, measure_response_time=True
         )
         print("network timing stats (sec)")
         ppp = pprint.PrettyPrinter(indent=4)
@@ -703,7 +734,7 @@ class PerformanceIntegrationTest(IntegrationTest):
         self.assertLessEqual(
             meas_data["max"],
             self.timeout_limit,
-            f"max value observed ({meas_data['max']}) is greater than timout"
+            f"max value observed ({meas_data['max']}) is greater than timeout"
             f" setting ({self.timeout_limit})",
         )
 
@@ -712,7 +743,7 @@ class PerformanceIntegrationTest(IntegrationTest):
             meas_data["6sigma_upper"],
             self.timeout_limit,
             f"6 sigma timing margin ({meas_data['6sigma_upper']}) is greater "
-            f"than timout setting ({self.timeout_limit})",
+            f"than timeout setting ({self.timeout_limit})",
         )
 
     def test_temperature_repeatability(self):
@@ -774,7 +805,9 @@ class PerformanceIntegrationTest(IntegrationTest):
         # type: ignore[attr-defined]
         meas_data = self.Zone.measure_thermostat_repeatability(
             # type: ignore[attr-defined]
-            measurements, self.poll_interval_sec, self.Zone.get_display_humidity
+            measurements,
+            self.poll_interval_sec,
+            self.Zone.get_display_humidity,
         )
         print("humidity repeatability stats (%RH)")
         ppp = pprint.PrettyPrinter(indent=4)
@@ -1311,7 +1344,7 @@ class CumulativeTimeTrackingResult(unittest.TextTestResult):
     class.
     """
 
-    def __init__(self, stream, descriptions, verbosity):
+    def __init__(self, stream: Any, descriptions: bool, verbosity: int) -> None:
         """Initialize the cumulative time tracking result."""
         super().__init__(stream, descriptions, verbosity)
         self.suite_start_time = time.time()
@@ -1322,63 +1355,63 @@ class CumulativeTimeTrackingResult(unittest.TextTestResult):
         self.tests_passed = 0
         self.tests_failed = 0
         self.failed_tests = []
-        self.central_tz = ZoneInfo('US/Central')
+        self.active_test = None
+        self.central_tz = ZoneInfo("US/Central")
 
-    def startTest(self, test):
+    def startTest(self, test: Any) -> None:
         """Called when a test is about to run."""
         super().startTest(test)
+        self.active_test = test
         self.test_start_time = time.time()
 
-    def addSuccess(self, test):
+    def stopTest(self, test: Any) -> None:
+        """Report metrics once the whole test, including subtests, has finished."""
+        super().stopTest(test)
+        self.tests_completed += 1
+        self._record_test_completion(test)
+        self._print_cumulative_metrics(test)
+        self.active_test = None
+        self.test_start_time = None
+
+    def addSuccess(self, test: Any) -> None:
         """Called when a test passes."""
         super().addSuccess(test)
-        self.tests_completed += 1
         self.tests_passed += 1
-        self._record_test_completion(test)
-        self._print_cumulative_metrics(test)
 
-    def addError(self, test, err):
+    def addError(self, test: Any, err: Any) -> None:
         """Called when a test has an error."""
         super().addError(test, err)
-        self.tests_completed += 1
-        self.tests_failed += 1
-        # Extract error message from err tuple
-        error_msg = (
-            str(err[1])
-            if err and len(err) > 1 and err[1] is not None
-            else 'Error occurred'
-        )
-        self.failed_tests.append({
-            'name': str(test),
-            'error': f'ERROR: {error_msg}'
-        })
-        self._record_test_completion(test)
-        self._print_cumulative_metrics(test)
+        self._record_failure(test, err, "ERROR")
+        self._report_fixture_outcome(test)
 
-    def addFailure(self, test, err):
+    def addFailure(self, test: Any, err: Any) -> None:
         """Called when a test fails."""
         super().addFailure(test, err)
-        self.tests_completed += 1
-        self.tests_failed += 1
-        # Extract failure message from err tuple
-        error_msg = (
-            str(err[1])
-            if err and len(err) > 1 and err[1] is not None
-            else 'Test failed'
-        )
-        self.failed_tests.append({
-            'name': str(test),
-            'error': f'FAIL: {error_msg}'
-        })
-        self._record_test_completion(test)
-        self._print_cumulative_metrics(test)
+        self._record_failure(test, err, "FAIL")
+        self._report_fixture_outcome(test)
 
-    def addSkip(self, test, reason):
+    def addSubTest(self, test: Any, subtest: Any, err: Any) -> None:
+        """Record each failing subtest without counting it as a completed test."""
+        super().addSubTest(test, subtest, err)
+        if err is not None:
+            label = "FAIL" if issubclass(err[0], test.failureException) else "ERROR"
+            self._record_failure(subtest, err, label)
+
+    def _record_failure(self, test: Any, err: Any, label: str) -> None:
+        """Record one failure or error, including its test or subtest identity."""
+        self.tests_failed += 1
+        error_msg = str(err[1]) if err and err[1] is not None else "Test failed"
+        self.failed_tests.append({"name": str(test), "error": f"{label}: {error_msg}"})
+
+    def addSkip(self, test: Any, reason: str) -> None:
         """Called when a test is skipped."""
         super().addSkip(test, reason)
-        self.tests_completed += 1
-        self._record_test_completion(test)
-        self._print_cumulative_metrics(test)
+        self._report_fixture_outcome(test)
+
+    def _report_fixture_outcome(self, test: Any) -> None:
+        """Report class or module fixture outcomes that have no test lifecycle."""
+        if self.active_test is None:
+            self._print_cumulative_metrics(test)
 
     def _record_test_completion(self, test):
         """Record completion of a test for tracking."""
@@ -1394,7 +1427,7 @@ class CumulativeTimeTrackingResult(unittest.TextTestResult):
 
         # Get Central US timestamp
         central_time = datetime.now(self.central_tz)
-        timestamp_str = central_time.strftime('%Y-%m-%d %H:%M:%S %Z')
+        timestamp_str = central_time.strftime("%Y-%m-%d %H:%M:%S %Z")
 
         # Print cumulative metrics
         print(
@@ -1405,10 +1438,11 @@ class CumulativeTimeTrackingResult(unittest.TextTestResult):
         )
 
         # Print previous test info if available
-        if (self.previous_test_name is not None
-                and self.previous_test_time is not None):
-            print(f"Previous test: {self.previous_test_name} | "
-                  f"Time: {self.previous_test_time:.3f}s")
+        if self.previous_test_name is not None and self.previous_test_time is not None:
+            print(
+                f"Previous test: {self.previous_test_name} | "
+                f"Time: {self.previous_test_time:.3f}s"
+            )
 
         # Print failing tests if any
         if self.failed_tests:

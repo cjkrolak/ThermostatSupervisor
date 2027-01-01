@@ -7,16 +7,21 @@ and import them into the local system's certificate trust store.
 Supports both Windows and Linux systems.
 """
 
+# built-in imports
 import argparse
-import sys
 import json
+import sys
 from typing import List, Tuple
+
+# third-party imports
+
+# local imports
+from src import utilities as util
 
 # Import the SSL certificate functions
 from src.ssl_certificate import (
     download_and_import_ssl_certificates,
 )
-from src import utilities as util
 
 
 def parse_servers(servers_str: str) -> List[Tuple[str, int]]:

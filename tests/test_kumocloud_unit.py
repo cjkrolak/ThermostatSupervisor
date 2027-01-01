@@ -8,25 +8,25 @@ to ensure serial numbers are correctly matched to zones by name.
 # built-in imports
 import copy
 import unittest
+from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
 # third-party imports
 import requests
 
 # local imports
+from src import utilities as util
+
 try:
     from src import kumocloud
     from src import kumocloud_config
     from src import thermostat_common as tc
-    from src import utilities as util
 
     kumocloud_import_error = None
 except ImportError as ex:
-    from typing import Any
     kumocloud: Any = None
     kumocloud_config: Any = None
     tc: Any = None
-    util: Any = None
     kumocloud_import_error = ex
 
 from tests import unit_test_common as utc
@@ -105,9 +105,7 @@ class ZoneMetadataPopulationUnitTest(utc.UnitTest):
         )
 
         # Create a mock thermostat instance
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
@@ -115,9 +113,11 @@ class ZoneMetadataPopulationUnitTest(utc.UnitTest):
             # Mock the _get_sites and _get_zones methods
             mock_sites = [{"id": "test_site_123"}]
             setattr(thermostat, "_get_sites", MagicMock(return_value=mock_sites))
-            setattr(thermostat, "_get_zones", MagicMock(
-                return_value=self.mock_zones_api_response
-            ))
+            setattr(
+                thermostat,
+                "_get_zones",
+                MagicMock(return_value=self.mock_zones_api_response),
+            )
 
             # Call _populate_metadata with serial numbers
             getattr(thermostat, "_populate_metadata")(
@@ -158,17 +158,15 @@ class ZoneMetadataPopulationUnitTest(utc.UnitTest):
         )
 
         # Create a mock thermostat instance
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             # Mock _get_sites to raise an exception
-            setattr(thermostat, "_get_sites", MagicMock(
-                side_effect=Exception("API Error")
-            ))
+            setattr(
+                thermostat, "_get_sites", MagicMock(side_effect=Exception("API Error"))
+            )
 
             # Call _populate_metadata - should fallback to sequential
             getattr(thermostat, "_populate_metadata")(
@@ -217,9 +215,7 @@ class ZoneMetadataPopulationUnitTest(utc.UnitTest):
         ]
 
         # Create a mock thermostat instance
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
@@ -227,9 +223,11 @@ class ZoneMetadataPopulationUnitTest(utc.UnitTest):
             # Mock the _get_sites and _get_zones methods
             mock_sites = [{"id": "test_site_123"}]
             setattr(thermostat, "_get_sites", MagicMock(return_value=mock_sites))
-            setattr(thermostat, "_get_zones", MagicMock(
-                return_value=mock_zones_with_missing_names
-            ))
+            setattr(
+                thermostat,
+                "_get_zones",
+                MagicMock(return_value=mock_zones_with_missing_names),
+            )
 
             # Call _populate_metadata
             getattr(thermostat, "_populate_metadata")(
@@ -264,9 +262,7 @@ class ZoneMetadataPopulationUnitTest(utc.UnitTest):
         kumocloud_config.metadata[2]["serial_number"] = "SERIAL_MAIN_003"
 
         # Create a mock thermostat instance for zone 2 (Living Room)
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=2, verbose=False)
@@ -365,17 +361,22 @@ class AuthenticationUnitTest(utc.UnitTest):
         mock_response.raise_for_status = Mock()
         mock_session.post.return_value = mock_response
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+
+            # Verify session.post was called with expected headers and timeout
+            mock_session.post.assert_called_once()
+            call_kwargs = mock_session.post.call_args.kwargs
+            self.assertEqual(
+                call_kwargs["headers"].get("Accept-Encoding"), "gzip, deflate"
+            )
+            self.assertIsInstance(call_kwargs["timeout"], tuple)
+            self.assertEqual(len(call_kwargs["timeout"]), 2)
 
             # Verify authentication succeeded
             self.assertTrue(getattr(thermostat, "_authenticated"))  # type: ignore
             self.assertEqual(thermostat.auth_token, "test_access_token_123")
-            self.assertEqual(
-                thermostat.refresh_token, "test_refresh_token_456"
-            )
+            self.assertEqual(thermostat.refresh_token, "test_refresh_token_456")
 
     @patch("src.kumocloud.requests.Session")
     def test_authenticate_top_level_tokens(self, mock_session_class):
@@ -392,18 +393,12 @@ class AuthenticationUnitTest(utc.UnitTest):
         mock_response.raise_for_status = Mock()
         mock_session.post.return_value = mock_response
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             self.assertTrue(getattr(thermostat, "_authenticated"))  # type: ignore
-            self.assertEqual(
-                thermostat.auth_token, "top_level_access_token"
-            )
-            self.assertEqual(
-                thermostat.refresh_token, "top_level_refresh_token"
-            )
+            self.assertEqual(thermostat.auth_token, "top_level_access_token")
+            self.assertEqual(thermostat.refresh_token, "top_level_refresh_token")
 
     @patch("src.kumocloud.requests.Session")
     def test_authenticate_no_token(self, mock_session_class):
@@ -417,9 +412,7 @@ class AuthenticationUnitTest(utc.UnitTest):
         mock_response.raise_for_status = Mock()
         mock_session.post.return_value = mock_response
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             # Should not raise during init, but store error
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
@@ -440,9 +433,7 @@ class AuthenticationUnitTest(utc.UnitTest):
             "Connection failed"
         )
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             # Should not raise during init, but store error
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
@@ -454,9 +445,7 @@ class AuthenticationUnitTest(utc.UnitTest):
 
     @patch("src.kumocloud.requests.Session")
     @patch("src.kumocloud.time.time")
-    def test_refresh_auth_token_success(
-        self, mock_time, mock_session_class
-    ):
+    def test_refresh_auth_token_success(self, mock_time, mock_session_class):
         """Test successful token refresh."""
         mock_time.return_value = 1000.0
         mock_session = Mock()
@@ -482,9 +471,7 @@ class AuthenticationUnitTest(utc.UnitTest):
 
         mock_session.post.side_effect = [auth_response, refresh_response]
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             # Call refresh
@@ -511,9 +498,7 @@ class AuthenticationUnitTest(utc.UnitTest):
         auth_response.raise_for_status = Mock()
         mock_session.post.return_value = auth_response
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
             thermostat.refresh_token_expires_at = 1000.0
 
@@ -532,13 +517,9 @@ class AuthenticationUnitTest(utc.UnitTest):
         mock_session_class.return_value = mock_session
 
         # Mock failed authentication
-        mock_session.post.side_effect = requests.exceptions.ConnectionError(
-            "Failed"
-        )
+        mock_session.post.side_effect = requests.exceptions.ConnectionError("Failed")
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             # Should raise authentication error
@@ -547,9 +528,7 @@ class AuthenticationUnitTest(utc.UnitTest):
 
     @patch("src.kumocloud.requests.Session")
     @patch("src.kumocloud.time.time")
-    def test_ensure_authenticated_token_expired(
-        self, mock_time, mock_session_class
-    ):
+    def test_ensure_authenticated_token_expired(self, mock_time, mock_session_class):
         """Test _ensure_authenticated refreshes expired token."""
         current_time = 2000.0
         mock_time.return_value = current_time
@@ -575,9 +554,7 @@ class AuthenticationUnitTest(utc.UnitTest):
 
         mock_session.post.side_effect = [auth_response, refresh_response]
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
             # Set token to expired
             thermostat.token_expires_at = 1000.0
@@ -634,9 +611,7 @@ class ApiRequestsUnitTest(utc.UnitTest):
         mock_session.post.return_value = auth_response
         mock_session.request.return_value = api_response
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             auth_req = getattr(thermostat, "_make_authenticated_request")
@@ -646,9 +621,7 @@ class ApiRequestsUnitTest(utc.UnitTest):
             self.assertEqual(response.json(), {"data": "test"})
 
     @patch("src.kumocloud.requests.Session")
-    def test_make_authenticated_request_401_retry(
-        self, mock_session_class
-    ):
+    def test_make_authenticated_request_401_retry(self, mock_session_class):
         """Test authenticated request retries on 401."""
         mock_session = Mock()
         mock_session_class.return_value = mock_session
@@ -688,9 +661,7 @@ class ApiRequestsUnitTest(utc.UnitTest):
             second_response,
         ]
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             auth_req = getattr(thermostat, "_make_authenticated_request")
@@ -717,15 +688,11 @@ class ApiRequestsUnitTest(utc.UnitTest):
         # Mock sites response
         sites_response = Mock()
         sites_response.status_code = 200
-        sites_response.json.return_value = [
-            {"id": "site1", "name": "Home"}
-        ]
+        sites_response.json.return_value = [{"id": "site1", "name": "Home"}]
         sites_response.raise_for_status = Mock()
         mock_session.request.return_value = sites_response
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             sites = getattr(thermostat, "_get_sites")()  # type: ignore
@@ -755,9 +722,7 @@ class ApiRequestsUnitTest(utc.UnitTest):
         sites_response.raise_for_status = Mock()
         mock_session.request.return_value = sites_response
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             # First call - should make request
@@ -795,9 +760,7 @@ class ApiRequestsUnitTest(utc.UnitTest):
         zones_response.raise_for_status = Mock()
         mock_session.request.return_value = zones_response
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             zones = getattr(thermostat, "_get_zones")("site123")  # type: ignore
@@ -829,9 +792,7 @@ class ApiRequestsUnitTest(utc.UnitTest):
         device_response.raise_for_status = Mock()
         mock_session.request.return_value = device_response
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             device = getattr(thermostat, "_get_device")("SERIAL123")  # type: ignore
@@ -856,11 +817,18 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
         super().setUp()
         self.print_test_name()
         self.original_metadata = copy.deepcopy(kumocloud_config.metadata)
+        self.original_configured_zone_names = copy.deepcopy(
+            kumocloud_config.configured_zone_names
+        )
 
     def tearDown(self):
         """Cleanup after unit tests."""
         kumocloud_config.metadata.clear()
         kumocloud_config.metadata.update(self.original_metadata)
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update(
+            self.original_configured_zone_names
+        )
         super().tearDown()
 
     def test_build_zone_name_mapping(self):
@@ -871,9 +839,7 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
             {"name": "Living Room"},
         ]
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
@@ -894,9 +860,7 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
             {},
         ]
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
@@ -908,54 +872,6 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
             # Only Kitchen should be in mapping
             self.assertEqual(len(mapping), 1)
             self.assertEqual(mapping["Kitchen"], 1)
-
-    def test_find_zone_indices_by_patterns(self):
-        """Test finding zones by naming patterns."""
-        zone_mapping = {
-            "Living Room Suite": 0,
-            "Kitchen Area": 1,
-            "Basement Suite": 2,
-        }
-
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
-            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
-
-            finder = getattr(thermostat, "_find_zone_indices_by_patterns")
-            main, kitchen, basement = finder(zone_mapping)
-
-            self.assertEqual(main, 0)
-            self.assertEqual(kitchen, 1)
-            self.assertEqual(basement, 2)
-
-    def test_find_zone_indices_partial_match(self):
-        """Test finding zones with only partial matches."""
-        zone_mapping = {
-            "First Floor": 0,
-            "Office": 1,
-        }
-
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
-            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
-
-            main, kitchen, basement = (
-                # type: ignore[attr-defined]
-                getattr(thermostat, "_find_zone_indices_by_patterns")(  # type: ignore
-                    zone_mapping
-                )
-            )
-
-            # First Floor matches "main" pattern
-            self.assertEqual(main, 0)
-            self.assertIsNone(kitchen)
-            self.assertIsNone(basement)
 
     @patch("src.kumocloud.requests.Session")
     def test_update_zone_assignments_success(self, mock_session_class):
@@ -991,10 +907,198 @@ class ZoneAssignmentUnitTest(utc.UnitTest):
 
         _ = kumocloud.ThermostatClass(zone=0, verbose=False)
 
-        # Verify zone assignments were updated
-        self.assertEqual(kumocloud_config.LIVING_ROOM, 0)
-        self.assertEqual(kumocloud_config.KITCHEN, 1)
-        self.assertEqual(kumocloud_config.BASEMENT, 2)
+        # Configured names are retained at API-assigned zone indices.
+        self.assertEqual(kumocloud_config.supported_configs["zones"], [0, 1, 2])
+        self.assertEqual(kumocloud_config.metadata[0]["zone_name"], "Living Room")
+        self.assertEqual(kumocloud_config.metadata[1]["zone_name"], "Kitchen")
+        self.assertEqual(kumocloud_config.metadata[2]["zone_name"], "Basement")
+
+    def test_construction_preserves_exact_zone_name_with_case_collision(self):
+        """Resolve the configured exact name when API names differ only by case."""
+        original_configured_names = copy.deepcopy(
+            kumocloud_config.configured_zone_names
+        )
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(
+            {
+                0: {"zone_name": "Office", "serial_number": None},
+                1: {"zone_name": "OFFICE", "serial_number": None},
+            }
+        )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Office", 1: "OFFICE"})
+
+        try:
+            with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+                kumocloud.ThermostatClass,
+                "_get_sites_and_zones",
+                return_value=(
+                    [{"id": "site1"}],
+                    [{"name": "Office"}, {"name": "OFFICE"}],
+                ),
+            ):
+                thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+
+            self.assertEqual(thermostat.zone_name, "Office")
+            self.assertEqual(thermostat.zone_number, 0)
+        finally:
+            kumocloud_config.configured_zone_names.clear()
+            kumocloud_config.configured_zone_names.update(original_configured_names)
+
+    def test_single_configured_zone_matches_full_api_name_set(self) -> None:
+        """Prefer exact names and reject ambiguous normalized names at construction."""
+        cases = [
+            ("Office", ["Office", "OFFICE"], 0),
+            ("Office", ["OFFICE", "Office"], 1),
+            ("office", ["Kitchen", "OFFICE"], 1),
+            ("office", ["Office", "OFFICE"], None),
+        ]
+        for configured_name, api_names, expected_index in cases:
+            with self.subTest(configured_name=configured_name, api_names=api_names):
+                original = {"zone_name": configured_name, "serial_number": "serial"}
+                kumocloud_config.metadata.clear()
+                kumocloud_config.metadata[0] = original.copy()
+                kumocloud_config.configured_zone_names.clear()
+                kumocloud_config.configured_zone_names[0] = configured_name
+                zones = [{"name": name} for name in api_names]
+                with patch.object(
+                    kumocloud.ThermostatClass, "_authenticate"
+                ), patch.object(
+                    kumocloud.ThermostatClass,
+                    "_get_sites_and_zones",
+                    return_value=([{"id": "site"}], zones),
+                ):
+                    if expected_index is None:
+                        with self.assertRaisesRegex(ValueError, "ambiguous"):
+                            kumocloud.ThermostatClass(zone=0, verbose=False)
+                        self.assertEqual(kumocloud_config.metadata, {0: original})
+                    else:
+                        thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+                        self.assertEqual(thermostat.zone_number, expected_index)
+                        self.assertEqual(
+                            thermostat.zone_name, api_names[expected_index]
+                        )
+                        self.assertEqual(
+                            kumocloud_config.metadata,
+                            {
+                                expected_index: {
+                                    **original,
+                                    "zone_name": api_names[expected_index],
+                                }
+                            },
+                        )
+
+    def test_construction_rejects_duplicate_api_zone_names(self) -> None:
+        """Do not silently discard repeated API names and choose the last index."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata[0] = {"zone_name": "Office"}
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names[0] = "Office"
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], [{"name": "Office"}, {"name": "Office"}]),
+        ):
+            with self.assertRaisesRegex(ValueError, "Duplicate"):
+                kumocloud.ThermostatClass(zone=0, verbose=False)
+        self.assertEqual(kumocloud_config.metadata, {0: {"zone_name": "Office"}})
+
+    def test_construction_rejects_configured_zone_collision(self) -> None:
+        """Do not overwrite metadata when two configured names share an API match."""
+        original = {0: {"zone_name": "Office"}, 1: {"zone_name": "office"}}
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(copy.deepcopy(original))
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Office", 1: "office"})
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_get_sites_and_zones",
+            return_value=([{"id": "site"}], [{"name": "Office"}]),
+        ):
+            with self.assertRaisesRegex(ValueError, "Multiple configured zones"):
+                kumocloud.ThermostatClass(zone=0, verbose=False)
+        self.assertEqual(kumocloud_config.metadata, original)
+
+    def test_api_zone_mapping_preserves_configured_metadata_identity(self) -> None:
+        """Reorder API indices without inferring names or dropping metadata."""
+        kumocloud_config.metadata[0]["serial_number"] = "living-room-serial"
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass, "_update_zone_assignments"
+        ):
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+            thermostat._apply_configured_zone_mapping(
+                {"Basement": 0, "Living Room": 1, "Kitchen": 2}
+            )
+
+        self.assertEqual(kumocloud_config.metadata[0]["zone_name"], "Basement")
+        self.assertEqual(
+            kumocloud_config.metadata[1]["serial_number"], "living-room-serial"
+        )
+        self.assertEqual(kumocloud_config.supported_configs["zones"], [0, 1, 2])
+        before = copy.deepcopy(kumocloud_config.metadata)
+        with self.assertRaisesRegex(ValueError, "was not found in the API zone list"):
+            thermostat._apply_configured_zone_mapping({"Office": 0})
+        self.assertEqual(kumocloud_config.metadata, before)
+
+    def test_new_instances_keep_configured_zone_identity_after_reordering(self):
+        """Resolve every configured ID by its original zone name."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(
+            {
+                0: {"zone_name": "Living Room", "serial_number": None},
+                1: {"zone_name": "Kitchen", "serial_number": None},
+            }
+        )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Living Room", 1: "Kitchen"})
+
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass,
+            "_update_zone_assignments",
+            lambda thermostat: thermostat._apply_configured_zone_mapping(
+                {"Kitchen": 0, "Living Room": 1}
+            ),
+        ):
+            first = kumocloud.ThermostatClass(zone=0, verbose=False)
+            second = kumocloud.ThermostatClass(zone=0, verbose=False)
+
+        self.assertEqual(first.zone_name, "Living Room")
+        self.assertEqual(second.zone_name, "Living Room")
+        self.assertEqual(second.zone_number, 1)
+
+    def test_api_unconfigured_zone_does_not_replace_configured_zone_ids(self):
+        """Enumerate configured zones when an unknown API zone comes first."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(
+            {
+                0: {"zone_name": "Living Room", "serial_number": None},
+                1: {"zone_name": "Kitchen", "serial_number": None},
+            }
+        )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Living Room", 1: "Kitchen"})
+
+        with patch.dict(kumocloud_config.supported_configs, {"zones": [0, 1]}):
+            with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+                kumocloud.ThermostatClass,
+                "_update_zone_assignments",
+                lambda thermostat: thermostat._apply_configured_zone_mapping(
+                    {"Basement": 0, "Living Room": 1, "Kitchen": 2}
+                ),
+            ):
+                kumocloud.ThermostatClass(zone=0, verbose=False)
+                available_zones = kumocloud_config.get_available_zones()
+                thermostats = [
+                    kumocloud.ThermostatClass(zone=zone, verbose=False)
+                    for zone in available_zones
+                ]
+
+        self.assertEqual(available_zones, [0, 1])
+        self.assertEqual(
+            [thermostat.zone_name for thermostat in thermostats],
+            ["Living Room", "Kitchen"],
+        )
+        self.assertEqual([thermostat.zone_number for thermostat in thermostats], [1, 2])
 
     @patch("src.kumocloud.requests.Session")
     def test_update_zone_assignments_api_error(self, mock_session_class):
@@ -1038,11 +1142,18 @@ class GetMetadataUnitTest(utc.UnitTest):
         super().setUp()
         self.print_test_name()
         self.original_metadata = copy.deepcopy(kumocloud_config.metadata)
+        self.original_configured_zone_names = copy.deepcopy(
+            kumocloud_config.configured_zone_names
+        )
 
     def tearDown(self):
         """Cleanup after unit tests."""
         kumocloud_config.metadata.clear()
         kumocloud_config.metadata.update(self.original_metadata)
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update(
+            self.original_configured_zone_names
+        )
         super().tearDown()
 
     @patch("src.kumocloud.requests.Session")
@@ -1078,9 +1189,7 @@ class GetMetadataUnitTest(utc.UnitTest):
             zones_response,
         ]
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             serials = thermostat.get_indoor_units()
@@ -1108,9 +1217,7 @@ class GetMetadataUnitTest(utc.UnitTest):
             "Auth Error"
         )
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             with self.assertRaises(tc.AuthenticationError):
@@ -1119,14 +1226,16 @@ class GetMetadataUnitTest(utc.UnitTest):
     def test_get_zone_index_from_name(self):
         """Test getting zone index from zone name."""
         kumocloud_config.metadata.clear()
-        kumocloud_config.metadata.update({
-            0: {"zone_name": "Kitchen"},
-            1: {"zone_name": "Basement"},
-        })
+        kumocloud_config.metadata.update(
+            {
+                0: {"zone_name": "Kitchen"},
+                1: {"zone_name": "Basement"},
+            }
+        )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Kitchen", 1: "Basement"})
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
@@ -1139,13 +1248,15 @@ class GetMetadataUnitTest(utc.UnitTest):
     def test_get_zone_index_from_name_not_found(self):
         """Test getting zone index with invalid zone name."""
         kumocloud_config.metadata.clear()
-        kumocloud_config.metadata.update({
-            0: {"zone_name": "Kitchen"},
-        })
+        kumocloud_config.metadata.update(
+            {
+                0: {"zone_name": "Kitchen"},
+            }
+        )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Kitchen"})
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
@@ -1156,6 +1267,67 @@ class GetMetadataUnitTest(utc.UnitTest):
 
             self.assertIn("not found", str(context.exception))
 
+    def test_get_zone_index_from_name_normalizes_both_names(self) -> None:
+        """Ignore surrounding whitespace and case, including Unicode casefolding."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update({2: {"zone_name": "  STRASSE  "}})
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: " straße "})
+
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass, "_update_zone_assignments"
+        ):
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+
+        self.assertEqual(thermostat.get_zone_index_from_name(), 2)
+
+    def test_get_zone_index_prefers_exact_name(self) -> None:
+        """Exact matches win even when other names normalize identically."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(
+            {0: {"zone_name": "Office"}, 1: {"zone_name": "OFFICE"}}
+        )
+        thermostat = kumocloud.ThermostatClass.__new__(kumocloud.ThermostatClass)
+        thermostat.verbose = False
+        for name, expected in (("Office", 0), ("OFFICE", 1)):
+            with self.subTest(name=name):
+                thermostat.zone_name = name
+                self.assertEqual(thermostat.get_zone_index_from_name(), expected)
+
+    def test_get_zone_index_rejects_ambiguous_normalized_name(self) -> None:
+        """Do not choose arbitrarily when normalized names collide."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(
+            {0: {"zone_name": "Office"}, 1: {"zone_name": " OFFICE "}}
+        )
+        thermostat = kumocloud.ThermostatClass.__new__(kumocloud.ThermostatClass)
+        thermostat.verbose = False
+        thermostat.zone_name = "office"
+
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            thermostat.get_zone_index_from_name()
+
+    def test_get_zone_index_skips_invalid_labels(self) -> None:
+        """Ignore missing and non-string labels for exact and normalized lookup."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(
+            {
+                0: {"zone_name": None},
+                1: {"zone_name": 123},
+                2: {},
+                3: {"zone_name": "Office"},
+            }
+        )
+        thermostat = kumocloud.ThermostatClass.__new__(kumocloud.ThermostatClass)
+        thermostat.verbose = False
+        for name in ("Office", " office "):
+            with self.subTest(name=name):
+                thermostat.zone_name = name
+                self.assertEqual(thermostat.get_zone_index_from_name(), 3)
+        thermostat.zone_name = "Missing"
+        with self.assertRaisesRegex(ValueError, "not found"):
+            thermostat.get_zone_index_from_name()
+
     def test_process_raw_data_with_parameter(self):
         """Test _process_raw_data extracts specific parameter."""
         raw_json = {
@@ -1163,9 +1335,7 @@ class GetMetadataUnitTest(utc.UnitTest):
             "reportedCondition": {"room_temp": 22.0},
         }
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
@@ -1180,9 +1350,7 @@ class GetMetadataUnitTest(utc.UnitTest):
         """Test _process_raw_data with missing parameter."""
         raw_json = {"label": "Kitchen"}
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
@@ -1198,9 +1366,7 @@ class GetMetadataUnitTest(utc.UnitTest):
         """Test _process_raw_data with authentication failure."""
         raw_json = {"authentication_status": "failed", "zones": []}
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
@@ -1261,9 +1427,7 @@ class ThermostatZoneUnitTest(utc.UnitTest):
 
     def test_get_parameter_nested(self):
         """Test get_parameter with nested keys."""
-        zone_info = {
-            "reportedCondition": {"room_temp": 22.0, "humidity": 50}
-        }
+        zone_info = {"reportedCondition": {"room_temp": 22.0, "humidity": 50}}
 
         mock_thermostat = self._create_mock_thermostat(zone_info)
         zone = kumocloud.ThermostatZone(mock_thermostat, verbose=False)
@@ -1274,17 +1438,13 @@ class ThermostatZoneUnitTest(utc.UnitTest):
     def test_get_parameter_deeply_nested(self):
         """Test get_parameter with deeply nested keys."""
         zone_info = {
-            "status_display": {
-                "reportedCondition": {"defrost": 1, "standby": 0}
-            }
+            "status_display": {"reportedCondition": {"defrost": 1, "standby": 0}}
         }
 
         mock_thermostat = self._create_mock_thermostat(zone_info)
         zone = kumocloud.ThermostatZone(mock_thermostat, verbose=False)
 
-        result = zone.get_parameter(
-            "defrost", "reportedCondition", "status_display"
-        )
+        result = zone.get_parameter("defrost", "reportedCondition", "status_display")
         self.assertEqual(result, 1)
 
     def test_get_parameter_with_default(self):
@@ -1294,9 +1454,7 @@ class ThermostatZoneUnitTest(utc.UnitTest):
         mock_thermostat = self._create_mock_thermostat(zone_info)
         zone = kumocloud.ThermostatZone(mock_thermostat, verbose=False)
 
-        result = zone.get_parameter(
-            "nonexistent", default_val="default_value"
-        )
+        result = zone.get_parameter("nonexistent", default_val="default_value")
         self.assertEqual(result, "default_value")
 
     def test_get_parameter_auth_failed(self):
@@ -1352,9 +1510,7 @@ class ThermostatZoneUnitTest(utc.UnitTest):
 
     def test_is_heat_mode(self):
         """Test is_heat_mode detection."""
-        zone_info = {
-            "reportedCondition": {"operation_mode": 1, "power": 1}
-        }
+        zone_info = {"reportedCondition": {"operation_mode": 1, "power": 1}}
 
         mock_thermostat = self._create_mock_thermostat(zone_info)
         setattr(mock_thermostat, "_cache_expires_at", 0)
@@ -1365,9 +1521,7 @@ class ThermostatZoneUnitTest(utc.UnitTest):
 
     def test_is_cool_mode(self):
         """Test is_cool_mode detection."""
-        zone_info = {
-            "reportedCondition": {"operation_mode": 3, "power": 1}
-        }
+        zone_info = {"reportedCondition": {"operation_mode": 3, "power": 1}}
 
         mock_thermostat = self._create_mock_thermostat(zone_info)
         setattr(mock_thermostat, "_cache_expires_at", 0)
@@ -1378,9 +1532,7 @@ class ThermostatZoneUnitTest(utc.UnitTest):
 
     def test_is_fan_mode(self):
         """Test is_fan_mode detection."""
-        zone_info = {
-            "reportedCondition": {"operation_mode": 7, "power": 1}
-        }
+        zone_info = {"reportedCondition": {"operation_mode": 7, "power": 1}}
 
         mock_thermostat = self._create_mock_thermostat(zone_info)
         setattr(mock_thermostat, "_cache_expires_at", 0)
@@ -1391,9 +1543,7 @@ class ThermostatZoneUnitTest(utc.UnitTest):
 
     def test_is_off_mode(self):
         """Test is_off_mode detection."""
-        zone_info = {
-            "reportedCondition": {"operation_mode": 16, "power": 0}
-        }
+        zone_info = {"reportedCondition": {"operation_mode": 16, "power": 0}}
 
         mock_thermostat = self._create_mock_thermostat(zone_info)
         setattr(mock_thermostat, "_cache_expires_at", 0)
@@ -1540,9 +1690,7 @@ class ThermostatZoneUnitTest(utc.UnitTest):
 
     def test_get_system_switch_position_on(self):
         """Test get_system_switch_position when power on."""
-        zone_info = {
-            "reportedCondition": {"power": 1, "operation_mode": 3}
-        }
+        zone_info = {"reportedCondition": {"power": 1, "operation_mode": 3}}
 
         mock_thermostat = self._create_mock_thermostat(zone_info)
         setattr(mock_thermostat, "_cache_expires_at", 0)
@@ -1659,11 +1807,7 @@ class ThermostatZoneUnitTest(utc.UnitTest):
 
     def test_is_defrosting(self):
         """Test is_defrosting returns correct value."""
-        zone_info = {
-            "reportedCondition": {
-                "status_display": {"defrost": 1}
-            }
-        }
+        zone_info = {"reportedCondition": {"status_display": {"defrost": 1}}}
 
         mock_thermostat = self._create_mock_thermostat(zone_info)
         setattr(mock_thermostat, "_cache_expires_at", 0)
@@ -1674,11 +1818,7 @@ class ThermostatZoneUnitTest(utc.UnitTest):
 
     def test_is_standby(self):
         """Test is_standby returns correct value."""
-        zone_info = {
-            "reportedCondition": {
-                "status_display": {"standby": 1}
-            }
-        }
+        zone_info = {"reportedCondition": {"status_display": {"standby": 1}}}
 
         mock_thermostat = self._create_mock_thermostat(zone_info)
         setattr(mock_thermostat, "_cache_expires_at", 0)
@@ -1864,7 +2004,7 @@ class RawJsonAndConversionUnitTest(utc.UnitTest):
         zones_response.status_code = 200
         zones_response.json.return_value = [
             {
-                "name": "Kitchen",
+                "name": "Living Room",
                 "adapter": {"deviceSerial": "SERIAL1"},
             }
         ]
@@ -1925,34 +2065,26 @@ class RawJsonAndConversionUnitTest(utc.UnitTest):
 
         zone = {"name": "Kitchen"}
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
-            legacy = getattr(
-                thermostat, "_convert_device_to_legacy_format"
-            )(device, zone)
+            legacy = getattr(thermostat, "_convert_device_to_legacy_format")(
+                device, zone
+            )
 
             # Verify legacy format fields
             self.assertEqual(legacy["label"], "Kitchen")
             self.assertEqual(legacy["address"], "AA:BB:CC:DD:EE:FF")
-            self.assertEqual(
-                legacy["reportedCondition"]["room_temp"], 22.0
-            )
+            self.assertEqual(legacy["reportedCondition"]["room_temp"], 22.0)
             self.assertEqual(legacy["reportedCondition"]["sp_heat"], 20.0)
             self.assertEqual(legacy["reportedCondition"]["sp_cool"], 24.0)
-            self.assertEqual(
-                legacy["reportedCondition"]["operation_mode"], 3
-            )
+            self.assertEqual(legacy["reportedCondition"]["operation_mode"], 3)
             self.assertEqual(legacy["reportedCondition"]["power"], 1)
             self.assertEqual(legacy["reportedCondition"]["fan_speed"], 3)
             self.assertEqual(legacy["reportedCondition"]["humidity"], 50)
-            self.assertEqual(
-                legacy["reportedInitialSettings"]["energy_save"], 0
-            )
+            self.assertEqual(legacy["reportedInitialSettings"]["energy_save"], 0)
 
     def test_convert_device_to_legacy_format_fan_speed_zero(self):
         """Test conversion with fan_speed of zero."""
@@ -1962,16 +2094,14 @@ class RawJsonAndConversionUnitTest(utc.UnitTest):
         }
         zone = {"name": "Test"}
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
-            legacy = getattr(
-                thermostat, "_convert_device_to_legacy_format"
-            )(device, zone)
+            legacy = getattr(thermostat, "_convert_device_to_legacy_format")(
+                device, zone
+            )
 
             # Fan speed 0 should be "off"
             self.assertEqual(
@@ -1986,16 +2116,14 @@ class RawJsonAndConversionUnitTest(utc.UnitTest):
         }
         zone = {"name": "Test"}
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
-            legacy = getattr(
-                thermostat, "_convert_device_to_legacy_format"
-            )(device, zone)
+            legacy = getattr(thermostat, "_convert_device_to_legacy_format")(
+                device, zone
+            )
 
             # Fan speed > 0 should be "on"
             self.assertEqual(
@@ -2017,18 +2145,23 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         super().setUp()
         self.print_test_name()
         self.original_metadata = copy.deepcopy(kumocloud_config.metadata)
+        self.original_configured_zone_names = copy.deepcopy(
+            kumocloud_config.configured_zone_names
+        )
 
     def tearDown(self):
         """Cleanup after unit tests."""
         kumocloud_config.metadata.clear()
         kumocloud_config.metadata.update(self.original_metadata)
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update(
+            self.original_configured_zone_names
+        )
         super().tearDown()
 
     def test_get_target_zone_id(self):
         """Test get_target_zone_id returns zone value."""
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
@@ -2038,9 +2171,7 @@ class ErrorHandlingUnitTest(utc.UnitTest):
 
     def test_validate_serial_numbers_empty_authenticated(self):
         """Test _validate_serial_numbers with empty list but authenticated."""
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
@@ -2058,9 +2189,11 @@ class ErrorHandlingUnitTest(utc.UnitTest):
 
         # Setup metadata
         kumocloud_config.metadata.clear()
-        kumocloud_config.metadata.update({
-            0: {"zone_name": "Kitchen", "serial_number": "SERIAL1"}
-        })
+        kumocloud_config.metadata.update(
+            {0: {"zone_name": "Kitchen", "serial_number": "SERIAL1"}}
+        )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Kitchen"})
 
         # Mock authentication
         auth_response = Mock()
@@ -2070,20 +2203,14 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         auth_response.raise_for_status = Mock()
         mock_session.post.return_value = auth_response
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             # Mock get_raw_json
             mock_raw = [
                 {},
                 "",
-                {
-                    "children": [
-                        {"zoneTable": {"SERIAL1": {"label": "Kitchen"}}}
-                    ]
-                },
+                {"children": [{"zoneTable": {"SERIAL1": {"label": "Kitchen"}}}]},
                 "",
             ]
             thermostat.get_raw_json = Mock(return_value=mock_raw)
@@ -2096,9 +2223,7 @@ class ErrorHandlingUnitTest(utc.UnitTest):
 
     def test_print_all_thermostat_metadata(self):
         """Test print_all_thermostat_metadata doesn't raise."""
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ), patch.object(
             kumocloud.ThermostatClass, "get_all_metadata"
@@ -2128,26 +2253,24 @@ class ErrorHandlingUnitTest(utc.UnitTest):
 
         # Setup metadata
         kumocloud_config.metadata.clear()
-        kumocloud_config.metadata.update({
-            0: {"zone_name": "Zone 0", "serial_number": None},
-            1: {"zone_name": "Zone 1", "serial_number": None},
-        })
+        kumocloud_config.metadata.update(
+            {
+                0: {"zone_name": "Zone 0", "serial_number": None},
+                1: {"zone_name": "Zone 1", "serial_number": None},
+            }
+        )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Zone 0", 1: "Zone 1"})
 
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
+        with patch.object(kumocloud.ThermostatClass, "_update_zone_assignments"):
             thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
 
             serials = ["SERIAL1", "SERIAL2"]
             getattr(thermostat, "_assign_serials_sequentially")(serials)  # type: ignore
 
             # Verify sequential assignment
-            self.assertEqual(
-                kumocloud_config.metadata[0]["serial_number"], "SERIAL1"
-            )
-            self.assertEqual(
-                kumocloud_config.metadata[1]["serial_number"], "SERIAL2"
-            )
+            self.assertEqual(kumocloud_config.metadata[0]["serial_number"], "SERIAL1")
+            self.assertEqual(kumocloud_config.metadata[1]["serial_number"], "SERIAL2")
 
     def test_thermostat_zone_get_mock_value_for_failed_auth_temp(self):
         """Test _get_mock_value_for_failed_auth with temp key."""
@@ -2246,37 +2369,7 @@ class ErrorHandlingUnitTest(utc.UnitTest):
             zone.get_parameter("nonexistent_key")
 
     @patch("src.kumocloud.requests.Session")
-    def test_update_config_with_indices_duplicates(
-        self, mock_session_class
-    ):
-        """Test _update_config_with_indices handles duplicate indices."""
-        mock_session = Mock()
-        mock_session_class.return_value = mock_session
-
-        # Mock authentication
-        auth_response = Mock()
-        auth_response.json.return_value = {
-            "token": {"access": "token", "refresh": "refresh"}
-        }
-        auth_response.raise_for_status = Mock()
-        mock_session.post.return_value = auth_response
-
-        with patch.object(
-            kumocloud.ThermostatClass, "_update_zone_assignments"
-        ):
-            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
-
-            # Pass same index multiple times
-            getattr(thermostat, "_update_config_with_indices")(0, 0, 0)  # type: ignore
-
-            # Should only add once
-            zones = kumocloud_config.supported_configs.get("zones", [])
-            self.assertEqual(zones.count(0), 1)
-
-    @patch("src.kumocloud.requests.Session")
-    def test_populate_metadata_requests_exception(
-        self, mock_session_class
-    ):
+    def test_populate_metadata_requests_exception(self, mock_session_class):
         """Test _populate_metadata handles RequestException."""
         mock_session = Mock()
         mock_session_class.return_value = mock_session
@@ -2291,13 +2384,15 @@ class ErrorHandlingUnitTest(utc.UnitTest):
 
         # Setup metadata
         kumocloud_config.metadata.clear()
-        kumocloud_config.metadata.update({
-            0: {"zone_name": "Zone 0", "serial_number": None}
-        })
+        kumocloud_config.metadata.update(
+            {0: {"zone_name": "Living Room", "serial_number": None}}
+        )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Living Room"})
 
         # Mock request to raise exception
-        mock_session.request.side_effect = (
-            requests.exceptions.RequestException("Network error")
+        mock_session.request.side_effect = requests.exceptions.RequestException(
+            "Network error"
         )
 
         thermostat = kumocloud.ThermostatClass(zone=0, verbose=True)
@@ -2309,15 +2404,10 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         logged_messages = [
             call.args[0] for call in mock_log_msg.call_args_list if call.args
         ]
-        self.assertIn(
-            kumocloud.SEQUENTIAL_ASSIGNMENT_FALLBACK_MSG,
-            logged_messages
-        )
+        self.assertIn(kumocloud.SEQUENTIAL_ASSIGNMENT_FALLBACK_MSG, logged_messages)
 
         # Should have assigned sequentially
-        self.assertEqual(
-            kumocloud_config.metadata[0]["serial_number"], "SERIAL1"
-        )
+        self.assertEqual(kumocloud_config.metadata[0]["serial_number"], "SERIAL1")
 
     @patch("src.kumocloud.requests.Session")
     def test_populate_metadata_key_error(self, mock_session_class):
@@ -2335,9 +2425,9 @@ class ErrorHandlingUnitTest(utc.UnitTest):
 
         # Setup metadata
         kumocloud_config.metadata.clear()
-        kumocloud_config.metadata.update({
-            0: {"zone_name": "Zone 0", "serial_number": None}
-        })
+        kumocloud_config.metadata.update(
+            {0: {"zone_name": "Living Room", "serial_number": None}}
+        )
 
         # Mock sites response
         sites_response = Mock()
@@ -2347,7 +2437,7 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         # Mock zones response with bad structure
         zones_response = Mock()
         zones_response.json.return_value = [
-            {"name": "Zone"}
+            {"name": "Living Room"}
             # Missing adapter.deviceSerial
         ]
         zones_response.raise_for_status = Mock()
@@ -2363,9 +2453,7 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         getattr(thermostat, "_populate_metadata")(["SERIAL1"])  # type: ignore
 
         # Should have assigned sequentially
-        self.assertEqual(
-            kumocloud_config.metadata[0]["serial_number"], "SERIAL1"
-        )
+        self.assertEqual(kumocloud_config.metadata[0]["serial_number"], "SERIAL1")
 
     @patch("src.kumocloud.requests.Session")
     def test_populate_metadata_type_error(self, mock_session_class):
@@ -2383,9 +2471,11 @@ class ErrorHandlingUnitTest(utc.UnitTest):
 
         # Setup metadata
         kumocloud_config.metadata.clear()
-        kumocloud_config.metadata.update({
-            0: {"zone_name": "Zone 0", "serial_number": None}
-        })
+        kumocloud_config.metadata.update(
+            {0: {"zone_name": "Zone 0", "serial_number": None}}
+        )
+        kumocloud_config.configured_zone_names.clear()
+        kumocloud_config.configured_zone_names.update({0: "Zone 0"})
 
         # Mock sites to return None (causes TypeError)
         sites_response = Mock()
@@ -2400,9 +2490,7 @@ class ErrorHandlingUnitTest(utc.UnitTest):
         getattr(thermostat, "_populate_metadata")(["SERIAL1"])  # type: ignore
 
         # Should have assigned sequentially
-        self.assertEqual(
-            kumocloud_config.metadata[0]["serial_number"], "SERIAL1"
-        )
+        self.assertEqual(kumocloud_config.metadata[0]["serial_number"], "SERIAL1")
 
 
 @unittest.skipIf(
@@ -2420,9 +2508,7 @@ class SerialMatchHelperUnitTest(utc.UnitTest):
 
     def _make_thermostat(self, verbose=False):
         """Return a ThermostatClass instance with auth/zone-assign mocked."""
-        with patch.object(
-            kumocloud.ThermostatClass, "_authenticate"
-        ), patch.object(
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
             kumocloud.ThermostatClass, "_update_zone_assignments"
         ):
             return kumocloud.ThermostatClass(zone=0, verbose=verbose)
@@ -2496,9 +2582,7 @@ class SerialMatchHelperUnitTest(utc.UnitTest):
     def test_get_serial_to_zone_name_map_no_site_id(self):
         """_get_serial_to_zone_name_map returns {} when site has no id."""
         thermostat = self._make_thermostat()
-        with patch.object(
-            thermostat, "_get_sites", return_value=[{"name": "no-id"}]
-        ):
+        with patch.object(thermostat, "_get_sites", return_value=[{"name": "no-id"}]):
             result = getattr(
                 thermostat, "_get_serial_to_zone_name_map"
             )()  # type: ignore
@@ -2537,10 +2621,12 @@ class SerialMatchHelperUnitTest(utc.UnitTest):
     def test_assign_serials_by_zone_name_success(self):
         """_assign_serials_by_zone_name assigns serials to correct indices."""
         kumocloud_config.metadata.clear()
-        kumocloud_config.metadata.update({
-            0: {"zone_name": "Living Room", "serial_number": None},
-            1: {"zone_name": "Kitchen", "serial_number": None},
-        })
+        kumocloud_config.metadata.update(
+            {
+                0: {"zone_name": "Living Room", "serial_number": None},
+                1: {"zone_name": "Kitchen", "serial_number": None},
+            }
+        )
         thermostat = self._make_thermostat()
 
         serial_to_zone_name = {"SN001": "Living Room", "SN002": "Kitchen"}
@@ -2554,9 +2640,11 @@ class SerialMatchHelperUnitTest(utc.UnitTest):
     def test_assign_serials_by_zone_name_unknown_serial(self):
         """_assign_serials_by_zone_name logs warning for unmatched serial."""
         kumocloud_config.metadata.clear()
-        kumocloud_config.metadata.update({
-            0: {"zone_name": "Living Room", "serial_number": None},
-        })
+        kumocloud_config.metadata.update(
+            {
+                0: {"zone_name": "Living Room", "serial_number": None},
+            }
+        )
         thermostat = self._make_thermostat(verbose=True)
 
         with patch.object(util, "log_msg") as mock_log:
@@ -2573,9 +2661,11 @@ class SerialMatchHelperUnitTest(utc.UnitTest):
     def test_assign_serials_by_zone_name_unknown_zone_in_api(self):
         """_assign_serials_by_zone_name logs warning for API zone not in metadata."""
         kumocloud_config.metadata.clear()
-        kumocloud_config.metadata.update({
-            0: {"zone_name": "Living Room", "serial_number": None},
-        })
+        kumocloud_config.metadata.update(
+            {
+                0: {"zone_name": "Living Room", "serial_number": None},
+            }
+        )
         thermostat = self._make_thermostat(verbose=True)
 
         # API returns a zone name that does not exist in metadata
@@ -2591,5 +2681,96 @@ class SerialMatchHelperUnitTest(utc.UnitTest):
         self.assertIsNone(kumocloud_config.metadata[0]["serial_number"])
 
 
+@unittest.skipIf(
+    kumocloud_import_error,
+    "kumocloud import failed, tests are disabled",
+)
+class AuthenticationFailureUnitTest(utc.UnitTest):
+    """
+    Unit tests for graceful degradation when v3 authentication fails.
+
+    When the KumoCloud v3 login is rejected (e.g. HTTP 403 from a cloud
+    hosted CI runner), the module returns minimal mock metadata instead of
+    raising, so that downstream code and integration tests degrade
+    gracefully.
+    """
+
+    def setUp(self):
+        """Setup for unit tests."""
+        super().setUp()
+        self.print_test_name()
+        self.original_metadata = copy.deepcopy(kumocloud_config.metadata)
+
+    def tearDown(self):
+        """Cleanup after unit tests."""
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(self.original_metadata)
+        super().tearDown()
+
+    def test_validate_serial_numbers_empty_unauthenticated(self):
+        """Test _validate_serial_numbers with empty list, auth failed."""
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass, "_update_zone_assignments"
+        ):
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+            setattr(thermostat, "_authenticated", False)
+
+            # Should return minimal metadata instead of raising
+            result = getattr(thermostat, "_validate_serial_numbers")([])
+            self.assertEqual(result, {"authentication_status": "failed", "zones": []})
+
+    def test_validate_serial_numbers_populated(self):
+        """Test _validate_serial_numbers returns None for valid list."""
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass, "_update_zone_assignments"
+        ):
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+            setattr(thermostat, "_authenticated", True)
+
+            self.assertIsNone(
+                getattr(thermostat, "_validate_serial_numbers")(["SERIAL1"])
+            )
+
+    def test_get_zone_raw_data_auth_failed(self):
+        """Verify auth failure returns minimal metadata, not IndexError.
+
+        Regression test: the auth failure sentinel returned by
+        _validate_serial_numbers must be propagated by _get_zone_raw_data,
+        otherwise an empty serial number list causes an IndexError.
+        """
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass, "_update_zone_assignments"
+        ):
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+            setattr(thermostat, "_authenticated", False)
+
+            expected = {"authentication_status": "failed", "zones": []}
+            # zone as int, zone as name, and all zones (None)
+            for zone in [0, "Living Room", None]:
+                result = getattr(thermostat, "_get_zone_raw_data")(zone, [])
+                self.assertEqual(
+                    result,
+                    expected,
+                    f"zone={zone}: expected minimal metadata, got {result}",
+                )
+
+    def test_get_metadata_auth_failed_returns_mock_parameter(self):
+        """Verify get_metadata returns mock values when auth failed."""
+        with patch.object(kumocloud.ThermostatClass, "_authenticate"), patch.object(
+            kumocloud.ThermostatClass, "_update_zone_assignments"
+        ), patch.object(kumocloud.ThermostatClass, "get_indoor_units", return_value=[]):
+            thermostat = kumocloud.ThermostatClass(zone=0, verbose=False)
+            setattr(thermostat, "_authenticated", False)
+
+            # full metadata dict is returned when parameter is None
+            self.assertIsInstance(thermostat.get_metadata(zone=0), dict)
+
+            # mock value of correct type is returned for a parameter
+            self.assertIsInstance(
+                thermostat.get_metadata(zone=0, parameter="address"), str
+            )
+
+
 if __name__ == "__main__":
+    util.log_msg.debug = True  # type: ignore[attr-defined]
     unittest.main(verbosity=2)

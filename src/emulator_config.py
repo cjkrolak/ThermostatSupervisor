@@ -2,6 +2,14 @@
 emulator thermostat config file.
 """
 
+# built-in imports
+from typing import Any, Dict, Union
+
+# third-party imports
+
+# local imports
+from src import site_config
+
 ALIAS = "emulator"
 
 # constants
@@ -32,8 +40,18 @@ supported_configs = {
         "AUTO_MODE",
         "UNKNOWN_MODE",
     ],
-    "zip_code": "55378",  # Zip code for outdoor weather data
+    "zip_code": None,
 }
+
+# Per-zone site metadata, keyed by configured emulator zone number.
+metadata = {}
+
+
+def get_temperature_policy_metadata(
+    thermostat: Any, zone: Union[int, str]
+) -> Dict[str, Any]:
+    """Resolve policies using the emulator's configured zone-name key."""
+    return metadata.get(getattr(thermostat, "zone_name", zone), {})
 
 
 def get_available_zones():
@@ -66,3 +84,5 @@ argv = [
 
 # flag to check thermostat response time during basic checkout
 check_response_time = False
+
+site_config.initialize_module_settings(globals())

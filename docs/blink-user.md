@@ -19,21 +19,19 @@ current code is provided.
 
 ## Where to Store Blink Login Information
 
-### Preferred: `supervisor-env.txt` in current working directory
+### Preferred: `site.ini` in the project root
 
-Create `supervisor-env.txt` in the directory where you run
-ThermostatSupervisor with key/value pairs:
+Copy `site.ini.example` to `site.ini` and add these entries to its `[blink]`
+section:
 
-```text
+```ini
+[blink]
 BLINK_USERNAME=your_blink_username
 BLINK_PASSWORD=your_blink_password
 BLINK_2FA=123456
 ```
 
-- Location: current working directory used to run `python -m src.*` (this is
-  often the repository root)
-- This file is ignored by git (`supervisor-env.txt` is in `.gitignore`)
-- Use `supervisor-env.txt.example` as a template
+- This file is ignored by Git; restrict its permissions and do not commit it.
 
 ### Alternative: process environment variables
 
@@ -49,12 +47,9 @@ export BLINK_2FA="123456"
 
 For Blink keys, ThermostatSupervisor resolves values in this order:
 
-1. `supervisor-env.txt`
+1. `[blink]` in `site.ini`
 2. system environment variables (`os.environ`)
-3. default value defined in code (used only when the first two are missing)
-
-If the same key exists in both `supervisor-env.txt` and your shell
-environment, `supervisor-env.txt` wins.
+3. default value defined in code
 
 ## Blink 2FA Generation and Refresh
 
@@ -82,7 +77,7 @@ configured 2FA delivery method.
    [Android](https://play.google.com/store/apps/details?id=com.immedia.videocamera))
    by logging out of the app and logging back in.
 
-3. **Update `BLINK_2FA`.**  Place the PIN value in `supervisor-env.txt` (or
+3. **Update `BLINK_2FA`.** Place the PIN value in `[blink]` (or
    export it in your shell) before starting the supervisor:
 
    ```text
@@ -109,15 +104,15 @@ configured 2FA delivery method.
 
 ## Blink Zone Setup
 
-Blink zones are configured in `src/blink_config.py` as a static metadata map:
+Blink zones are configured in `site.ini`:
 
-- `metadata = {zone_number: {"zone_name": "<blink camera name>"}}`
+- Each zone section uses `[blink.zone.<number>]`.
+- Set `zone_name` to exactly match the camera name in the Blink app.
+- Set `zip_code` per zone when cameras span multiple locations; the optional
+  `[blink]` `zip_code` is used as the default.
 
-To align ThermostatSupervisor with your Blink account:
-
-1. Open `src/blink_config.py`.
-2. Update each `zone_name` to exactly match the camera names in the Blink app.
-3. Use the corresponding zone number in runtime arguments.
+Copy `site.ini.example` to the untracked `site.ini`, then replace the example
+values with your own. Only include camera zones you use.
 
 Example:
 
@@ -125,16 +120,15 @@ Example:
 python -m src.blink blink 10
 ```
 
-This selects zone `10`, which must map to the correct camera name in
-`blink_config.metadata`.
+This selects zone `10`, which must be configured in `[blink.zone.10]`.
 
 ## Troubleshooting
 
 - `FATAL ERROR: required environment variable 'BLINK_USERNAME' is missing`
   or `BLINK_PASSWORD is missing`:
-  - Add missing keys to `supervisor-env.txt` or export them in your shell.
+  - Add missing keys to `[blink]` or export them in your shell.
 - 2FA verification failure:
   - Refresh `BLINK_2FA` with a newly generated code and restart.
 - Camera/zone mismatch:
-  - Verify the `zone_name` in `src/blink_config.py` exactly matches the camera
-    name shown in the Blink app.
+  - Verify the `zone_name` in `site.ini` exactly matches the camera name shown
+    in the Blink app.

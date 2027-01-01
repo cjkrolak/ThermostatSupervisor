@@ -3,14 +3,16 @@ Flask server for displaying supervisor output on web page.
 """
 
 # built-in libraries
+# built-in imports
+import argparse
 import html
-import os
 import secrets
-from subprocess import Popen, PIPE, STDOUT, DEVNULL
 import sys
 import webbrowser
+from subprocess import DEVNULL, PIPE, STDOUT, Popen
+from typing import Any, Dict, List
 
-# third party imports
+# third-party imports
 from flask import Flask, Response
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -18,8 +20,8 @@ from flask_wtf.csrf import CSRFProtect
 
 # local imports
 from src import environment as env
-from src import ssl_certificate
 from src import flask_generic as flg
+from src import ssl_certificate
 from src import supervise as sup
 from src import thermostat_api as api
 from src import utilities as util
@@ -54,9 +56,69 @@ else:
     FLASK_SSL_CERT = None
     flask_kwargs = {}
     FLASK_URL_PREFIX = "http://"
-flask_url = FLASK_URL_PREFIX + flask_ip_address + ":" + str(FLASK_PORT)
+flask_url = FLASK_URL_PREFIX + flask_ip_address + ":" + str(FLASK_PORT) + "/data"
 
 argv = []  # supervisor runtime args list
+
+
+class _SupervisorArgumentParser(argparse.ArgumentParser):
+    """Report invalid supervisor arguments without terminating a web worker."""
+
+    def error(self, message: str) -> None:
+        """Reject invalid arguments."""
+        raise ValueError(message)
+
+
+def _validate_supervisor_values(values: Dict[str, Any]) -> None:
+    """Validate string values and confine the input file to the working directory."""
+    thermostat = values["thermostat_type"]
+    if thermostat is not None and thermostat not in api.SUPPORTED_THERMOSTATS:
+        raise ValueError("invalid thermostat type")
+    if values["target_mode"] is not None:
+        modes = {
+            mode
+            for config in api.SUPPORTED_THERMOSTATS.values()
+            for mode in config.get("modes", [])
+        }
+        if values["target_mode"] not in modes:
+            raise ValueError("invalid thermostat mode")
+    if values["input_file"] is not None:
+        values["input_file"] = util.safe_cli_path(values["input_file"])
+
+
+def _supervisor_command(runtime_args: List[str]) -> List[str]:
+    """Build a command using only recognized supervisor options."""
+    options = (
+        ("thermostat_type", "t", str),
+        ("zone", "z", int),
+        ("poll_time", "p", int),
+        ("connection_time", "c", int),
+        ("tolerance", "d", int),
+        ("target_mode", "m", str),
+        ("measurements", "n", int),
+        ("input_file", "f", str),
+    )
+    parser = _SupervisorArgumentParser(add_help=False, allow_abbrev=False)
+    for name, short, value_type in options:
+        parser.add_argument(f"--{name}", f"-{short}", type=value_type)
+
+    # Positional values are converted to fixed option names before parsing.
+    if runtime_args and not runtime_args[0].startswith("-"):
+        if runtime_args[0].isdecimal() and int(runtime_args[0]) in (
+            api.SUPPORTED_THERMOSTATS[api.DEFAULT_THERMOSTAT]["zones"]
+        ):
+            runtime_args = [api.DEFAULT_THERMOSTAT] + runtime_args
+        if len(runtime_args) > len(options):
+            raise ValueError("too many supervisor arguments")
+        runtime_args = [
+            f"--{option[0]}={value}" for option, value in zip(options, runtime_args)
+        ]
+    values = vars(parser.parse_args(runtime_args))
+    _validate_supervisor_values(values)
+
+    return [sys.executable, "-u", "-m", "src.supervise"] + [
+        f"--{name}={values[name]}" for name, _, _ in options if values[name] is not None
+    ]
 
 
 def create_app():
@@ -64,8 +126,8 @@ def create_app():
     app_ = Flask(__name__)
 
     # Set a secret key for CSRF protection
-    # In production, this should be set via environment variable
-    secret_key = os.environ.get("SECRET_KEY")
+    # In production, configure a persistent secret key.
+    secret_key = env.get_config_value("SECRET_KEY")
     if not secret_key:
         # Generate a random secret key for development/testing
 
@@ -76,9 +138,6 @@ def create_app():
     # Note: json_encoder is deprecated in Flask 2.2+, but still functional
     app_.json_encoder = flg.CustomJSONEncoder  # type: ignore[attr-defined]
 
-    # api = Api(app)
-
-    # api.add_resource(Controller, "/")
     return app_
 
 
@@ -107,10 +166,16 @@ def favicon():
 @limiter.limit("1 per minute")
 def index():
     """index route"""
+    runtime_argv = argv or ["supervisor_flask_server"]
+    try:
+        command = _supervisor_command(runtime_argv[1:])
+    except ValueError:
+        return Response("Invalid supervisor arguments", status=400)
 
     def run_supervise():
-        sup.argv = argv  # pass runtime overrides to supervise
-        api.uip = api.UserInputs(argv)
+        supervisor_argv = [runtime_argv[0]] + command[4:]
+        sup.argv = supervisor_argv
+        api.uip = api.UserInputs(supervisor_argv)
         thermostat_type = api.uip.get_user_inputs(
             api.uip.zone_name, api.input_flds.thermostat_type
         )
@@ -124,26 +189,13 @@ def index():
         )
         yield f"<!doctype html><title>{title}</title>"
 
-        # runtime variabless
-        executable = "python"
-        dont_buffer = "-u"  # option to not buffer results
-        run_module = "-m"  # option to reference package
-        script = "src.supervise"
-        if argv:
-            # argv list override for unit testing
-            arg_list = [executable, dont_buffer, run_module, script] + argv[1:]
-        elif len(sys.argv) > 1:
-            arg_list = [executable, dont_buffer, run_module, script] + sys.argv[1:]
-        else:
-            arg_list = [executable, dont_buffer, run_module, script]
         with Popen(
-            arg_list,
+            command,
             stdin=DEVNULL,
             stdout=PIPE,
             stderr=STDOUT,
             bufsize=1,
             universal_newlines=True,
-            shell=True,
         ) as p_out:
             if p_out.stdout is not None:
                 for i, line in enumerate(p_out.stdout):
@@ -155,6 +207,7 @@ def index():
 
 
 if __name__ == "__main__":
+    argv = sys.argv[:]
     # enable logging to STDERR for Flask
     util.log_stdout_to_stderr = True
 

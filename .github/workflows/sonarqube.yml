@@ -34,7 +34,7 @@ jobs:
           # Shallow clones should be disabled for better analysis relevancy
           fetch-depth: 0
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - name: Download coverage data from Azure DevOps
@@ -71,8 +71,8 @@ jobs:
                               try:
                                   with open('gist_response.json', 'r') as f:
                                       data = json.load(f)
-                                      if 'files' in data and
-                                         'coverage.xml' in data['files']:
+                                      if ('files' in data and
+                                              'coverage.xml' in data['files']):
                                           with open('coverage.xml', 'w') as f:
                                               f.write(data['files']['coverage.xml']
                                                   ['content'])
@@ -103,20 +103,9 @@ jobs:
         env:
           THERMOSTATSUPERVISOR_PR: ${{ secrets.THERMOSTATSUPERVISOR_PR }}
       - name: Regenerate Coverage Data since it does not exist
-        if: |
+        if: >-
           steps.Download_coverage_data_from_Azure_DevOps.outcome == 'success' &&
-          (
-            [ -z "${{
-               steps.Download_coverage_data_from_Azure_DevOps.outputs.coverage_gist_id
-            }}" ] ||
-            [ "${{
-               steps.Download_coverage_data_from_Azure_DevOps.outputs.coverage_gist_id
-            }}" = "null" ] ||
-            [ "${{
-               steps.Download_coverage_data_from_Azure_DevOps.outputs.coverage_gist_id
-            }}" = "" ] ||
-            [ ! -f "coverage.xml" ]
-          )
+          hashFiles('coverage.xml') == ''
         run: |
           echo "⚠️  No coverage gist ID provided or download failed,
           generating coverage data as fallback..."
@@ -223,7 +212,7 @@ jobs:
             find . -name "*.xml" -type f | head -10
           fi
       - name: SonarQube Scan
-        uses: SonarSource/sonarqube-scan-action@v8
+        uses: SonarSource/sonarqube-scan-action@v9
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io

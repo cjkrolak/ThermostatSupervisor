@@ -7,11 +7,16 @@ separate files by tool category to comply with GitHub's requirement that
 each SARIF upload should contain only a single run per category.
 """
 
+# built-in imports
 import json
-import sys
 import os
+import sys
 from pathlib import Path
-from typing import Dict, Any
+from typing import Any, Dict
+
+# third-party imports
+
+# local imports
 
 
 def load_sarif_file(filepath: str) -> Dict[str, Any]:
@@ -25,6 +30,14 @@ def load_sarif_file(filepath: str) -> Dict[str, Any]:
     except json.JSONDecodeError as e:
         print(f"Error: Invalid JSON in SARIF file: {e}")
         sys.exit(1)
+
+
+def safe_cli_path(path: str) -> str:
+    """Resolve a CLI path and require it to remain in the working directory."""
+    resolved = Path(path).resolve()
+    if not resolved.is_relative_to(Path.cwd().resolve()):
+        raise ValueError(f"path {path!r} is outside the allowed directory")
+    return str(resolved)
 
 
 def get_tool_name(run: Dict[str, Any]) -> str:
@@ -62,7 +75,7 @@ def save_sarif_files(runs_by_tool: Dict[str, Dict[str, Any]], output_dir: str = 
         # Sanitize tool name for filename
         safe_tool_name = tool_name.replace("/", "_").replace(" ", "_")
         filename = f"results-{safe_tool_name}.sarif"
-        filepath = os.path.join(output_dir, filename)
+        filepath = safe_cli_path(os.path.join(output_dir, filename))
 
         with open(filepath, "w") as f:
             json.dump(sarif_data, f, indent=2)
@@ -85,14 +98,25 @@ def save_sarif_files(runs_by_tool: Dict[str, Dict[str, Any]], output_dir: str = 
     return output_files
 
 
+def write_github_output(name: str, value: str) -> None:
+    """Write a step output using the GitHub Actions environment file API."""
+    github_output = os.getenv("GITHUB_OUTPUT")
+    if not github_output:
+        print(f"{name}={value}")
+        return
+
+    with open(github_output, "a", encoding="utf-8") as output_file:
+        output_file.write(f"{name}={value}\n")
+
+
 def main():
     """Main function to process SARIF file."""
     if len(sys.argv) < 2:
         print("Usage: python split-sarif-by-category.py <sarif_file> [output_dir]")
         sys.exit(1)
 
-    sarif_file = sys.argv[1]
-    output_dir = sys.argv[2] if len(sys.argv) > 2 else "."
+    sarif_file = safe_cli_path(sys.argv[1])
+    output_dir = safe_cli_path(sys.argv[2] if len(sys.argv) > 2 else ".")
 
     # Create output directory if it doesn't exist
     Path(output_dir).mkdir(parents=True, exist_ok=True)
@@ -119,7 +143,7 @@ def main():
 
     # Set output for GitHub Actions
     files_json = json.dumps([f["file"] for f in output_files])
-    print(f"::set-output name=sarif_files::{files_json}")
+    write_github_output("sarif_files", files_json)
 
 
 if __name__ == "__main__":

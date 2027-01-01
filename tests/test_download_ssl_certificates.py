@@ -2,12 +2,19 @@
 Unit tests for the SSL certificate download script.
 """
 
+# built-in imports
 import unittest
 from unittest.mock import patch
 
-from download_ssl_certificates import parse_servers, main
+# third-party imports
+
+# local imports
+from download_ssl_certificates import main, parse_servers
+from src import utilities as util
 
 
+# This suite controls sys.argv for argparse fixtures, while utc.UnitTest
+# patches sys.argv globally; retain unittest.TestCase to preserve those inputs.
 class TestDownloadSSLCertificatesScript(unittest.TestCase):
     """Test the SSL certificate download script functionality."""
 
@@ -119,4 +126,5 @@ class TestDownloadSSLCertificatesScript(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    util.log_msg.debug = True  # type: ignore[attr-defined]
+    unittest.main(verbosity=2)

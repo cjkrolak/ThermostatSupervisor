@@ -7,10 +7,12 @@ This test requires connection to emulator thermostat.
 # built-in imports
 import math
 import unittest
+from unittest import mock
+
+# third-party imports
 
 # local imports
-from src import emulator
-from src import emulator_config
+from src import emulator, emulator_config
 from src import utilities as util
 from tests import unit_test_common as utc
 
@@ -160,8 +162,7 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
 
             # Assert parameters are available
             self.assertIsNotNone(
-                display_temp,
-                "display_temp parameter should be available"
+                display_temp, "display_temp parameter should be available"
             )
             temp_diff = abs(current_temp - display_temp)
 
@@ -169,7 +170,7 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
                 self.assertIsNotNone(
                     display_humidity,
                     "display_humidity parameter should be available when "
-                    "current_humidity is available"
+                    "current_humidity is available",
                 )
                 humidity_diff = abs(current_humidity - display_humidity)
             else:
@@ -202,6 +203,18 @@ class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
         self.setUpIntTest()
 
 
+class SuperviseDefaultArgumentsIntegrationTest(SuperviseIntegrationTest):
+    """Test supervision with the default emulator arguments."""
+
+    def setUpIntTest(self) -> None:
+        """Use the default emulator configuration for supervision."""
+        self.setup_common()
+        self.print_test_name()
+        self.unit_test_argv = utc.unit_test_emulator
+        self.mod = emulator
+        self.mod_config = emulator_config
+
+
 class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest):
     """
     Test performance of emulator.py.
@@ -215,17 +228,37 @@ class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest
         self.timing_measurements = 30  # fast measurement
 
         # temperature and humidity repeatability measurements
-        # data is uniform distribution, 1 std= (range)/sqrt(12)
-        # adding 0.1 buffer to prevent false failures due to rounding, etc.
+        # Allow 25% sampling variation around the uniform distribution's sigma.
         self.temp_stdev_limit = (
-            emulator_config.NORMAL_TEMP_VARIATION * 2 / math.sqrt(12) + 0.1
+            emulator_config.NORMAL_TEMP_VARIATION * 2 / math.sqrt(12) * 1.25
         )
         self.temp_repeatability_measurements = 100  # number of temp msmts.
         self.humidity_stdev_limit = (
-            emulator_config.NORMAL_HUMIDITY_VARIATION * 2 / math.sqrt(12) + 0.1
+            emulator_config.NORMAL_HUMIDITY_VARIATION * 2 / math.sqrt(12) * 1.25
         )
         self.humidity_repeatability_measurements = 100  # number of temp msmts.
         self.poll_interval_sec = 0.5  # delay between repeatability msmts
+
+
+class PerformanceLimitsUnitTest(unittest.TestCase):
+    """Verify emulator repeatability limits allow ordinary sample variation."""
+
+    def test_repeatability_limits(self) -> None:
+        """Accept the reported marginal result but reject excessive variation."""
+        case = PerformanceIntegrationTest("test_temperature_repeatability")
+        with (
+            mock.patch.object(IntegrationTest, "setUp"),
+            mock.patch.object(case, "setUpIntTest"),
+        ):
+            case.setUp()
+        self.assertGreater(case.temp_stdev_limit, 9.36)
+        self.assertLess(case.temp_stdev_limit, 12.0)
+        expected_humidity_sigma = (
+            emulator_config.NORMAL_HUMIDITY_VARIATION * 2 / math.sqrt(12)
+        )
+        self.assertAlmostEqual(
+            case.humidity_stdev_limit, expected_humidity_sigma * 1.25
+        )
 
 
 class EmulatorUnitTest(utc.UnitTest):

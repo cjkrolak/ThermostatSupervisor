@@ -7,9 +7,10 @@ This test requires connection to kumolocal thermostat.
 # built-in imports
 import unittest
 
+# third-party imports
+
 # local imports
-from src import kumolocal
-from src import kumolocal_config
+from src import kumolocal, kumolocal_config
 from src import utilities as util
 from tests import unit_test_common as utc
 
@@ -39,7 +40,10 @@ class IntegrationTest(utc.IntegrationTest):
         self.mod_config = kumolocal_config
 
 
-@unittest.skipIf(not utc.ENABLE_KUMOLOCAL_TESTS, "kumolocal tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_KUMOLOCAL_TESTS,
+    utc.KUMOLOCAL_INTEGRATION_TESTS_DISABLED,
+)
 class LocalNetworkDetectionTest(IntegrationTest):
     """
     Test local network detection functionality for kumolocal.py.
@@ -56,13 +60,17 @@ class LocalNetworkDetectionTest(IntegrationTest):
             thermostat = self.mod.ThermostatClass(zone=0, verbose=False)
             # Test that the method exists and returns a boolean
             result = thermostat.is_local_network_available()
-            self.assertIsInstance(result, bool)
         except Exception as e:
             # If kumolocal isn't available, just verify the method signature
             self.skipTest(f"Kumolocal not available for testing: {e}")
+        else:
+            self.assertIsInstance(result, bool)
 
 
-@unittest.skipIf(not utc.ENABLE_KUMOLOCAL_TESTS, "kumolocal tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_KUMOLOCAL_TESTS,
+    utc.KUMOLOCAL_INTEGRATION_TESTS_DISABLED,
+)
 class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
     """
     Test functional performance of kumolocal.py.
@@ -77,7 +85,10 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
         self.metadata_type = dict
 
 
-@unittest.skipIf(not utc.ENABLE_KUMOLOCAL_TESTS, "kumolocal tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_KUMOLOCAL_TESTS,
+    utc.KUMOLOCAL_INTEGRATION_TESTS_DISABLED,
+)
 class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
     """
     Test supervise functionality of kumolocal.py.
@@ -88,7 +99,10 @@ class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
         self.setUpIntTest()
 
 
-@unittest.skipIf(not utc.ENABLE_KUMOLOCAL_TESTS, "kumolocal tests are disabled")
+@unittest.skipIf(
+    not utc.ENABLE_KUMOLOCAL_TESTS,
+    utc.KUMOLOCAL_INTEGRATION_TESTS_DISABLED,
+)
 class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest):
     """
     Test performance of kumolocal.py.

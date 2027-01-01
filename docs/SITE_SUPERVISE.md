@@ -54,6 +54,8 @@ python -m src.site_supervise --help
 - `--display-zones`: Display all zones and exit (no supervision)
 - `--display-temps`: Display current temperatures and exit (no supervision)
 
+Configuration paths must resolve within the current working directory.
+
 **Interrupting Supervision:**
 
 You can gracefully exit site supervision at any time by pressing `CTRL-C`. This will:
@@ -503,7 +505,7 @@ results = site.supervise_all_zones(use_threading=False)
 ```
 
 **Issue**: Missing environment variables
-**Solution**: Ensure all required environment variables are set for each thermostat type. See `supervisor-env.txt.example` for reference.
+**Solution**: Ensure all required credentials are set for each thermostat type. See `site.ini.example` for reference.
 
 **Issue**: Some thermostats not responding
 **Solution**: Check the `enabled` flag for each thermostat and verify network connectivity.

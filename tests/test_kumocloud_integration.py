@@ -7,7 +7,10 @@ This test requires connection to Kumocloud thermostat using v3 API.
 # built-in imports
 import unittest
 
+# third-party imports
+
 # local imports
+
 # conditionally import kumocloud module to handle missing dependencies
 try:
     from src import kumocloud
@@ -51,7 +54,7 @@ class IntegrationTest(utc.IntegrationTest):
 
 @unittest.skipIf(
     not utc.ENABLE_KUMOCLOUD_TESTS or kumocloud_import_error,
-    "kumocloud tests are disabled",
+    utc.KUMOCLOUD_INTEGRATION_TESTS_DISABLED,
 )
 class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
     """
@@ -69,7 +72,7 @@ class FunctionalIntegrationTest(IntegrationTest, utc.FunctionalIntegrationTest):
 
 @unittest.skipIf(
     not utc.ENABLE_KUMOCLOUD_TESTS or kumocloud_import_error,
-    "kumocloud tests are disabled",
+    utc.KUMOCLOUD_INTEGRATION_TESTS_DISABLED,
 )
 class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
     """
@@ -83,7 +86,7 @@ class SuperviseIntegrationTest(IntegrationTest, utc.SuperviseIntegrationTest):
 
 @unittest.skipIf(
     not utc.ENABLE_KUMOCLOUD_TESTS or kumocloud_import_error,
-    "kumocloud tests are disabled",
+    utc.KUMOCLOUD_INTEGRATION_TESTS_DISABLED,
 )
 class PerformanceIntegrationTest(IntegrationTest, utc.PerformanceIntegrationTest):
     """

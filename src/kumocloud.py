@@ -1,13 +1,12 @@
 """KumoCloud v3 API integration"""
 
 # built-in imports
-import os
 import pprint
 import time
 import traceback
-from typing import Dict, Any, List
+from typing import Any, Dict, List
 
-# third party imports
+# third-party imports
 import requests
 
 # local imports
@@ -18,6 +17,7 @@ from src import thermostat_common as tc
 from src import utilities as util
 
 SEQUENTIAL_ASSIGNMENT_FALLBACK_MSG = "Using sequential assignment as fallback"
+APPLICATION_JSON = "application/json"
 
 
 class ThermostatClass(tc.ThermostatCommon):
@@ -31,13 +31,13 @@ class ThermostatClass(tc.ThermostatCommon):
             zone(str):  zone of thermostat.
             verbose(bool): debug flag.
         """
-        # Kumocloud server auth credentials from env vars
+        # KumoCloud server authentication credentials.
         self.KC_UNAME_KEY = "KUMO_USERNAME"
         self.KC_PASSWORD_KEY = "KUMO_PASSWORD"
-        self.kc_uname = os.environ.get(
+        self.kc_uname = env.get_config_value(
             self.KC_UNAME_KEY, "<" + self.KC_UNAME_KEY + api.KEY_MISSING_SUFFIX
         )
-        self.kc_pwd = os.environ.get(
+        self.kc_pwd = env.get_config_value(
             self.KC_PASSWORD_KEY, "<" + self.KC_PASSWORD_KEY + api.KEY_MISSING_SUFFIX
         )
 
@@ -55,11 +55,11 @@ class ThermostatClass(tc.ThermostatCommon):
         # Set base headers required by v3 API
         self.session.headers.update(
             {
-                "Accept": "application/json, text/plain, */*",
+                "Accept": f"{APPLICATION_JSON}, text/plain, */*",
                 "Accept-Encoding": "gzip, deflate, br",
                 "Accept-Language": "en-US, en",
                 "x-app-version": "3.0.9",
-                "Content-Type": "application/json",
+                "Content-Type": APPLICATION_JSON,
             }
         )
         self.auth_token = None
@@ -69,10 +69,12 @@ class ThermostatClass(tc.ThermostatCommon):
 
         # configure zone info
         self.zone_number = int(zone)
-        # Note: zone_name will be updated after dynamic zone assignment
-        self.zone_name = kumocloud_config.metadata.get(
-            self.zone_number, {"zone_name": f"Zone {self.zone_number}"}
-        )["zone_name"]
+        self.zone_name = kumocloud_config.configured_zone_names.get(
+            self.zone_number,
+            kumocloud_config.metadata.get(
+                self.zone_number, {"zone_name": f"Zone {self.zone_number}"}
+            )["zone_name"],
+        )
         self.device_id = self.get_target_zone_id(self.zone_name)
         self.serial_number = None  # will be populated when unit is queried.
         self.zone_info = {}
@@ -95,21 +97,21 @@ class ThermostatClass(tc.ThermostatCommon):
             self._authenticate()
             # After successful authentication, update zone assignments dynamically
             self._update_zone_assignments()
-            # Update zone_name with the dynamically assigned name
-            self.zone_name = kumocloud_config.metadata.get(
-                self.zone_number, {"zone_name": f"Zone {self.zone_number}"}
-            )["zone_name"]
+            self.zone_number = self.get_zone_index_from_name()
+            self.device_id = self.get_target_zone_id(self.zone_number)
         except tc.AuthenticationError as e:
             # Store the error but don't crash during initialization
             self._authentication_error = e
             if self.verbose:
                 print(f"Warning: Initial authentication failed: {e}")
                 print("Authentication will be retried when API calls are made.")
+        except ValueError:
+            raise
         except Exception as e:
             # Handle zone assignment update failures
             if self.verbose:
                 print(f"Warning: Zone assignment update failed: {e}")
-                print("Using static zone assignments as fallback.")
+                print("Keeping configured zone metadata unchanged.")
 
     def _authenticate(self) -> bool:
         """
@@ -120,15 +122,28 @@ class ThermostatClass(tc.ThermostatCommon):
         """
         self._authentication_attempted = True
 
+        V3_APP_VERSION = "3.2.4"
+        V3_CLOUD_TIMEOUT = (10, 30)  # (connect, read)
         login_url = f"{self.base_url}/v3/login"
         login_data = {
             "username": self.kc_uname,
             "password": self.kc_pwd,
-            "appVersion": "3.0.9",
+            "appVersion": V3_APP_VERSION,
+        }
+        login_headers = {
+            "Accept": APPLICATION_JSON,
+            "Accept-Encoding": "gzip, deflate",
+            "x-app-version": V3_APP_VERSION,
+            "Content-Type": APPLICATION_JSON,
         }
 
         try:
-            response = self.session.post(login_url, json=login_data, timeout=30)
+            response = self.session.post(
+                login_url,
+                headers=login_headers,
+                json=login_data,
+                timeout=V3_CLOUD_TIMEOUT,
+            )
             response.raise_for_status()
 
             auth_response = response.json()
@@ -302,12 +317,14 @@ class ThermostatClass(tc.ThermostatCommon):
         zones = self._get_zones(site_id)
         return sites, zones
 
-    def _build_zone_name_mapping(self, zones):
+    def _build_zone_name_mapping(self, zones: List[Dict[str, Any]]) -> Dict[str, int]:
         """Build mapping of zone names to indices."""
         zone_name_to_index = {}
         for index, zone in enumerate(zones):
             zone_name = zone.get("name", "").strip()
             if zone_name:
+                if zone_name in zone_name_to_index:
+                    raise ValueError(f"Duplicate KumoCloud API zone name {zone_name!r}")
                 zone_name_to_index[zone_name] = index
 
         if self.verbose:
@@ -315,108 +332,80 @@ class ThermostatClass(tc.ThermostatCommon):
 
         return zone_name_to_index
 
-    def _find_zone_indices_by_patterns(self, zone_name_to_index):
-        """Find living room, kitchen, and basement indices based on naming patterns."""
-        living_room_index = None
-        kitchen_index = None
-        basement_index = None
-
-        # Check for various naming patterns
-        for zone_name, index in zone_name_to_index.items():
-            zone_name_lower = zone_name.lower()
-
-            # Check for main level patterns
-            if any(
-                pattern in zone_name_lower
-                for pattern in [
-                    "main",
-                    "level",
-                    "living",
-                    "first floor",
-                    "1st floor",
-                ]
-            ):
-                living_room_index = index
-
-            # Check for kitchen patterns
-            if any(
-                pattern in zone_name_lower
-                for pattern in [
-                    "kitchen",
-                ]
-            ):
-                kitchen_index = index
-
-            # Check for basement patterns
-            if any(
-                pattern in zone_name_lower
-                for pattern in ["basement", "lower", "cellar", "downstairs"]
-            ):
-                basement_index = index
-
-        return living_room_index, kitchen_index, basement_index
-
-    def _update_config_with_indices(
-        self, living_room_index, kitchen_index, basement_index
-    ):
-        """Update config module with discovered zone indices."""
-        # Rebuild zones list from scratch to avoid inconsistent indices
-        # when some zones are not found
-        discovered_zones = []
-
-        # Update the config module with discovered assignments
-        # Use a set to track already-added indices to prevent duplicates
-        added_indices = set()
-
-        if living_room_index is not None and living_room_index not in added_indices:
-            kumocloud_config.LIVING_ROOM = living_room_index
-            discovered_zones.append(living_room_index)
-            added_indices.add(living_room_index)
-
-        if kitchen_index is not None and kitchen_index not in added_indices:
-            kumocloud_config.KITCHEN = kitchen_index
-            discovered_zones.append(kitchen_index)
-            added_indices.add(kitchen_index)
-
-        if basement_index is not None and basement_index not in added_indices:
-            kumocloud_config.BASEMENT = basement_index
-            discovered_zones.append(basement_index)
-            added_indices.add(basement_index)
-
-        # Only update the zones list if we discovered at least one zone
-        # If no zones were discovered, keep the existing configuration as fallback
-        if discovered_zones:
-            kumocloud_config.supported_configs["zones"] = discovered_zones
-
-    def _rebuild_metadata_dict(
-        self,
-        zone_name_to_index,
-        living_room_index,
-        kitchen_index,
-        basement_index
-    ):
-        """Rebuild metadata dict with discovered assignments."""
-        if all(idx is not None for idx in
-               (living_room_index, kitchen_index, basement_index)):
-            # Clear existing metadata and rebuild with correct indices
-            kumocloud_config.metadata.clear()
-
-            # Rebuild metadata with correct zone indices
-            for zone_name, index in zone_name_to_index.items():
-                kumocloud_config.metadata[index] = {
-                    "zone_name": zone_name,
-                    "host_name": "tbd",
-                    "serial_number": None,
-                }
-
-        if self.verbose:
-            print(
-                f"Updated zone assignments - LIVING_ROOM: "
-                f"{kumocloud_config.LIVING_ROOM}, "
-                f"KITCHEN: {kumocloud_config.KITCHEN}, "
-                f"BASEMENT: {kumocloud_config.BASEMENT}"
+    def _apply_configured_zone_mapping(
+        self, zone_name_to_index: Dict[str, int]
+    ) -> None:
+        """Map configured metadata to exact or uniquely normalized API names."""
+        configured_metadata = [
+            metadata
+            for metadata in kumocloud_config.metadata.values()
+            if metadata.get("zone_name")
+        ]
+        selected_metadata = self._find_configured_zone_metadata(
+            self.zone_name, configured_metadata
+        )
+        discovered_metadata = {}
+        selected_zone_name = None
+        for configured in configured_metadata:
+            zone_name = self._find_api_zone_name(
+                configured["zone_name"], zone_name_to_index
             )
-            print(f"Updated metadata: {kumocloud_config.metadata}")
+            if zone_name is None:
+                continue
+            index = zone_name_to_index[zone_name]
+            if index in discovered_metadata:
+                raise ValueError(
+                    f"Multiple configured zones match API zone {zone_name!r}"
+                )
+            discovered_metadata[index] = {**configured, "zone_name": zone_name}
+            if configured is selected_metadata:
+                selected_zone_name = zone_name
+
+        if selected_zone_name is None:
+            raise ValueError(
+                f"Configured KumoCloud zone {self.zone_name!r} was not found "
+                "in the API zone list"
+            )
+
+        self.zone_name = selected_zone_name
+        kumocloud_config.metadata.clear()
+        kumocloud_config.metadata.update(discovered_metadata)
+
+    @staticmethod
+    def _find_api_zone_name(
+        configured_name: str, zone_name_to_index: Dict[str, int]
+    ) -> str | None:
+        """Return the exact API name or its unique normalized match."""
+        if configured_name in zone_name_to_index:
+            return configured_name
+        normalized_name = configured_name.strip().casefold()
+        matches = [
+            name
+            for name in zone_name_to_index
+            if name.strip().casefold() == normalized_name
+        ]
+        if len(matches) > 1:
+            raise ValueError(
+                f"Configured KumoCloud zone {configured_name!r} is ambiguous"
+            )
+        return matches[0] if matches else None
+
+    @staticmethod
+    def _find_configured_zone_metadata(
+        zone_name: str, configured_metadata: List[Dict[str, Any]]
+    ) -> Dict[str, Any] | None:
+        """Return an exact zone match or a uniquely normalized match."""
+        for metadata in configured_metadata:
+            if metadata["zone_name"] == zone_name:
+                return metadata
+
+        normalized_name = zone_name.strip().casefold()
+        matches = [
+            metadata
+            for metadata in configured_metadata
+            if metadata["zone_name"].strip().casefold() == normalized_name
+        ]
+        return matches[0] if len(matches) == 1 else None
 
     def _update_zone_assignments(self) -> None:
         """
@@ -436,27 +425,14 @@ class ThermostatClass(tc.ThermostatCommon):
             # Build mapping of zone names to indices
             zone_name_to_index = self._build_zone_name_mapping(zones)
 
-            # Find zone indices by patterns
-            living_room_index, kitchen_index, basement_index = \
-                self._find_zone_indices_by_patterns(zone_name_to_index)
+            self._apply_configured_zone_mapping(zone_name_to_index)
 
-            # Update config with discovered indices
-            self._update_config_with_indices(
-                living_room_index, kitchen_index, basement_index
-            )
-
-            # Update metadata dict with discovered assignments
-            self._rebuild_metadata_dict(
-                zone_name_to_index,
-                living_room_index,
-                kitchen_index,
-                basement_index
-            )
-
+        except ValueError:
+            raise
         except Exception as e:
             if self.verbose:
                 print(f"Failed to update zone assignments: {e}")
-                print("Continuing with static zone assignments as fallback")
+                print("Keeping configured zone metadata unchanged")
 
     def _make_authenticated_request(
         self, method: str, url: str, **kwargs
@@ -652,23 +628,28 @@ class ThermostatClass(tc.ThermostatCommon):
             },
             "inputs": {
                 "acoilSettings": {
-                    "humidistat": 1 if device.get("hasHumiditySensor",
-                                                  util.BOGUS_BOOL) else 0,
+                    "humidistat": (
+                        1 if device.get("hasHumiditySensor", util.BOGUS_BOOL) else 0
+                    ),
                 }
             },
             "rssi": {"rssi": device.get("rssi", util.BOGUS_INT)},
             "status_display": {
                 "reportedCondition": {
-                    "defrost": 1
-                    if device.get("displayConfig", {}).get(
-                        "defrost", util.BOGUS_BOOL
-                    )
-                    else 0,
-                    "standby": 1
-                    if device.get("displayConfig", {}).get(
-                        "standby", util.BOGUS_BOOL
-                    )
-                    else 0,
+                    "defrost": (
+                        1
+                        if device.get("displayConfig", {}).get(
+                            "defrost", util.BOGUS_BOOL
+                        )
+                        else 0
+                    ),
+                    "standby": (
+                        1
+                        if device.get("displayConfig", {}).get(
+                            "standby", util.BOGUS_BOOL
+                        )
+                        else 0
+                    ),
                 }
             },
         }
@@ -677,9 +658,7 @@ class ThermostatClass(tc.ThermostatCommon):
         if "reportedCondition" not in legacy_device:
             legacy_device["reportedCondition"] = {}
 
-        fan_speed = legacy_device["reportedCondition"].get(
-            "fan_speed", util.BOGUS_INT
-        )
+        fan_speed = legacy_device["reportedCondition"].get("fan_speed", util.BOGUS_INT)
         legacy_device["reportedCondition"]["more"] = {
             # Explicitly handle missing/invalid fan_speed values represented
             # by util.BOGUS_INT, so we do not incorrectly report them as "on".
@@ -703,9 +682,9 @@ class ThermostatClass(tc.ThermostatCommon):
         """
         return zone
 
-    def get_zone_index_from_name(self):
+    def get_zone_index_from_name(self) -> int:
         """
-        Return zone index for specified zone_name.
+        Return the exact zone index, or a unique normalized name match.
 
         inputs:
             None
@@ -715,26 +694,33 @@ class ThermostatClass(tc.ThermostatCommon):
         if self.verbose:
             print(f"getting index for zone_name={self.zone_name}...")
             print(f"metadata dict={kumocloud_config.metadata}")
-        try:
-            zone_index = [
-                i
-                for i in kumocloud_config.metadata
-                if kumocloud_config.metadata[i]["zone_name"] == self.zone_name
-            ][0]
-        except IndexError:
-            # Create a helpful error message with valid zone names
-            valid_zone_names = [
-                kumocloud_config.metadata[i]["zone_name"]
-                for i in kumocloud_config.metadata
-            ]
-            error_msg = (
-                f"zone_name='{self.zone_name}' not found in kumocloud metadata. "
-                f"Valid zone names are: {valid_zone_names}. "
-                f"Available zone indices are: "
-                f"{list(kumocloud_config.metadata.keys())}"
+        names = {
+            index: zone.get("zone_name")
+            for index, zone in kumocloud_config.metadata.items()
+            if isinstance(zone.get("zone_name"), str)
+        }
+        for index, name in names.items():
+            if name == self.zone_name:
+                return index
+
+        matches = [
+            index
+            for index, name in names.items()
+            if isinstance(self.zone_name, str)
+            and name.strip().casefold() == self.zone_name.strip().casefold()
+        ]
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            raise ValueError(
+                f"zone_name='{self.zone_name}' is ambiguous in kumocloud metadata. "
+                f"Matching zone indices are: {matches}"
             )
-            raise ValueError(error_msg) from None
-        return zone_index
+        raise ValueError(
+            f"zone_name='{self.zone_name}' not found in kumocloud metadata. "
+            f"Valid zone names are: {list(names.values())}. "
+            f"Available zone indices are: {list(kumocloud_config.metadata.keys())}"
+        )
 
     def get_all_metadata(self, zone=None, retry=False):
         """Get all thermostat meta data for zone from kumocloud.
@@ -817,8 +803,23 @@ class ThermostatClass(tc.ThermostatCommon):
             return []
 
     def _get_zone_raw_data(self, zone, serial_num_lst):
-        """Get raw data for zone."""
-        self._validate_serial_numbers(serial_num_lst)
+        """
+        Get raw data for zone.
+
+        If authentication failed, the validation step returns a minimal
+        metadata dict which must be propagated to the caller so that
+        downstream code can degrade gracefully instead of failing on an
+        empty serial number list.
+
+        inputs:
+            zone(int, str, None): zone index, zone name, or None for all zones.
+            serial_num_lst(list): list of serial numbers from the API.
+        returns:
+            (dict): raw zone data, or minimal metadata on auth failure.
+        """
+        auth_failed_data = self._validate_serial_numbers(serial_num_lst)
+        if auth_failed_data is not None:
+            return auth_failed_data
         self._populate_metadata(serial_num_lst)
 
         if zone is None:
@@ -827,7 +828,17 @@ class ThermostatClass(tc.ThermostatCommon):
             return self._get_specific_zone_data(zone, serial_num_lst)
 
     def _validate_serial_numbers(self, serial_num_lst):
-        """Validate serial number list."""
+        """
+        Validate serial number list.
+
+        inputs:
+            serial_num_lst(list): list of serial numbers from the API.
+        returns:
+            (dict, None): minimal metadata dict if authentication failed,
+                          None if the serial number list is valid.
+        raises:
+            tc.AuthenticationError: if authenticated but no data returned.
+        """
         if not serial_num_lst:
             if not self._authenticated:
                 util.log_msg(
@@ -843,6 +854,7 @@ class ThermostatClass(tc.ThermostatCommon):
                     " due to an Authentication Error,"
                     " check your credentials."
                 )
+        return None
 
     def _assign_serials_sequentially(self, serial_num_lst):
         """
@@ -853,9 +865,7 @@ class ThermostatClass(tc.ThermostatCommon):
         """
         for idx, serial_number in enumerate(serial_num_lst):
             if idx in kumocloud_config.metadata:
-                kumocloud_config.metadata[idx]["serial_number"] = (
-                    serial_number
-                )
+                kumocloud_config.metadata[idx]["serial_number"] = serial_number
 
     def _log_serial_match_warning(self, message):
         """Log serial matching warnings only in verbose mode."""
@@ -917,8 +927,7 @@ class ThermostatClass(tc.ThermostatCommon):
 
             kumocloud_config.metadata[idx]["serial_number"] = serial_number
             self._log_serial_match_warning(
-                f"zone index={idx}, name={zone_name}, "
-                f"serial_number={serial_number}"
+                f"zone index={idx}, name={zone_name}, " f"serial_number={serial_number}"
             )
 
     def _populate_metadata(self, serial_num_lst):
@@ -941,9 +950,7 @@ class ThermostatClass(tc.ThermostatCommon):
             if not serial_to_zone_name:
                 self._assign_serials_sequentially(serial_num_lst)
                 return
-            self._assign_serials_by_zone_name(
-                serial_num_lst, serial_to_zone_name
-            )
+            self._assign_serials_by_zone_name(serial_num_lst, serial_to_zone_name)
 
         except requests.exceptions.RequestException as exc:
             self._log_serial_match_warning(
@@ -953,8 +960,7 @@ class ThermostatClass(tc.ThermostatCommon):
             self._assign_serials_sequentially(serial_num_lst)
         except (KeyError, TypeError, AttributeError) as exc:
             self._log_serial_match_warning(
-                "Warning: Unexpected data structure during serial "
-                f"matching: {exc}"
+                "Warning: Unexpected data structure during serial " f"matching: {exc}"
             )
             self._log_serial_match_warning(SEQUENTIAL_ASSIGNMENT_FALLBACK_MSG)
             self._assign_serials_sequentially(serial_num_lst)
@@ -997,9 +1003,7 @@ class ThermostatClass(tc.ThermostatCommon):
         # This ensures we use the correct serial for this zone_index
         # regardless of the order in serial_num_lst
         try:
-            self.serial_number = kumocloud_config.metadata[zone_index][
-                "serial_number"
-            ]
+            self.serial_number = kumocloud_config.metadata[zone_index]["serial_number"]
             if self.serial_number is None:
                 # Fallback to index-based lookup if metadata not populated
                 self.serial_number = serial_num_lst[zone_index]
@@ -1011,9 +1015,7 @@ class ThermostatClass(tc.ThermostatCommon):
                 f"serial_num_lst: {serial_num_lst})"
             ) from exc
 
-        return self.get_raw_json()[2]["children"][0]["zoneTable"][
-            self.serial_number
-        ]
+        return self.get_raw_json()[2]["children"][0]["zoneTable"][self.serial_number]
 
     def _process_raw_data(self, raw_json, parameter, zone):
         """
@@ -1151,24 +1153,32 @@ class ThermostatZone(tc.ThermostatCommonZone):
         self.last_fetch_time = time.time() - 2 * self.fetch_interval_sec
 
         # switch config for this thermostat
-        self.system_switch_position[
-            tc.ThermostatCommonZone.HEAT_MODE
-        ] = [1, "heat"]  # "Heat" 0 0001
-        self.system_switch_position[
-            tc.ThermostatCommonZone.OFF_MODE
-        ] = [16, "off"]  # "Off"  1 0000
-        self.system_switch_position[
-            tc.ThermostatCommonZone.FAN_MODE
-        ] = [7, "vent"]  # "Fan"   0 0111
-        self.system_switch_position[
-            tc.ThermostatCommonZone.DRY_MODE
-        ] = [2, "dry"]  # dry     0 0010
-        self.system_switch_position[
-            tc.ThermostatCommonZone.COOL_MODE
-        ] = [3, "cool"]  # cool   0 0011
-        self.system_switch_position[
-            tc.ThermostatCommonZone.AUTO_MODE
-        ] = [5, "auto", "autoHeat", "autoCool"]  # auto modes  0 0101
+        self.system_switch_position[tc.ThermostatCommonZone.HEAT_MODE] = [
+            1,
+            "heat",
+        ]  # "Heat" 0 0001
+        self.system_switch_position[tc.ThermostatCommonZone.OFF_MODE] = [
+            16,
+            "off",
+        ]  # "Off"  1 0000
+        self.system_switch_position[tc.ThermostatCommonZone.FAN_MODE] = [
+            7,
+            "vent",
+        ]  # "Fan"   0 0111
+        self.system_switch_position[tc.ThermostatCommonZone.DRY_MODE] = [
+            2,
+            "dry",
+        ]  # dry     0 0010
+        self.system_switch_position[tc.ThermostatCommonZone.COOL_MODE] = [
+            3,
+            "cool",
+        ]  # cool   0 0011
+        self.system_switch_position[tc.ThermostatCommonZone.AUTO_MODE] = [
+            5,
+            "auto",
+            "autoHeat",
+            "autoCool",
+        ]  # auto modes  0 0101
 
         # zone info
         self.verbose = verbose
@@ -1575,7 +1585,9 @@ class ThermostatZone(tc.ThermostatCommonZone):
         returns:
             (float): scheduled heating set point in °F.
         """
-        return float(kumocloud_config.MAX_HEAT_SETPOINT)  # max heat set point allowed
+        return self.get_temperature_policy(
+            "max_heat_setpoint", kumocloud_config.MAX_HEAT_SETPOINT
+        )
 
     def get_schedule_cool_sp(self) -> float:
         """
@@ -1586,7 +1598,9 @@ class ThermostatZone(tc.ThermostatCommonZone):
         returns:
             (float): scheduled cooling set point in °F.
         """
-        return kumocloud_config.MIN_COOL_SETPOINT  # min cool set point allowed
+        return self.get_temperature_policy(
+            "min_cool_setpoint", kumocloud_config.MIN_COOL_SETPOINT
+        )
 
     def get_cool_setpoint_raw(self) -> float:
         """

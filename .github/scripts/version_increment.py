@@ -6,12 +6,18 @@ This script compares the version between main branch and source branch
 and increments the patch version if they are identical.
 """
 
+# built-in imports
 import argparse
 import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 from typing import Tuple
+
+# third-party imports
+
+# local imports
 
 
 def get_version_from_file(file_path: str) -> str:
@@ -128,9 +134,7 @@ def get_main_branch_version(init_file_path: str) -> str:
         possible_paths.append(legacy_path)
     elif init_file_path.startswith("thermostatsupervisor/"):
         # Try new path if current path starts with thermostatsupervisor/
-        new_path = init_file_path.replace(
-            "thermostatsupervisor/", "src/", 1
-        )
+        new_path = init_file_path.replace("thermostatsupervisor/", "src/", 1)
         possible_paths.append(new_path)
 
     for main_ref in main_refs:
@@ -221,6 +225,11 @@ def main():
     )
 
     args = parser.parse_args()
+
+    init_path = Path(args.init_file).resolve()
+    if not init_path.is_relative_to(Path.cwd().resolve()):
+        parser.error(f"path {args.init_file!r} is outside the allowed directory")
+    args.init_file = os.path.relpath(init_path)
 
     # Ensure we're in a git repository
     if not os.path.exists(".git"):

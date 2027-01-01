@@ -1,5 +1,5 @@
 # set python image with digest for security
-FROM python:3.14.6-slim
+FROM python:3.15.3-slim
 
 # Security labels
 LABEL security.non-root="true" \
@@ -12,20 +12,14 @@ RUN python --version
 # Security: Update package lists and install ca-certificates first for SSL
 RUN apt-get update && apt-get install -y ca-certificates
 
-# install timezone data, build tools for psutil, and configure timezone
+# install timezone data and build tools for psutil
 RUN apt-get install -y \
     tzdata \
     gcc \
+    libffi-dev \
     python3-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
-COPY timezone /tmp/timezone
-RUN TZ=$(cat /tmp/timezone) && \
-    ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && \
-    echo $TZ > /etc/timezone && \
-    echo "export TZ=$TZ" >> /etc/environment
-ENV TZ=America/Chicago
-
 # set working directory
 WORKDIR /usr/src/app  
 
@@ -39,10 +33,10 @@ RUN pip list
 # CVE-2025-8194 mitigation: Temporary SSL workaround for build environment
 # Production deployments should use proper SSL certificate validation
 COPY requirements.txt requirements.txt
-RUN pip install -r requirements.txt --trusted-host pypi.org --trusted-host pypi.python.org --trusted-host files.pythonhosted.org || true
+RUN pip install -r requirements.txt --trusted-host pypi.org --trusted-host pypi.python.org --trusted-host files.pythonhosted.org
 
 # remove build tools to minimize image size and attack surface
-RUN apt-get remove -y gcc python3-dev && apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+RUN apt-get remove -y gcc libffi-dev python3-dev && apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # create non-root user for security
 RUN groupadd -r thermostat && useradd -r -g thermostat -d /usr/src/app -s /sbin/nologin -c "Thermostat user" thermostat

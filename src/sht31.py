@@ -17,7 +17,7 @@ import os
 import threading
 import time
 
-# third party imports
+# third-party imports
 import requests
 
 # local imports
@@ -57,21 +57,25 @@ class ThermostatClass(tc.ThermostatCommon):
         self.path = path
 
         # URL and port configuration
-        self.port = str(sht31_config.FLASK_PORT)  # Flask server port on host
+        zone_settings = sht31_config.metadata.get(self.zone_name, {})
+        self.port = str(zone_settings.get("port", sht31_config.FLASK_PORT))
+        protocol = zone_settings.get(
+            "protocol", sht31_config.FLASK_URL_PREFIX.removesuffix("://")
+        ).lower()
         if (
             self.zone_name == sht31_config.UNIT_TEST_ZONE or util.unit_test_mode
         ) and self.path == sht31_config.flask_folder.production:
             self.path = sht31_config.flask_folder.unit_test
             self.unit_test_seed = "&seed=" + str(sht31_config.UNIT_TEST_SEED)
         else:
-            # self.path = ""
             self.unit_test_seed = ""
         self.measurements = "?measurements=" + str(sht31_config.MEASUREMENTS)
         # Type guard: ensure ip_address is not None before concatenation
         ip_addr = self.ip_address if self.ip_address is not None else "127.0.0.1"
         self.url = (
-            sht31_config.FLASK_URL_PREFIX
-            + ip_addr
+            protocol
+            + "://"
+            + (f"[{ip_addr}]" if ":" in ip_addr else ip_addr)
             + ":"
             + self.port
             + self.path
@@ -86,7 +90,7 @@ class ThermostatClass(tc.ThermostatCommon):
         if self.zone_name == sht31_config.UNIT_TEST_ZONE:
             self.spawn_flask_server()
 
-    def get_target_zone_id(self, zone=0):
+    def get_target_zone_id(self, zone: int = 0) -> str | None:
         """
         Return the target zone ID (aka IP address for sht31) from the
         zone number provided.
@@ -96,8 +100,14 @@ class ThermostatClass(tc.ThermostatCommon):
         returns:
             (str):  IP address of target zone.
         """
-        env_str = self.get_env_key(zone)
-        ip_address = self.get_ip_address(env_str)
+        if zone == sht31_config.UNIT_TEST_ZONE:
+            return self.get_ip_address(self.get_env_key(zone))
+        zone_metadata = sht31_config.metadata.get(zone, {})
+        ip_address = zone_metadata.get("ip_address") or zone_metadata.get("host_name")
+        if not ip_address:
+            raise ValueError(
+                f"Missing SHT31 IP address or host_name for configured zone {zone}"
+            )
         return ip_address
 
     def get_env_key(self, zone_str):
@@ -137,10 +147,13 @@ class ThermostatClass(tc.ThermostatCommon):
         # In unit test mode, placeholder patterns should use fallback
         # In production, placeholders are preserved as-is
         if util.unit_test_mode:
-            return (value == "***" or
-                    value.strip() == "***" or
-                    # Handle potential encoding issues or invisible characters
-                    "".join(value.split()) == "***")
+            return (
+                value == "***"
+                or value.strip() == "***"
+                or
+                # Handle potential encoding issues or invisible characters
+                "".join(value.split()) == "***"
+            )
 
         return False
 
@@ -163,9 +176,11 @@ class ThermostatClass(tc.ThermostatCommon):
         # or placeholder values. Valid IP addresses are preserved.
         # The special unit test zone (99) is handled separately in
         # environment.py and uses get_local_ip()
-        if (util.unit_test_mode and
-                env_key != sht31_config.UNIT_TEST_ENV_KEY and
-                self._should_use_fallback(value)):
+        if (
+            util.unit_test_mode
+            and env_key != sht31_config.UNIT_TEST_ENV_KEY
+            and self._should_use_fallback(value)
+        ):
             util.log_msg(
                 f"Unit test mode: using localhost fallback for "
                 f"missing or placeholder env var '{env_key}' "
@@ -181,8 +196,8 @@ class ThermostatClass(tc.ThermostatCommon):
             error_msg = (
                 f"FATAL ERROR: Environment variable '{env_key}' is "
                 f"empty or missing. Server IP address cannot be blank. "
-                f"Please set '{env_key}' in supervisor-env.txt or as an "
-                f"environment variable."
+                f"Configure this address in site.ini under the matching "
+                f"[sht31.zone.<number>] section."
             )
             util.log_msg(
                 error_msg,
@@ -207,11 +222,10 @@ class ThermostatClass(tc.ThermostatCommon):
         # Force reload of sht31_flask_server to ensure Flask is imported
         # This handles Python 3.13's module caching behavior
         if SHT31_FLASK_SERVER_MODULE in sys.modules:
-            sht31_fs = importlib.reload(
-                sys.modules[SHT31_FLASK_SERVER_MODULE]
-            )
+            sht31_fs = importlib.reload(sys.modules[SHT31_FLASK_SERVER_MODULE])
         else:
             from src import sht31_flask_server as sht31_fs
+
             # Explicitly register the module in sys.modules for Python 3.13
             # The 'from X import Y' syntax doesn't always register the module
             sys.modules[SHT31_FLASK_SERVER_MODULE] = sht31_fs

@@ -2,6 +2,13 @@
 blink config file.
 """
 
+# built-in imports
+
+# third-party imports
+
+# local imports
+from src import site_config
+
 ALIAS = "blink"
 
 # constants
@@ -30,41 +37,15 @@ required_env_variables = {
     "BLINK_PASSWORD": None,
 }
 
-# metadata dict
-# 'zone_name' is a placeholder, used at Thermostat class level.
-# update this list to match your zones as named in the blink app
-# zone number assignments are arbitrary.
-metadata = {
-    # cabin zones
-    0: {"zone_name": "cabin driveway"},
-    1: {"zone_name": "beach"},
-    2: {"zone_name": "front yard"},
-    3: {"zone_name": "back yard"},
-    4: {"zone_name": "front dogs"},
-    5: {"zone_name": "road"},
-    6: {"zone_name": "dock"},
-    7: {"zone_name": "cabin garage"},
-    8: {"zone_name": "loft"},
-    9: {"zone_name": "cabin doorbell"},
-    # home zones
-    10: {"zone_name": "west"},
-    11: {"zone_name": "north"},
-    12: {"zone_name": "south"},
-    13: {"zone_name": "nw-se"},
-    14: {"zone_name": "home driveway"},
-    15: {"zone_name": "cat camera"},
-    16: {"zone_name": "home doorbell"},
-}
+metadata = {}
 
 # supported thermostat configs
 supported_configs = {
     "module": "blink",
     "type": 6,
-    "zones": list(metadata.keys()),
+    "zones": [],
     "modes": ["OFF_MODE"],
-    "zip_code": "55760",  # Zip code for outdoor weather data (zones 0-9)
-    # Note: zones 10-16 are in a different location (55378) but weather
-    # is fetched once per thermostat type for efficiency
+    "zip_code": None,
 }
 
 
@@ -82,8 +63,8 @@ def get_available_zones():
     return supported_configs["zones"]
 
 
-default_zone = supported_configs["zones"][0]
-default_zone_name = metadata[default_zone]
+default_zone = 0
+default_zone_name = ALIAS + "_" + str(default_zone)
 
 argv = [
     "supervise.py",  # module
@@ -98,3 +79,5 @@ argv = [
 
 # flag to check thermostat response time during basic checkout
 check_response_time = False
+
+site_config.initialize_module_settings(globals())

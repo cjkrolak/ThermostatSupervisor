@@ -4,21 +4,50 @@ Unit test module for enhanced 403 error handling in sht31.py.
 These tests verify that the enhanced 403 error messages provide better
 feedback when IP addresses are blocked by ipban.
 """
+
 # built-in imports
-import unittest
-from unittest.mock import patch, MagicMock
+import subprocess
 import sys
+import unittest
+from unittest.mock import MagicMock, patch
 
-# Mock the RPi.GPIO import before importing sht31
-# This needs to be done before importing sht31 module
-sys.modules["RPi"] = MagicMock()
-sys.modules["RPi.GPIO"] = MagicMock()
-sys.modules["smbus2"] = MagicMock()
+# third-party imports
 
-# local imports (must come after mocking)
-from src import sht31  # noqa: E402
-from src import sht31_config  # noqa: E402
-from tests import unit_test_common as utc  # noqa: E402
+# local imports
+
+from src import sht31
+from src import sht31_config
+from src import utilities as util
+from tests import unit_test_common as utc
+
+
+class HardwareImportIsolationTest(unittest.TestCase):
+    """Test that importing this module does not alter hardware modules."""
+
+    def test_import_preserves_hardware_modules(self) -> None:
+        """Preserve both absent and existing hardware modules on import."""
+        code = """
+import sys
+from unittest.mock import MagicMock
+names = ("RPi", "RPi.GPIO", "smbus2")
+modules = {name: MagicMock() for name in names} if sys.argv[1] == "present" else {}
+sys.modules.update(modules)
+import tests.test_sht31_enhanced_403_unit
+assert all(
+    sys.modules.get(name) is modules[name] if name in modules
+    else name not in sys.modules for name in names
+)
+"""
+        for state in ("absent", "present"):
+            with self.subTest(state=state):
+                result = subprocess.run(
+                    [sys.executable, "-c", code, state],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=30,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
 
 
 @unittest.skipIf(False, "Test always enabled for 403 error validation")
@@ -163,4 +192,5 @@ class Enhanced403ErrorTest(utc.UnitTest):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    util.log_msg.debug = True  # type: ignore[attr-defined]
+    unittest.main(verbosity=2)
