@@ -172,14 +172,18 @@ class ThermostatClass(pyhtcc.PyHTCC, tc.ThermostatCommon):  # type: ignore[name-
         returns:
             (int): zone device id number
         """
+        # Fetch outside the try block: an IndexError raised while querying the
+        # portal is not an invalid zone and must not be reported as one.
+        # Reuse the list so the error message matches the list that was indexed.
+        zone_ids = self._get_zone_device_ids()
         try:
-            zone_id = self._get_zone_device_ids()[zone]
+            zone_id = zone_ids[zone]
         except IndexError as ex:
             raise ValueError(
                 f"zone '{zone}' type{type(zone)} is not a valid "
                 "choice for this Honeywell thermostat, valid "
                 "choices are: "
-                f"{self._get_zone_device_ids()}"
+                f"{zone_ids}"
             ) from ex
         return zone_id
 
@@ -409,6 +413,9 @@ def get_zones_info_with_retries(func, thermostat_type, zone_name) -> list:
         requests.exceptions.HTTPError,
         urllib3.exceptions.ProtocolError,
         http.client.RemoteDisconnected,
+        # pyhtcc scrapes the zone name from a portal page and raises IndexError
+        # when the portal intermittently returns a page without it.
+        IndexError,
     )
 
     # Use the common retry utility
