@@ -25,12 +25,9 @@ BLINK_DEBUG = False  # debug uses local blink repo instead of pkg
 BLINKPY_BLINKPY_MODULE = "blinkpy.blinkpy"  # module path constant
 NO_ERROR_MSG = "(no message)"  # fallback when exception has no message text
 if BLINK_DEBUG and not env.is_azure_environment():
-    pkg = BLINKPY_BLINKPY_MODULE
-    mod_path = "..\\blinkpy"
-    if env.is_interactive_environment():
-        mod_path = "..\\" + mod_path
-    blinkpy = env.dynamic_module_import(BLINKPY_BLINKPY_MODULE, mod_path, pkg)
-    auth = env.dynamic_module_import("blinkpy.auth", mod_path, pkg)
+    mod_path = env.get_sibling_checkout_path("blinkpy")
+    blinkpy = env.dynamic_module_import(BLINKPY_BLINKPY_MODULE, mod_path)
+    auth = env.dynamic_module_import("blinkpy.auth", mod_path)
 else:
     from blinkpy import auth  # noqa E402, from path / site packages
     from blinkpy import blinkpy  # noqa E402, from path / site packages

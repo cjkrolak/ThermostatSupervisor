@@ -23,9 +23,7 @@ from src import utilities as util
 # radiotherm import
 MMM_DEBUG = False  # debug uses local radiotherm repo instead of pkg
 if MMM_DEBUG and not env.is_azure_environment():
-    mod_path = "..//radiotherm"
-    if env.is_interactive_environment():
-        mod_path = "..\\" + mod_path
+    mod_path = env.get_sibling_checkout_path("radiotherm")
     radiotherm = env.dynamic_module_import("radiotherm", mod_path)
 else:
     import radiotherm  # noqa E402, from path / site packages
