@@ -121,10 +121,12 @@ This project is a **Thermostat Supervisor** application that:
 - **MANDATORY**: All changes MUST be thoroughly tested before committing.
 - **ZERO tolerance for untested code**: Every change must be validated before
   commit.
-- **MANDATORY linting**: Run `flake8 --max-line-length=88` on all modified
-  Python files before every commit. **No commit may introduce new flake8
-  errors.** Fix all E501 (line too long), F401 (unused import), and other
-  violations before committing.
+- **MANDATORY linting**: After the final edit and before every commit, run
+  `flake8 --config=setup.cfg .` from the repository root. Check the entire
+  checkout, not just modified files: older branch content can fail CI too.
+  Fix all E501 (line too long), F401 (unused import), and other violations
+  before committing. Rerun the command after any subsequent edit, including
+  review fixes or automated formatting.
 - **Test workflows and scripts locally**:
   - For shell scripts: Run in a test shell to verify syntax and logic
   - For YAML workflows: Test bash scripts extracted from workflow files
@@ -203,7 +205,7 @@ This project is a **Thermostat Supervisor** application that:
 - Use `pylint $(git ls-files '*.py')` for additional code quality checks.
 - Run flake8 on the entire codebase (`flake8 --config=setup.cfg .`) not just modified files.
 - **Pre-commit validation**: Always validate code style before any automated processes:
-  1. Run `flake8 --config=setup.cfg .` on all modified files
+  1. Run `flake8 --config=setup.cfg .` on the entire final checkout
   2. Fix ALL linting errors before proceeding with commits
   3. Ensure 100% linting compliance before GitHub Actions execution
 
@@ -383,6 +385,7 @@ This project is a **Thermostat Supervisor** application that:
 - **Automated formatting**: Use black formatter for consistent code style:
   - Configure with `max-line-length = 88` to match project settings
   - Run `.github/workflows/black-reformatter.yml` for automated formatting
+  - Still run flake8 afterward; Black may leave long docstrings unchanged
 - **Git commit message standards**:
   - Use descriptive commit messages that explain the "why" not just the "what"
   - Reference issue numbers when applicable (e.g., "Fix #123: Update API 
