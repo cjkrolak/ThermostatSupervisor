@@ -354,6 +354,56 @@ class Test(utc.UnitTest):
 
                     self.assertIn("not a valid choice", str(context.exception))
 
+    def test_get_target_zone_id_portal_index_error(self):
+        """
+        Test get_target_zone_id when the portal query raises IndexError.
+
+        pyhtcc raises IndexError if the portal page has no zone name. That must
+        not be reported as an invalid zone (issue #815).
+        """
+        with mock.patch("pyhtcc.PyHTCC.__init__", return_value=None):
+            zones = [{"DeviceID": 111}]
+            with mock.patch.object(
+                honeywell.ThermostatClass, "get_zones_info", return_value=zones
+            ) as mock_query:
+                tstat = honeywell.ThermostatClass(zone=0)
+                # Only the first query fails, as in the reported traceback.
+                mock_query.side_effect = [
+                    IndexError("list index out of range"),
+                    zones,
+                ]
+
+                with self.assertRaises(IndexError):
+                    tstat.get_target_zone_id(0)
+
+    def test_get_target_zone_id_invalid_queries_once(self):
+        """Test an invalid zone reports the same zone list that was indexed."""
+        with mock.patch("pyhtcc.PyHTCC.__init__", return_value=None):
+            with mock.patch.object(
+                honeywell.ThermostatClass,
+                "get_zones_info",
+                return_value=[{"DeviceID": 111}],
+            ) as mock_query:
+                tstat = honeywell.ThermostatClass(zone=0)
+                mock_query.reset_mock()
+
+                with self.assertRaisesRegex(ValueError, r"\[111\]"):
+                    tstat.get_target_zone_id(5)
+                mock_query.assert_called_once()
+
+    def test_get_zones_info_with_retries_index_error(self):
+        """Test an IndexError from the portal scrape is retried (issue #815)."""
+        zones = [{"DeviceID": 111}]
+        mock_query = mock.Mock(side_effect=[IndexError("mock IndexError"), zones])
+        with mock.patch("time.sleep"), mock.patch(
+            "src.email_notification.send_email_alert"
+        ):
+            result = honeywell.get_zones_info_with_retries(
+                mock_query, "test_thermostat", "test_zone"
+            )
+        self.assertEqual(result, zones)
+        self.assertEqual(mock_query.call_count, 2)
+
     def test_get_all_metadata(self):
         """Test get_all_metadata method."""
         with mock.patch.dict(
